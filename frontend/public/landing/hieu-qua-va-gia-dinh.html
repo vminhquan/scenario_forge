@@ -1,0 +1,449 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="color-scheme" content="light" />
+    <title>Hiệu quả và giả định — Scenario Forge</title>
+    <link rel="icon" type="image/svg+xml" href="/landing/logo-symbol-white.svg" />
+    <link rel="apple-touch-icon" href="/landing/apple-touch-icon.png" />
+    <link rel="stylesheet" href="/landing/fonts/inter.css" />
+    <style>
+      :root {
+        --ink: #fafafa;
+        --panel: #ffffff;
+        --line: #eaeaea;
+        --line-strong: #d4d4d4;
+        --fg: #171717;
+        --muted: #666666;
+        --navy: #12294f;
+        --brand: #1d5fd1;
+        --sky: #0068d6;
+        --sky-soft: #eef4ff;
+        --pass: #16a34a;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html {
+        scroll-behavior: smooth;
+      }
+      body {
+        margin: 0;
+        background: var(--ink);
+        color: var(--fg);
+        font-family: Inter, system-ui, sans-serif;
+        line-height: 1.65;
+        -webkit-font-smoothing: antialiased;
+      }
+      a {
+        color: var(--sky);
+        text-decoration: none;
+      }
+      a:hover {
+        text-decoration: underline;
+      }
+      .wrap {
+        max-width: 880px;
+        margin: 0 auto;
+        padding: 0 16px;
+      }
+      header {
+        position: sticky;
+        top: 0;
+        z-index: 10;
+        background: rgb(250 250 250 / 0.85);
+        backdrop-filter: blur(10px);
+        border-bottom: 1px solid var(--line);
+      }
+      header .wrap {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        height: 60px;
+      }
+      header img {
+        height: 26px;
+        display: block;
+      }
+      .back {
+        font-size: 14px;
+        font-weight: 500;
+        color: var(--muted);
+      }
+      .back:hover {
+        color: var(--fg);
+        text-decoration: none;
+      }
+      .hero {
+        padding: 56px 0 32px;
+        background: radial-gradient(600px 240px at 20% 0%, rgb(29 95 209 / 0.1), transparent 70%);
+      }
+      .eyebrow {
+        margin: 0 0 12px;
+        font-size: 12px;
+        font-weight: 600;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        color: var(--sky);
+      }
+      h1 {
+        margin: 0;
+        font-size: clamp(28px, 5vw, 42px);
+        line-height: 1.15;
+        letter-spacing: -0.02em;
+        color: var(--navy);
+      }
+      .lead {
+        max-width: 640px;
+        margin: 16px 0 0;
+        font-size: 17px;
+        color: var(--muted);
+      }
+      .lead strong {
+        color: var(--fg);
+      }
+      .kpis {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 12px;
+        margin: 32px 0 0;
+      }
+      .kpi {
+        display: block;
+        padding: 20px;
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        color: inherit;
+        transition: border-color 0.2s, box-shadow 0.2s, transform 0.2s;
+      }
+      .kpi:hover {
+        text-decoration: none;
+        border-color: var(--sky);
+        box-shadow: 0 8px 24px rgb(0 104 214 / 0.1);
+        transform: translateY(-2px);
+      }
+      .kpi b {
+        display: block;
+        font-size: 34px;
+        line-height: 1.1;
+        letter-spacing: -0.02em;
+        color: var(--fg);
+      }
+      .kpi b small {
+        font-size: 18px;
+        color: var(--sky);
+      }
+      .kpi span {
+        display: block;
+        margin-top: 6px;
+        font-size: 14px;
+        color: var(--muted);
+      }
+      main section {
+        padding: 40px 0;
+        border-top: 1px solid var(--line);
+        scroll-margin-top: 72px;
+      }
+      h2 {
+        margin: 0 0 6px;
+        font-size: 24px;
+        letter-spacing: -0.01em;
+        color: var(--navy);
+      }
+      .sub {
+        margin: 0 0 20px;
+        color: var(--muted);
+      }
+      .card {
+        overflow-x: auto;
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 14px;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 15px;
+      }
+      th,
+      td {
+        padding: 14px 18px;
+        text-align: left;
+        border-bottom: 1px solid var(--line);
+        white-space: nowrap;
+      }
+      tr:last-child td {
+        border-bottom: 0;
+      }
+      th {
+        font-size: 12px;
+        font-weight: 600;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: var(--muted);
+        background: #fcfcfc;
+      }
+      td.sf,
+      th.sf {
+        background: var(--sky-soft);
+      }
+      td.sf {
+        font-weight: 600;
+        color: var(--navy);
+      }
+      tr.total td {
+        font-weight: 600;
+      }
+      .muted {
+        color: var(--muted);
+        font-weight: 400;
+      }
+      .chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        margin: 16px 0 0;
+        padding: 0;
+        list-style: none;
+      }
+      .chips li {
+        padding: 10px 14px;
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        font-size: 14px;
+        color: var(--muted);
+      }
+      .chips b {
+        color: var(--sky);
+      }
+      .formula {
+        margin: 20px 0 0;
+        padding: 18px 20px;
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-left: 4px solid var(--sky);
+        border-radius: 10px;
+        font-size: 15px;
+      }
+      .formula code {
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 14px;
+        color: var(--navy);
+      }
+      .formula p {
+        margin: 0;
+      }
+      .formula p + p {
+        margin-top: 6px;
+      }
+      section:target h2 {
+        color: var(--sky);
+      }
+      section:target .card,
+      section:target .formula {
+        border-color: var(--sky);
+        box-shadow: 0 0 0 4px rgb(0 104 214 / 0.12);
+      }
+      ul.notes {
+        margin: 0;
+        padding-left: 20px;
+        color: var(--muted);
+      }
+      ul.notes li + li {
+        margin-top: 6px;
+      }
+      ul.notes strong {
+        color: var(--fg);
+      }
+      footer {
+        padding: 32px 0 56px;
+        border-top: 1px solid var(--line);
+        font-size: 14px;
+        color: var(--muted);
+      }
+      @media (max-width: 640px) {
+        .kpis {
+          grid-template-columns: 1fr;
+        }
+        .hero {
+          padding-top: 36px;
+        }
+        th,
+        td {
+          padding: 12px 14px;
+          white-space: normal;
+        }
+        .formula code {
+          overflow-wrap: anywhere;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        html {
+          scroll-behavior: auto;
+        }
+        .kpi {
+          transition: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="wrap">
+        <a href="/landing-page" aria-label="Scenario Forge — trang chủ"
+          ><img src="/landing/logo-lockup.svg" alt="Scenario Forge"
+        /></a>
+        <a class="back" href="/landing-page">← Về trang chủ</a>
+      </div>
+    </header>
+
+    <div class="hero">
+      <div class="wrap">
+        <p class="eyebrow">Hiệu quả và giả định</p>
+        <h1>Các con số trên trang chủ được tính thế nào</h1>
+        <p class="lead">
+          Ví dụ một lượt sinh <strong>100 ca</strong>: một kỹ sư mất khoảng
+          <strong>26,7 phút</strong>, phí API <strong>0,2 USD</strong>, so với
+          dựng thủ công 10 phút mỗi ca.
+        </p>
+        <div class="kpis">
+          <a class="kpi" href="#quy-mo"
+            ><b>1.000<small> ca</small></b
+            ><span>quy mô giả định mỗi tháng</span></a
+          >
+          <a class="kpi" href="#thoi-gian"
+            ><b>97<small>%</small></b
+            ><span>thời gian chuẩn bị giảm</span></a
+          >
+          <a class="kpi" href="#chi-phi"
+            ><b>$11.200<small>/năm</small></b
+            ><span>chi phí tiết kiệm ở 1.000 ca/tháng</span></a
+          >
+        </div>
+      </div>
+    </div>
+
+    <main class="wrap">
+      <section id="thoi-gian">
+        <h2>Cùng khối lượng 100 ca</h2>
+        <p class="sub">
+          Tiền công 150.000đ/giờ · tỷ giá 26.000đ/USD.
+        </p>
+        <div class="card">
+          <table>
+            <tr>
+              <th></th>
+              <th>Thủ công</th>
+              <th class="sf">Scenario Forge</th>
+            </tr>
+            <tr>
+              <td>Thời gian</td>
+              <td>100 × 10 phút ≈ 16,7 giờ</td>
+              <td class="sf">≈ 26,7 phút</td>
+            </tr>
+            <tr>
+              <td>Tiền công</td>
+              <td>16,7 × 150.000đ = 2.500.000đ</td>
+              <td class="sf">26,7/60 × 150.000đ ≈ 66.667đ</td>
+            </tr>
+            <tr>
+              <td>Phí API</td>
+              <td class="muted">—</td>
+              <td class="sf">0,2 × 26.000đ = 5.200đ</td>
+            </tr>
+            <tr class="total">
+              <td>Chi phí trực tiếp</td>
+              <td>2.500.000đ</td>
+              <td class="sf">≈ 71.867đ</td>
+            </tr>
+          </table>
+        </div>
+        <ul class="chips">
+          <li><b>−97,3%</b> thời gian · trang chủ làm tròn xuống 97%</li>
+          <li><b>−97,1%</b> chi phí trực tiếp</li>
+          <li><b>37,5×</b> năng suất (1.000 / 26,7 phút)</li>
+        </ul>
+      </section>
+
+      <section id="quy-mo">
+        <h2>Quy đổi cho 1.000 ca mỗi tháng</h2>
+        <p class="sub">
+          1.000 ca/tháng là quy mô giả định, không phải giới hạn một lần sinh.
+          Chi phí được giả định tăng tuyến tính theo số ca (chưa đo ở 100 hay
+          1.000 ca).
+        </p>
+        <div class="card">
+          <table>
+            <tr>
+              <th></th>
+              <th>Thời gian</th>
+              <th>Chi phí / tháng</th>
+            </tr>
+            <tr>
+              <td>Thủ công</td>
+              <td>1.000 × 10 phút ≈ 166,7 giờ</td>
+              <td>25.000.000đ</td>
+            </tr>
+            <tr>
+              <td>Scenario Forge</td>
+              <td class="sf">≈ 4,4 giờ kỹ sư</td>
+              <td class="sf">10 × 71.867đ ≈ 718.667đ</td>
+            </tr>
+            <tr class="total">
+              <td>Tiết kiệm</td>
+              <td>≈ 162,2 giờ</td>
+              <td>≈ 24.281.333đ</td>
+            </tr>
+          </table>
+        </div>
+      </section>
+
+      <section id="chi-phi">
+        <h2>$11.200 mỗi năm</h2>
+        <p class="sub">Tiền công và phí API tiết kiệm được trong 12 tháng.</p>
+        <div class="formula">
+          <p><code>24.281.333đ × 12 tháng = 291.376.000đ</code></p>
+          <p>
+            <code>291.376.000đ ÷ 26.000đ/USD ≈ 11.207 USD</code>
+            <span class="muted">→ làm tròn xuống $11.200</span>
+          </p>
+        </div>
+      </section>
+
+      <section>
+        <h2>Giả định và giới hạn</h2>
+        <ul class="notes">
+          <li>
+            Ví dụ 100 ca là ước tính cho <strong>một lượt</strong> sinh; quy mô
+            1.000 ca là phép nhân tuyến tính.
+          </li>
+          <li>
+            Mốc thủ công 10 phút/ca theo
+            <a href="https://arxiv.org/html/2503.02911v1" rel="noopener"
+              >Text2Scenario, §5.2.3</a
+            >
+            (trung bình hơn 600 giây dựng một ca).
+          </li>
+          <li>
+            150.000đ/giờ tham khảo mặt bằng lương
+            <a
+              href="https://itviec.com/bao-cao/luong-it-va-thi-truong-tuyen-dung-it-vietnam"
+              rel="noopener"
+              >ITviec 2025–2026</a
+            >, không phải toàn bộ chi phí nhân sự. 26.000đ/USD là tỷ giá quy đổi
+            giả định.
+          </li>
+        </ul>
+      </section>
+    </main>
+
+    <footer>
+      <div class="wrap">
+        <a href="/landing-page">← Về trang chủ Scenario Forge</a>
+      </div>
+    </footer>
+  </body>
+</html>

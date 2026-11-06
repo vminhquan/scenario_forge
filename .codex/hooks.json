@@ -1,0 +1,29 @@
+{
+  "description": "AI20K prompt logging",
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash scripts/_pyrun.sh scripts/log_hook.py --tool=codex",
+            "commandWindows": "for /f \"delims=\" %G in ('git rev-parse --show-toplevel') do cd /d \"%G\" && scripts\\_pyrun.cmd scripts\\log_hook.py --tool=codex",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash scripts/_pyrun.sh scripts/log_hook.py --tool=codex",
+            "commandWindows": "for /f \"delims=\" %G in ('git rev-parse --show-toplevel') do cd /d \"%G\" && scripts\\_pyrun.cmd scripts\\log_hook.py --tool=codex",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,96 @@
+services:
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL:-http://localhost:8000/api/v1}
+    ports:
+      - "3000:3000"
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+
+  backend:
+    build: ./backend
+    env_file: .env
+    environment:
+      # DATABASE_URL from .env (Render DB); unset it to fall back to the local postgres container.
+      DATABASE_URL: ${DATABASE_URL:-postgresql+asyncpg://scenario:${DB_PASSWORD}@postgres:5432/scenario_forge}
+      AGENT_SERVICE_URL: http://agent:8100
+    ports:
+      - "8000:8000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health/ready')"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  migrate:
+    build: ./backend
+    env_file: .env
+    environment:
+      # DATABASE_URL from .env (Render DB); unset it to fall back to the local postgres container.
+      DATABASE_URL: ${DATABASE_URL:-postgresql+asyncpg://scenario:${DB_PASSWORD}@postgres:5432/scenario_forge}
+    # Migrations only: default CARLA data comes from the shared CARLA machine (`scenario-forge-bridge sync --shared`).
+    command: ["sh", "-c", "alembic upgrade head"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+        # Local postgres only starts with --profile local-db.
+        required: false
+    restart: "no"
+
+  agent:
+    build: ./agent
+    # Agent2 receives selected CARLA snapshots from the Backend; no database access. Its tool calls read
+    # the stored snapshots back through the Backend's internal catalog endpoints.
+    environment:
+      APP_ENV: ${APP_ENV:-development}
+      AGENT_API_KEY: ${AGENT_API_KEY:-}
+      BACKEND_URL: http://backend:8000
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      AGENT2_MODEL_NAME: ${AGENT2_MODEL_NAME:-gpt-4o-mini}
+      # INFO: every LLM turn, tool call and result; DEBUG adds the system prompt and the XOSC.
+      AGENT2_LOG_LEVEL: ${AGENT2_LOG_LEVEL:-INFO}
+      AGENT2_LOG_MAX_CHARS: ${AGENT2_LOG_MAX_CHARS:-4000}
+      # CARLA check of each valid scenario on the project's Bridge (no-brain ego must collide): off | optional | required.
+      # Bridges dial ws://<this host>:8100/v1/bridge/ws with a token the Backend signs with the same secret
+      # (Backend: AGENT_BRIDGE_WS_URL + BRIDGE_AGENT_SECRET in .env). Empty secret: no Bridge can connect.
+      BRIDGE_AGENT_SECRET: ${BRIDGE_AGENT_SECRET:-}
+      AGENT2_CARLA_VALIDATION: ${AGENT2_CARLA_VALIDATION:-optional}
+      AGENT2_CARLA_VALIDATION_TIMEOUT_S: ${AGENT2_CARLA_VALIDATION_TIMEOUT_S:-120}
+    # Published (not only exposed): the Bridge runs on the CARLA machine and connects here directly.
+    ports:
+      - "8100:8100"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8100/health')"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  postgres:
+    image: pgvector/pgvector:pg17
+    # Local DB, kept for reuse: docker compose --profile local-db up (and unset DATABASE_URL in .env).
+    profiles: ["local-db"]
+    environment:
+      POSTGRES_DB: scenario_forge
+      POSTGRES_USER: scenario
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "${POSTGRES_HOST_PORT:-5432}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U scenario -d scenario_forge"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  postgres_data:

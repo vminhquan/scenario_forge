@@ -1,0 +1,72 @@
+# Turns the system OpenAI key on or off without a rebuild (off: users generate with their own key, Cài đặt AI). Set the repo variable OPENAI_ENABLED
+# (Settings > Secrets and variables > Actions > Variables) to "true" or "false", then run this workflow.
+# Deploy reads the same variable, so the setting survives later deploys. Unset means OFF.
+name: OpenAI switch
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-team-65
+  cancel-in-progress: false
+
+jobs:
+  switch:
+    runs-on: [self-hosted, team-65]
+    timeout-minutes: 10
+    env:
+      COMPOSE_PROJECT_NAME: p065
+      COMPOSE: docker compose -f docker-compose.yml
+    steps:
+      # No checkout: reuse the compose file and images of the last deploy in this workspace.
+      - name: Check last deploy
+        run: |
+          if [ ! -f docker-compose.yml ]; then
+            echo "::error::No deploy found in $PWD. Run the Deploy workflow first."
+            exit 1
+          fi
+
+      - name: Write .env
+        env:
+          ENV_FILE: ${{ secrets.ENV_FILE }}
+          OPENAI_ENABLED: ${{ vars.OPENAI_ENABLED }}
+        run: |
+          if [ -z "$ENV_FILE" ]; then
+            echo "::error::Secret ENV_FILE is empty."
+            exit 1
+          fi
+          printf '%s\n' "$ENV_FILE" > .env
+          chmod 600 .env
+          # SYSTEM_LLM_ENABLED tells the backend whether users must bring their own OpenAI key (Cài đặt AI,
+          # docs/23-user-llm-key.md) and whether RAG search may embed with the system key.
+          sed -i '/^[[:space:]]*SYSTEM_LLM_ENABLED=/d' .env
+          if [ "$OPENAI_ENABLED" = "true" ]; then echo "SYSTEM_LLM_ENABLED=true" >> .env; else echo "SYSTEM_LLM_ENABLED=false" >> .env; fi
+          if [ "$OPENAI_ENABLED" != "true" ]; then
+            sed -i 's/^[[:space:]]*OPENAI_API_KEY=.*/OPENAI_API_KEY=/' .env
+            echo "OpenAI is OFF (vars.OPENAI_ENABLED != true)"
+          else
+            echo "OpenAI is ON"
+          fi
+
+      # The backend reads the switch too (users' own keys, RAG embeddings): both restart with the new .env.
+      - name: Recreate agent and backend
+        run: $COMPOSE up -d --no-build --no-deps --force-recreate agent backend
+
+      - name: Health check
+        run: |
+          for i in $(seq 1 24); do
+            if curl -fsS http://localhost:8100/health >/dev/null; then
+              if [ -n "$(docker exec p065-agent-1 printenv OPENAI_API_KEY || true)" ]; then
+                echo "::notice::Agent healthy, OpenAI ON"
+              else
+                echo "::notice::Agent healthy, OpenAI OFF"
+              fi
+              exit 0
+            fi
+            sleep 5
+          done
+          $COMPOSE logs --tail=100 agent
+          exit 1

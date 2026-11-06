@@ -1,0 +1,447 @@
+/* Landing page — mọi selector nằm trong .lp để không đụng style của ứng dụng. */
+
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url("/landing/fonts/inter-vietnamese.woff2") format("woff2");
+  unicode-range:
+    U+0102-0103, U+0110-0111, U+0128-0129, U+0168-0169, U+01A0-01A1,
+    U+01AF-01B0, U+0300-0301, U+0303-0304, U+0308-0309, U+0323, U+0329,
+    U+1EA0-1EF9, U+20AB;
+}
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url("/landing/fonts/inter-latin.woff2") format("woff2");
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC,
+    U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212,
+    U+2215, U+FEFF, U+FFFD;
+}
+
+.lp {
+  --lp-ink: #fafafa;
+  --lp-ink-2: #ffffff;
+  --lp-panel: #ffffff;
+  --lp-line: #eaeaea;
+  --lp-line-strong: #d4d4d4;
+  --lp-fg: #171717;
+  --lp-muted: #666666;
+  --lp-navy: #12294f;
+  --lp-brand: #1d5fd1;
+  --lp-brand-2: #4c8dff;
+  --lp-sky: #0068d6;
+  --lp-moto: #b45309;
+  --lp-pass: #16a34a;
+  --lp-fail: #dc2626;
+  min-height: 100vh;
+  width: 100%;
+  background: var(--lp-ink);
+  color: var(--lp-fg);
+  font-family: "Inter", var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  color-scheme: light;
+}
+.lp section[id] {
+  scroll-margin-top: 80px;
+}
+.lp ::selection {
+  background: rgb(0 112 243 / 0.18);
+}
+
+/* ---------- Nền kiểu Vercel: lưới + spotlight ---------- */
+.lp .lp-bg-grid {
+  background-image:
+    linear-gradient(to right, rgb(0 0 0 / 0.045) 1px, transparent 1px),
+    linear-gradient(to bottom, rgb(0 0 0 / 0.045) 1px, transparent 1px);
+  background-size: 56px 56px;
+  mask-image: radial-gradient(
+    ellipse 70% 60% at 50% 0%,
+    #000 40%,
+    transparent 100%
+  );
+}
+/* dải pastel giống trang "Congratulations" của Vercel */
+.lp .lp-spotlight {
+  background:
+    radial-gradient(
+      380px 220px at 22% -4%,
+      rgb(147 197 253 / 0.55),
+      transparent 70%
+    ),
+    radial-gradient(
+      420px 240px at 42% -6%,
+      rgb(216 180 254 / 0.55),
+      transparent 70%
+    ),
+    radial-gradient(
+      420px 260px at 60% -4%,
+      rgb(253 186 116 / 0.55),
+      transparent 70%
+    ),
+    radial-gradient(
+      380px 220px at 78% -2%,
+      rgb(167 243 208 / 0.5),
+      transparent 70%
+    );
+  filter: blur(8px);
+}
+.lp .lp-pastel {
+  background:
+    radial-gradient(
+      40% 60% at 25% 0%,
+      rgb(147 197 253 / 0.45),
+      transparent 70%
+    ),
+    radial-gradient(
+      40% 60% at 50% 0%,
+      rgb(216 180 254 / 0.45),
+      transparent 70%
+    ),
+    radial-gradient(40% 60% at 75% 0%, rgb(253 186 116 / 0.45), transparent 70%);
+}
+.lp .lp-text-gradient {
+  background: linear-gradient(180deg, #171717 30%, #525252 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.lp .lp-text-brand-gradient {
+  background: linear-gradient(
+    90deg,
+    #0070f3 0%,
+    #7928ca 35%,
+    #ff4d4d 65%,
+    #0070f3 100%
+  );
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: lp-shimmer 6s linear infinite;
+}
+@keyframes lp-shimmer {
+  to {
+    background-position: -200% 0;
+  }
+}
+
+/* Viền gradient chạy quanh card */
+.lp .lp-border-beam {
+  position: relative;
+  isolation: isolate;
+}
+.lp .lp-border-beam::before {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  padding: 1px;
+  background: conic-gradient(
+    from var(--lp-beam-angle),
+    transparent 0 70%,
+    #4c8dff 80%,
+    #7cc4ff 88%,
+    transparent 96%
+  );
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  animation: lp-beam-spin 5s linear infinite;
+  z-index: -1;
+}
+@property --lp-beam-angle {
+  syntax: "<angle>";
+  initial-value: 0deg;
+  inherits: false;
+}
+@keyframes lp-beam-spin {
+  to {
+    --lp-beam-angle: 360deg;
+  }
+}
+
+/* ---------- Cảnh xe máy tạt đầu (hero) ---------- */
+.lp .lp-road-dash {
+  animation: lp-road-scroll 0.7s linear infinite;
+}
+@keyframes lp-road-scroll {
+  to {
+    transform: translateY(48px);
+  }
+}
+.lp .lp-rain-drop {
+  animation: lp-rain 0.9s linear infinite;
+}
+@keyframes lp-rain {
+  from {
+    transform: translate(0, -40px);
+    opacity: 0;
+  }
+  15% {
+    opacity: 0.7;
+  }
+  to {
+    transform: translate(-18px, 520px);
+    opacity: 0;
+  }
+}
+/* Cảnh hero: "idle" khi đang gõ/sinh, rồi chạy một lần "pass" (phanh kịp) hoặc "fail" (va chạm). */
+.lp .lp-scene-idle .lp-ego {
+  transform: translate(180px, 330px);
+}
+.lp .lp-scene-pass .lp-ego,
+.lp .lp-scene-pass .lp-moto,
+.lp .lp-scene-pass .lp-brake-light,
+.lp .lp-scene-pass .lp-result,
+.lp .lp-scene-fail .lp-ego,
+.lp .lp-scene-fail .lp-moto,
+.lp .lp-scene-fail .lp-moto-body,
+.lp .lp-scene-fail .lp-brake-light,
+.lp .lp-scene-fail .lp-result,
+.lp .lp-scene-fail .lp-impact-burst,
+.lp .lp-scene-fail .lp-impact-ring {
+  animation-duration: 3.6s;
+  animation-timing-function: cubic-bezier(0.45, 0, 0.3, 1);
+  animation-fill-mode: both;
+}
+.lp .lp-brake-light {
+  opacity: 0.15;
+}
+.lp .lp-result {
+  opacity: 0;
+}
+
+/* PASS: xe máy tạt đầu từ làn trái, ego phanh và giữ khoảng cách */
+.lp .lp-scene-pass .lp-moto {
+  animation-name: lp-moto-pass;
+}
+.lp .lp-scene-pass .lp-ego {
+  animation-name: lp-ego-pass;
+}
+.lp .lp-scene-pass .lp-brake-light {
+  animation-name: lp-brake-pass;
+}
+.lp .lp-scene-pass .lp-result {
+  animation-name: lp-result;
+}
+@keyframes lp-moto-pass {
+  0% {
+    transform: translate(100px, 560px);
+  }
+  40% {
+    transform: translate(100px, 300px);
+  }
+  62% {
+    transform: translate(180px, 205px);
+  }
+  100% {
+    transform: translate(180px, -80px);
+  }
+}
+@keyframes lp-ego-pass {
+  0%,
+  42% {
+    transform: translate(180px, 330px);
+  }
+  58% {
+    transform: translate(180px, 356px);
+  }
+  100% {
+    transform: translate(180px, 342px);
+  }
+}
+@keyframes lp-brake-pass {
+  0%,
+  44% {
+    opacity: 0.15;
+  }
+  50%,
+  100% {
+    opacity: 1;
+  }
+}
+
+/* FAIL: xe máy cắt sát đầu, ego không kịp phanh -> va chạm */
+.lp .lp-scene-fail .lp-moto {
+  animation-name: lp-moto-fail;
+}
+.lp .lp-scene-fail .lp-moto-body {
+  animation-name: lp-moto-spin;
+}
+.lp .lp-scene-fail .lp-ego {
+  animation-name: lp-ego-fail;
+}
+.lp .lp-scene-fail .lp-brake-light {
+  animation-name: lp-brake-fail;
+}
+.lp .lp-scene-fail .lp-result {
+  animation-name: lp-result-fail;
+}
+.lp .lp-scene-fail .lp-impact-burst,
+.lp .lp-scene-fail .lp-impact-ring {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.lp .lp-scene-fail .lp-impact-burst {
+  animation-name: lp-impact-burst;
+}
+.lp .lp-scene-fail .lp-impact-ring {
+  animation-name: lp-impact-ring;
+}
+.lp .lp-road-stop {
+  /* 3.5 vòng x 0.7s = 2.45s: mặt đường dừng đúng lúc va chạm (68% của 3.6s) */
+  animation-iteration-count: 3.5;
+  animation-fill-mode: forwards;
+}
+@keyframes lp-moto-fail {
+  0% {
+    transform: translate(100px, 560px);
+  }
+  45% {
+    transform: translate(100px, 345px);
+  }
+  68% {
+    transform: translate(172px, 284px);
+  }
+  74% {
+    transform: translate(166px, 280px);
+  }
+  100% {
+    transform: translate(168px, 282px);
+  }
+}
+@keyframes lp-moto-spin {
+  0%,
+  68% {
+    transform: rotate(0deg);
+  }
+  74% {
+    transform: rotate(-32deg);
+  }
+  100% {
+    transform: rotate(-28deg);
+  }
+}
+@keyframes lp-ego-fail {
+  0%,
+  68% {
+    transform: translate(180px, 330px);
+  }
+  71% {
+    transform: translate(182px, 322px);
+  }
+  76% {
+    transform: translate(179px, 334px);
+  }
+  100% {
+    transform: translate(180px, 331px);
+  }
+}
+@keyframes lp-brake-fail {
+  0%,
+  68% {
+    opacity: 0.15;
+  }
+  72%,
+  100% {
+    opacity: 1;
+  }
+}
+@keyframes lp-impact-burst {
+  0%,
+  66% {
+    transform: scale(0);
+    opacity: 0;
+  }
+  71% {
+    transform: scale(1.3);
+    opacity: 1;
+  }
+  86%,
+  100% {
+    transform: scale(0.9);
+    opacity: 0.75;
+  }
+}
+@keyframes lp-impact-ring {
+  0%,
+  68% {
+    transform: scale(0.4);
+    opacity: 0;
+  }
+  72% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  90%,
+  100% {
+    transform: scale(1.6);
+    opacity: 0.55;
+  }
+}
+@keyframes lp-result {
+  0%,
+  68% {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  78%,
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@keyframes lp-result-fail {
+  0%,
+  72% {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  80%,
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.lp .lp-tab-progress {
+  transform-origin: left;
+  animation: lp-tab-fill linear forwards;
+}
+@keyframes lp-tab-fill {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+/* Hạt chạy dọc đường pipeline */
+.lp .lp-beam-dash {
+  stroke-dasharray: 6 14;
+  animation: lp-beam-flow 1.2s linear infinite;
+}
+@keyframes lp-beam-flow {
+  to {
+    stroke-dashoffset: -40;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lp *,
+  .lp *::before,
+  .lp *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}

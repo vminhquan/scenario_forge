@@ -1,0 +1,5 @@
+# AI logs — tracked structure, ignored content (moved from root .gitignore so the core .gitignore stays identical to demo)
+*.jsonl
+archive/
+auto_sync_codex.json
+auto_sync_codex_errors.log

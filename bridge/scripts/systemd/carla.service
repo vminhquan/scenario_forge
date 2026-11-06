@@ -1,0 +1,23 @@
+# CARLA server of the shared (default) CARLA machine: CARLA 0.9.15 (the Bridge default). Placeholders: /opt/carla (CARLA install)
+# and user `carla`. It renders off screen: to watch the ego camera, stop it and open CARLA with a window instead.
+# Install: sudo cp carla.service scenario-forge-bridge.service /etc/systemd/system/
+#          sudo systemctl daemon-reload && sudo systemctl enable --now carla scenario-forge-bridge
+[Unit]
+Description=CARLA simulator (Scenario Forge shared runtime)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=carla
+Group=carla
+WorkingDirectory=/opt/carla
+ExecStart=/opt/carla/CarlaUE4.sh -RenderOffScreen -nosound -carla-rpc-port=2000
+Restart=always
+RestartSec=10
+# Precaution for long-running sessions: a fresh CARLA every 12 h (the Bridge restarts with it, Requires=).
+RuntimeMaxSec=12h
+TimeoutStopSec=30
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,86 @@
+# Lint, test and build every component on GitHub-hosted runners. Deploy stays in deploy.yml (VPS runner).
+# Tests use fakes for CARLA, OpenAI and the Backend, so no secrets or services are needed here.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - run: pip install -r requirements.txt pytest-cov
+      - run: ruff check app tests
+      - run: pytest -q --cov=app --cov-report=term
+
+  agent:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: agent
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: agent/requirements.txt
+      # xmllint validates generated XOSC against the OpenSCENARIO 1.0 XSD.
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libxml2-utils
+      - run: pip install -r requirements.txt pytest pytest-cov ruff
+      - run: ruff check .
+      - run: pytest -q --cov=app --cov-report=term
+
+  bridge:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: bridge
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: bridge/pyproject.toml
+      - run: pip install -e '.[dev]' pytest-cov
+      - run: ruff check .
+      - run: pytest -q --cov=scenario_forge_bridge --cov-report=term
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npx tsc --noEmit
+      - run: npx eslint src
+      - run: npx next build
+        env:
+          NEXT_PUBLIC_API_BASE_URL: http://localhost:8000/api/v1

@@ -1,0 +1,24 @@
+# Scenario Forge Bridge of the shared (default) CARLA machine. Placeholders: user `carla`, its home /home/carla and the
+# binary path. Before enabling, as that user (same SF_BRIDGE_TOKEN_STORE as below):
+#   SF_BRIDGE_TOKEN_STORE=file scenario-forge-bridge login --token <device-token> --server https://<api>/api/v1
+#   scenario-forge-bridge setup-runner --carla <version> --carla-root /opt/carla
+#   SF_BRIDGE_TOKEN_STORE=file scenario-forge-bridge sync --shared
+[Unit]
+Description=Scenario Forge Bridge (shared CARLA machine)
+After=network-online.target carla.service
+Wants=network-online.target
+Requires=carla.service
+
+[Service]
+Type=simple
+User=carla
+Group=carla
+# A system service has no Secret Service session: keep the device token in the per-user config folder file.
+Environment=SF_BRIDGE_TOKEN_STORE=file
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/home/carla/.local/bin/scenario-forge-bridge run --exit-when-carla-down 120
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

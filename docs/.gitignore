@@ -1,0 +1,6 @@
+# Publish Markdown; keep rendered office/PDF files local.
+history/
+**/*.docx
+**/*.pdf
+**/*.xlsx
+**/*.xls

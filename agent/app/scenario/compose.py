@@ -1,0 +1,153 @@
+"""A default structure for a case plan, used when the composing LLM ran out of attempts.
+
+Each behaviour's recipe (app.scenario.plan.BEHAVIOURS) as actors and actions, with rough numbers; the solver then
+finds the numbers that pass the checks at each place on the map that has what the plan needs. The plan stays the
+same (actor kinds, behaviour, side, road, ego speed, weather): only who stands where and when they move is written
+here instead of by the LLM.
+"""
+
+from __future__ import annotations
+
+import math
+import random
+import time
+from collections.abc import Iterator
+
+from app.catalog.models import SelectedSnapshot
+from app.contracts import GenerationRequest
+from app.scenario.lanes import LaneGraph
+from app.scenario.physics import LANE_WIDTH_M, LIMITS, kind_of
+from app.scenario.plan import BEHAVIOURS, CasePlan
+from app.scenario.solve import describe_changes, search, sites, Context
+from app.scenario.spec import ActionSpec, ActorSpec, EgoSpec, ScenarioSpec, StartLane
+
+TIME_LIMIT_S = 40.0
+MAX_SITES = 8
+SITE_EVALUATIONS = 300
+
+
+def _action(actor: str, at: float, kind: str, **values) -> ActionSpec:
+    return ActionSpec.model_validate({"actor": actor, "at_time_s": at, "type": kind, "target_speed_kmh": None,
+                                      "acceleration_mps2": None, "direction": None, "duration_s": None, **values})
+
+
+def _lane_change_s(kind: str) -> float:
+    return math.ceil(LANE_WIDTH_M / LIMITS[kind].max_lateral_mps * 13) / 10  # 30 % above the shortest
+
+
+def structure(plan: CasePlan, request: GenerationRequest, snapshot: SelectedSnapshot, start: StartLane, side: int,
+              rng: random.Random) -> ScenarioSpec | None:
+    """The plan's behaviour as actors and actions at `start`; `side` is the next lane used (+1 left, -1 right)."""
+    by_kind: dict[str, list[str]] = {}
+    for blueprint in sorted(snapshot.catalog.vehicles, key=lambda item: item.id):
+        if (kind := kind_of(blueprint)) is not None:
+            by_kind.setdefault(kind, []).append(blueprint.id)
+    if not by_kind.get(plan.critical_actor_kind) or not by_kind.get("car"):
+        return None
+    ego_kmh = plan.ego_speed_kmh
+    kind = plan.critical_actor_kind
+    top = LIMITS[kind].max_speed_kmh
+    critical = f"{kind}1"
+    change = _lane_change_s(kind)
+    actors: list[ActorSpec] = []
+    actions: list[ActionSpec] = []
+    supports = list(plan.supporting_actor_kinds)
+
+    def add(name: str, actor_kind: str, lane_offset: int, ds: float, kmh: float) -> None:
+        actors.append(ActorSpec(id=name, blueprint_id=rng.choice(by_kind[actor_kind]), lane_offset=lane_offset,
+                                ds_m=ds, speed_kmh=round(min(max(kmh, 0.0), LIMITS[actor_kind].max_speed_kmh))))
+
+    def take(*kinds: str) -> str | None:
+        found = next((item for item in supports if item in kinds), None)
+        if found is not None:
+            supports.remove(found)
+        return found
+
+    behaviour, duration = plan.behaviour, 12.0
+    if behaviour in ("cut_in", "cut_in_brake", "weaving"):
+        add(critical, kind, side, 12.0, ego_kmh)
+        actions.append(_action(critical, 2.0, "lane_change", direction="into_ego_lane", duration_s=change))
+        if behaviour == "cut_in_brake":
+            actions.append(_action(critical, 2.0 + change, "brake_to_stop", acceleration_mps2=min(6.0, LIMITS[kind].max_decel_mps2)))
+        else:
+            actions.append(_action(critical, 2.0 + change, "speed", target_speed_kmh=round(ego_kmh * 0.5),
+                                   acceleration_mps2=3.0))
+        if behaviour == "weaving":
+            actions.append(_action(critical, 2.0 + 2 * change + 1.0, "lane_change",
+                                   direction="left" if side > 0 else "right", duration_s=change))
+    elif behaviour == "overtake_cut_in":
+        add(critical, kind, side, -12.0, min(ego_kmh + 25, top - 5))
+        actions.append(_action(critical, 4.0, "lane_change", direction="into_ego_lane", duration_s=change))
+        actions.append(_action(critical, 4.0 + change, "speed", target_speed_kmh=round(ego_kmh * 0.6), acceleration_mps2=4.0))
+    elif behaviour == "occluded_cut_in":
+        big = take("truck", "bus", "van")
+        if big is None or not by_kind.get(big):
+            return None
+        add(f"{big}2", big, side, 14.0, ego_kmh * 0.85)
+        add(critical, kind, side, 28.0, ego_kmh * 0.85)
+        actions.append(_action(critical, 2.5, "lane_change", direction="into_ego_lane", duration_s=change))
+        actions.append(_action(critical, 2.5 + change, "speed", target_speed_kmh=round(ego_kmh * 0.4), acceleration_mps2=4.0))
+    elif behaviour == "sudden_brake":
+        add(critical, kind, 0, 20.0, ego_kmh)
+        actions.append(_action(critical, 2.0, "brake_to_stop", acceleration_mps2=min(7.0, LIMITS[kind].max_decel_mps2)))
+    elif behaviour == "slow_vehicle":
+        add(critical, kind, 0, 35.0, ego_kmh * 0.35)
+    elif behaviour == "stopped_vehicle":
+        add(critical, kind, 0, 45.0, 0.0)
+    elif behaviour == "cut_out_reveal":
+        lead = take(*supports) or "car"
+        if not by_kind.get(lead):
+            return None
+        add(critical, kind, 0, 60.0, 0.0)
+        add(f"{lead}2", lead, 0, 18.0, ego_kmh)
+        actions.append(_action(f"{lead}2", 2.0, "lane_change", direction="left" if side > 0 else "right",
+                               duration_s=_lane_change_s(lead)))
+        duration = 14.0
+    elif behaviour == "rear_approach":
+        add(critical, kind, 0, -25.0, min(ego_kmh + 30, top - 5))
+    else:
+        return None
+    # Supporting vehicles the plan still lists: in the other next lane when there is one, falling back behind.
+    for number, extra in enumerate(supports, start=len(actors) + 1):
+        if not by_kind.get(extra):
+            return None
+        add(f"{extra}{number}", extra, -side if BEHAVIOURS[behaviour].adjacent_lane else side, -30.0 - 12.0 * number,
+            ego_kmh * 0.8)
+    ego_locked = request.ego_blueprint_id
+    return ScenarioSpec(
+        map_name=plan.map_name, title=plan.title,
+        ego=EgoSpec(blueprint_id=None if ego_locked else by_kind["car"][0], start=start, speed_kmh=ego_kmh),
+        actors=actors, actions=actions, critical_actor=critical, duration_s=duration)
+
+
+def _sides(plan: CasePlan, graph: LaneGraph, start: StartLane) -> list[int]:
+    found = graph.locate(start.road_id, start.lane_id, start.s)
+    if found is None:
+        return []
+    have = [offset for offset, name in ((-1, "right"), (1, "left")) if graph.neighbor(found.point, name) is not None]
+    if plan.side:
+        wanted = 1 if plan.side == "left" else -1
+        return [wanted] if wanted in have else []
+    return have or ([] if BEHAVIOURS[plan.behaviour].adjacent_lane or plan.behaviour == "cut_out_reveal" else [-1])
+
+
+def compose(request: GenerationRequest, snapshot: SelectedSnapshot, graph: LaneGraph, *,
+            time_limit_s: float = TIME_LIMIT_S) -> Iterator[tuple[ScenarioSpec, list[str]]]:
+    """Valid scenarios of the plan's default structure, one per place, best first: (spec, what was decided)."""
+    plan = request.case_plan
+    ctx = Context(request, snapshot, graph, time.perf_counter() + time_limit_s)
+    rng = random.Random(f"{request.seed}:{plan.case_no}:{plan.behaviour}")
+    tried = 0
+    for start in sites(plan, graph, request.seed):
+        if ctx.out_of_time() or tried >= MAX_SITES:
+            return
+        for side in _sides(plan, graph, start):
+            base = structure(plan, request, snapshot, start, side, rng)
+            if base is None:
+                return
+            tried += 1
+            found = search(base, ctx, rng, budget=SITE_EVALUATIONS)
+            if found.cost == 0:
+                yield found.spec, [f"hệ thống tự dựng theo case_plan ({plan.behaviour}) tại road {start.road_id}, lane "
+                                   f"{start.lane_id}, s {start.s:g}", *describe_changes(base, found.spec)]
+                break

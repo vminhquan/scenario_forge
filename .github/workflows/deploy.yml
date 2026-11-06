@@ -1,0 +1,90 @@
+# Deploys the production stack to the team VPS through the self-hosted runner "team-65-minhnq-chc".
+# The runner checks out the repo, writes .env from the ENV_FILE secret and runs docker compose
+# with docker-compose.yml only (docker-compose.override.yml is the local dev setup).
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-team-65
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: [self-hosted, team-65]
+    timeout-minutes: 40
+    env:
+      # Fixed project name: container and volume names (p065_postgres_data) stay the same across deploys.
+      COMPOSE_PROJECT_NAME: p065
+      COMPOSE: docker compose -f docker-compose.yml
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Write .env
+        env:
+          ENV_FILE: ${{ secrets.ENV_FILE }}
+          OPENAI_ENABLED: ${{ vars.OPENAI_ENABLED }}
+        run: |
+          if [ -z "$ENV_FILE" ]; then
+            echo "::error::Secret ENV_FILE is empty. Add it under Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+          printf '%s\n' "$ENV_FILE" > .env
+          chmod 600 .env
+          # OpenAI switch: the agent only gets the key while the repo variable OPENAI_ENABLED is "true" (see openai-switch.yml).
+          # SYSTEM_LLM_ENABLED tells the backend whether users must bring their own OpenAI key (Cài đặt AI,
+          # docs/23-user-llm-key.md) and whether RAG search may embed with the system key.
+          sed -i '/^[[:space:]]*SYSTEM_LLM_ENABLED=/d' .env
+          if [ "$OPENAI_ENABLED" = "true" ]; then echo "SYSTEM_LLM_ENABLED=true" >> .env; else echo "SYSTEM_LLM_ENABLED=false" >> .env; fi
+          if [ "$OPENAI_ENABLED" != "true" ]; then
+            sed -i 's/^[[:space:]]*OPENAI_API_KEY=.*/OPENAI_API_KEY=/' .env
+            echo "OpenAI is OFF (vars.OPENAI_ENABLED != true)"
+          else
+            echo "OpenAI is ON"
+          fi
+
+      # Production uses the pgvector container on this VPS (volume p065_postgres_data), not Render.
+      - name: Check database settings
+        run: |
+          if grep -qE '^[[:space:]]*DATABASE_URL=' .env; then
+            echo "::error::ENV_FILE sets DATABASE_URL (external DB). Remove it so the backend uses the VPS postgres container."
+            exit 1
+          fi
+          if ! grep -qE '^[[:space:]]*COMPOSE_PROFILES=.*local-db' .env; then
+            echo "::error::ENV_FILE must set COMPOSE_PROFILES=local-db to start the VPS postgres container."
+            exit 1
+          fi
+          if ! grep -qE '^[[:space:]]*DB_PASSWORD=.+' .env; then
+            echo "::error::ENV_FILE must set DB_PASSWORD for the VPS postgres container."
+            exit 1
+          fi
+
+      - name: Build and start
+        run: $COMPOSE up -d --build --remove-orphans
+
+      - name: Health check
+        run: |
+          for i in $(seq 1 40); do
+            if curl -fsS http://localhost:8000/health/ready >/dev/null \
+              && curl -fsS http://localhost:8100/health >/dev/null \
+              && curl -fsS http://localhost:3000 >/dev/null; then
+              echo "All services healthy"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::Services did not become healthy"
+          $COMPOSE ps
+          $COMPOSE logs --tail=150 migrate backend agent frontend
+          exit 1
+
+      - name: Show status
+        if: always()
+        run: $COMPOSE ps
+
+      - name: Prune dangling images
+        if: success()
+        run: docker image prune -f
