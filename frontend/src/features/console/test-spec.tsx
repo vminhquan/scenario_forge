@@ -15,7 +15,7 @@ type ScenarioTag = { group: "dynamic" | "scenery" | "environment" | "scenario"; 
 type TestScenario = {
   map_name: string; title: string; behaviour: string; critical_actor_kind: string; supporting_actor_kinds: string[];
   side: string | null; road: string | null; ego_speed_kmh: number; weather_preset: string; lighting: string;
-  expected: string; details: string;
+  expected?: string; details: string;
 };
 type TestPlatform = {
   type: string; simulator: string; carla_version: string; carla_source: "SHARED" | "BRIDGE" | "IMPORT";
@@ -137,7 +137,7 @@ export function TestSpecSection({ testCase }: { testCase: TestCase }) {
             <dt>Map · đường</dt><dd>{scenario.map_name} · {scenario.road ? ROAD_LABEL[scenario.road] ?? scenario.road : "bất kỳ"}{scenario.side ? ` · làn ${scenario.side === "left" ? "trái" : "phải"}` : ""}</dd>
             <dt>Thời tiết · ánh sáng</dt><dd>{scenario.weather_preset} · {LIGHTING_LABEL[scenario.lighting] ?? scenario.lighting}</dd>
             <dt>Tốc độ ego</dt><dd>{scenario.ego_speed_kmh} km/h</dd>
-            <dt>Diễn biến dự kiến</dt><dd>{EXPECTED_LABEL[scenario.expected] ?? scenario.expected} (khi ego không phản ứng)</dd>
+            {scenario.expected && <><dt>Diễn biến dự kiến</dt><dd>{EXPECTED_LABEL[scenario.expected] ?? scenario.expected} (khi ego không phản ứng)</dd></>}
             {scenario.details && <><dt>Chi tiết giữ từ mô tả</dt><dd>{scenario.details}</dd></>}
           </dl>
         ) : <div className="inline-note">{MISSING}</div>}

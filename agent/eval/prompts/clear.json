@@ -1,0 +1,11 @@
+[
+  {"prompt": "Xe máy tạt đầu bên phải lúc trời mưa",
+   "expect": {"valid": true, "actor": "Xe máy", "situation": "tạt đầu", "behaviours_any": ["cut_in", "cut_in_brake", "overtake_cut_in", "occluded_cut_in"],
+              "fixed": {"weather": ["rain"], "side": "right"}}},
+  {"prompt": "Xe tải phía trước phanh gấp trên đường thẳng",
+   "expect": {"valid": true, "actor": "Xe tải", "behaviours_any": ["sudden_brake"], "fixed": {"road": "straight"}}},
+  {"prompt": "Ô tô con đỗ hỏng giữa làn ban đêm",
+   "expect": {"valid": true, "behaviours_any": ["stopped_vehicle"], "fixed": {"lighting": "night"}}},
+  {"prompt": "Xe phía trước chuyển làn để lộ ra một xe tải đang dừng ở khúc cua",
+   "expect": {"valid": true, "behaviours_any": ["cut_out_reveal"], "fixed": {"road": "curve"}}}
+]

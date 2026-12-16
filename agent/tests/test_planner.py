@@ -20,8 +20,8 @@ SINGLE = snapshot("Town02", 2, presets=PRESETS, single_lane=True)
 GRAPHS = {"Town01": LaneGraph(TOWN01.catalog), "Town02": LaneGraph(SINGLE.catalog)}
 WEATHER = [("ClearNoon", "day"), ("HardRainNight", "night"), ("WetSunset", "sunset")]
 NO_CONTEXT = {"weather_quote": None, "weather": [], "lighting_quote": None, "lighting": None, "road_quote": None, "road": None,
-              "side_quote": None, "side": None, "speed_quote": None, "ego_speed_kmh": None, "outcome_quote": None,
-              "expected": None, "objective_quote": None, "requirement_ref": None}
+              "side_quote": None, "side": None, "speed_quote": None, "ego_speed_kmh": None, "objective_quote": None,
+              "requirement_ref": None}
 
 
 def cases(count: int, **changes) -> list[dict]:
@@ -220,3 +220,43 @@ def test_the_builder_endpoint_streams_ndjson(monkeypatch):
     assert response.status_code == 200 and response.headers["content-type"].startswith("application/x-ndjson")
     assert events[0]["event"] == "plan" and events[-1]["event"] == "done"
     assert sum(event["event"] == "case_done" for event in events) == 2
+
+
+def test_the_prompts_hold_no_catalog_the_code_gives_it():
+    from app.llm.capabilities import capabilities
+    from app.llm.planner import ASSESS_SYSTEM
+    from app.llm.prompts import SYSTEM
+    from app.scenario.plan import BEHAVIOURS
+
+    data = capabilities()
+    assert set(data["behaviours"]) == set(BEHAVIOURS) and data["actor_actions"] == ["speed", "lane_change", "brake_to_stop"]
+    assert "motorcycle" in data["actor_kinds"] and "night" in data["lighting"] and "rain" in data["weather_conditions"]
+    for prompt in (ASSESS_SYSTEM, SYSTEM):
+        assert prompt.isascii()  # English
+        assert not [key for key in BEHAVIOURS if key in prompt]
+    assert not [kind for kind in data["actor_kinds"] if f" {kind}" in ASSESS_SYSTEM]
+
+
+def test_every_eval_case_states_known_expectations():
+    from pathlib import Path
+
+    from app.scenario.plan import BEHAVIOURS
+    from eval.run_assess import EXPECTATIONS, PROMPTS
+
+    files = sorted(PROMPTS.glob("*.json"))
+    assert len(files) == 6
+    for path in files:
+        for case in json.loads(Path(path).read_text(encoding="utf-8")):
+            assert case["prompt"] and set(case["expect"]) <= EXPECTATIONS, path.name
+            assert set(case["expect"].get("behaviours_any", [])) <= set(BEHAVIOURS), path.name
+
+
+def test_the_eval_scores_an_answer_against_its_expectations():
+    from eval.run_assess import score
+
+    prompt = "Xe máy tạt đầu bên phải lúc trời mưa"
+    answer = AssessPrompt.model_validate(assess(actor="Xe máy", side_quote="bên phải", side="right",
+                                                weather_quote="trời mưa", weather=["rain"]))
+    expect = {"valid": True, "actor": "Xe máy", "behaviours_any": ["cut_in"], "fixed": {"weather": ["rain"], "side": "right"}}
+    assert score(expect, prompt, (answer, None), []) == []
+    assert score({**expect, "fixed": {"side": "left"}}, prompt, (answer, None), []) == ["fixed side='right', want 'left'"]

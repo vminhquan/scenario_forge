@@ -1,0 +1,8 @@
+[
+  {"prompt": "A motorcycle cuts in from the left at night",
+   "expect": {"valid": true, "actor": "motorcycle", "behaviours_any": ["cut_in", "cut_in_brake", "overtake_cut_in", "occluded_cut_in"],
+              "fixed": {"side": "left", "lighting": "night"}}},
+  {"prompt": "The lead truck brakes hard in heavy fog", "expect": {"valid": true, "behaviours_any": ["sudden_brake"], "fixed": {"weather": ["fog"]}}},
+  {"prompt": "A bus on the motorway", "expect": {"valid": false, "missing": ["situation"], "questions": true}},
+  {"prompt": "A cyclist swerves in and out of the ego lane while a pedestrian crosses", "expect": {"valid": false, "unsupported_contains": "pedestrian"}}
+]

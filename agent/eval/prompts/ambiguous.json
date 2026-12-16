@@ -1,0 +1,6 @@
+[
+  {"prompt": "Một tình huống nguy hiểm trên đường", "expect": {"valid": false, "missing": ["actor", "situation"], "questions": true}},
+  {"prompt": "Xe máy gây nguy hiểm cho ô tô", "expect": {"valid": false, "missing": ["situation"], "questions": true}},
+  {"prompt": "Xe máy tạt đầu ban ngày lúc nửa đêm", "expect": {"valid": true, "not_fixed": ["lighting"]}},
+  {"prompt": "Xe nào đó chạy chậm phía trước", "expect": {"valid": true, "behaviours_any": ["slow_vehicle"]}}
+]

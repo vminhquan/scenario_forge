@@ -22,7 +22,7 @@ GRAPHS = {"Town01": LaneGraph(SNAPSHOT.catalog)}
 def plan(behaviour: str = "cut_in", kind: str = "motorcycle", **changes) -> dict:
     return {"case_no": 1, "map_name": "Town01", "title": "test", "behaviour": behaviour, "critical_actor_kind": kind,
             "supporting_actor_kinds": [], "side": None, "road": None, "ego_speed_kmh": 50, "weather_preset": "ClearNoon",
-            "lighting": "day", "expected": "near_miss", "details": "",
+            "lighting": "day", "details": "",
             "objective": {"category": "SOTIF", "statement": "Kiểm tra ego tránh được xe máy tạt đầu", "odd_position": "INSIDE", "requirement_ref": None}, **changes}
 
 

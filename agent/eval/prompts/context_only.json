@@ -1,0 +1,6 @@
+[
+  {"prompt": "Xe tải trên cao tốc", "expect": {"valid": false, "missing": ["situation"], "questions": true}},
+  {"prompt": "Xe máy vào ban đêm khi trời mưa", "expect": {"valid": false, "missing": ["situation"], "questions": true}},
+  {"prompt": "Kiểm tra ADAS ở ngã tư tốc độ 50 km/h", "expect": {"valid": false, "missing": ["actor", "situation"], "questions": true}},
+  {"prompt": "Phanh gấp", "expect": {"valid": false, "missing": ["actor"], "questions": true}}
+]

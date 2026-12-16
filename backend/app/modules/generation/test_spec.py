@@ -24,7 +24,7 @@ PASS_CRITERIA = {
 
 # CasePlan fields that describe the test scenario (the objective and the bookkeeping fields are kept apart).
 SCENARIO_FIELDS = ("map_name", "title", "behaviour", "critical_actor_kind", "supporting_actor_kinds", "side", "road",
-                   "ego_speed_kmh", "weather_preset", "lighting", "expected", "details")
+                   "ego_speed_kmh", "weather_preset", "lighting", "details")
 
 # Where the CARLA version comes from: the shared machine (DEFAULT data) or the CARLA the data was synced from.
 CARLA_SOURCES = {CatalogSource.DEFAULT: "SHARED", CatalogSource.WORKER: "BRIDGE", CatalogSource.IMPORT: "IMPORT"}
@@ -79,8 +79,6 @@ def scenario_tags(case_plan: dict[str, Any] | None, cell: dict[str, str]) -> lis
         tags.append(("scenery", "road", plan["road"]))
     tags.append(("environment", "weather", cell["weather"]))
     tags.append(("environment", "lighting", cell["lighting"]))
-    if plan.get("expected"):
-        tags.append(("scenario", "expected_outcome", plan["expected"]))
     objective = plan.get("objective") or {}
     if objective.get("category"):
         tags.append(("scenario", "objective_category", objective["category"]))

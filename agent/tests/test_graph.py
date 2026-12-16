@@ -13,7 +13,7 @@ from world import snapshot
 ASSESSED = {"actor_quote": "Xe máy", "situation_quote": "tạt đầu", "situation_behaviours": ["cut_in"], "unsupported": None,
             "questions": [], "weather_quote": None, "weather": [], "lighting_quote": None, "lighting": None,
             "road_quote": None, "road": None, "side_quote": None, "side": None, "speed_quote": None, "ego_speed_kmh": None,
-            "outcome_quote": None, "expected": None, "objective_quote": None, "requirement_ref": None}
+            "objective_quote": None, "requirement_ref": None}
 SAVE_TO = {"project_id": 3, "user_id": 8, "prompt": "Xe máy tạt đầu ô tô", "request_hash": "h"}
 
 
@@ -130,10 +130,11 @@ def test_the_first_message_carries_the_plan_the_limits_and_the_vehicles_it_needs
     llm = ScriptedLLM([READS, [(SUBMIT_TOOL, VALID)]])
     generate(request(), llm, FakeBackend())
     facts = json.loads(llm.sent[0]["messages"][1]["content"])
-    assert facts["case_plan"] == PLAN and "làn kề" in facts["behaviour_recipe"]
+    assert facts["case_plan"] == PLAN and "adjacent lane" in facts["behaviour_recipe"]
     assert {item["kind"] for item in facts["catalog"]["vehicles"]} == {"motorcycle"}  # the kinds the plan uses
     assert [item["id"] for item in facts["catalog"]["ego"]] == ["vehicle.tesla.model3"]  # the locked ego only
     assert facts["actor_limits"]["truck"]["min_lane_change_s"] == 2.9
+    assert facts["incident_rules"]["critical_enters_ego_path_within_m"] == 60
     # The composing LLM is offered map questions and the submit only: rejecting is the planner's.
     assert llm.sent[0]["tools"] == ["find_locations", "describe_location", SUBMIT_TOOL]
 

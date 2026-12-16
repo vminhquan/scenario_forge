@@ -135,10 +135,7 @@ def _shortfall(spec: ScenarioSpec, ctx: Context, outcome, ego) -> float:
         if record.ahead_at_entry and record.entry_gap_m is not None:
             limit = max(checks.CUT_IN_MIN_GAP_M, checks.CUT_IN_HEADWAY_S * (record.entry_ego_mps or 0.0))
             total += max(0.0, record.entry_gap_m - limit)
-    if plan.expected == "collision":
-        if record.collision_at_s is None or record.collision_at_s > latest:
-            total += 5.0 + (record.gap_at_min_m if record.gap_at_min_m is not None else 20.0)
-    elif record.min_ttc_at_s is None:
+    if record.min_ttc_at_s is None:
         total += 20.0 + max(0.0, record.entry_offset_m or 0.0) / 2
     else:
         total += 3.0 * max(0.0, record.min_ttc_s - checks.TTC_CRITICAL_S) + 3.0 * max(0.0, record.min_ttc_at_s - latest)

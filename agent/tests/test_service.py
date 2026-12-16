@@ -25,7 +25,7 @@ VALID = {
 # What the planner fixed for that case.
 PLAN = {"case_no": 1, "map_name": "Town01", "title": "Xe máy tạt đầu", "behaviour": "cut_in", "critical_actor_kind": "motorcycle",
         "supporting_actor_kinds": [], "side": None, "road": None, "ego_speed_kmh": 50, "weather_preset": "ClearNoon",
-        "lighting": "day", "expected": "near_miss", "details": "",
+        "lighting": "day", "details": "",
         "objective": {"category": "SOTIF", "statement": "Kiểm tra ego tránh được xe máy tạt đầu", "odd_position": "INSIDE", "requirement_ref": None}}
 # The same motorcycle placed 250 m ahead: only numbers are wrong (the system can tune them).
 FAR = {**VALID, "actors": [{**VALID["actors"][0], "ds_m": 250}]}

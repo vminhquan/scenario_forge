@@ -2,8 +2,7 @@
 
 Every check is generic: facts exist in the catalog, actors sit on real lanes, nothing exceeds what its kind can do,
 the simulation (non-reacting ego) shows the incident really happens, in view and in time, and the scenario is the
-one the case plan describes (actor kinds, behaviour, side, road, ego speed). Weather, light and the expected outcome
-come from the plan. Messages carry the numbers the LLM needs to correct itself.
+one the case plan describes (actor kinds, behaviour, side, road, ego speed). Weather and light come from the plan. Messages carry the numbers the LLM needs to correct itself.
 """
 
 from __future__ import annotations
@@ -126,7 +125,7 @@ def check(spec: ScenarioSpec, request: GenerationRequest, snapshots: list[Select
         title=spec.title, ego=ego, actors=actors,
         actions=[ResolvedAction(**action.model_dump(), speed_at_start_kmh=speed, resolved_direction=side)
                  for action, speed, side in zip(spec.actions, outcome.speed_at_action, outcome.direction_at_action, strict=True)],
-        critical_actor=spec.critical_actor, expected=plan.expected, duration_s=spec.duration_s,
+        critical_actor=spec.critical_actor, duration_s=spec.duration_s,
         environment=environment(plan.weather_preset, None, plan.lighting),
         metrics={**outcome.interactions[spec.critical_actor].as_metrics(), "hazard_s": difficulty.hazard_s,
                  "t_avail_s": difficulty.t_avail_s, "brake_mps2": difficulty.brake_mps2},
@@ -328,10 +327,6 @@ def _incident(spec: ScenarioSpec, outcome, probe=None, *, plan: CasePlan) -> lis
             hint = "lần đổi làn chưa đưa tác nhân vào làn ego: dùng direction=into_ego_lane"
         issues.append(_issue("NO_INCIDENT", f"{name} không bao giờ đi vào đường của ego (lệch ngang nhỏ nhất "
                              f"{record.min_lateral_m:.1f} m): {hint}.", "actions"))
-    elif plan.expected == "collision":
-        if record.collision_at_s is None or record.collision_at_s > latest:
-            issues.append(_issue("NO_COLLISION", f"Prompt muốn va chạm nhưng không có va chạm trước {latest:g} s "
-                                 f"(TTC nhỏ nhất {_ttc(record)}): đưa {name} gần hơn hoặc tăng chênh lệch tốc độ.", "actions"))
     elif cut_in and record.ahead_at_entry and record.entry_gap_m is not None \
             and record.entry_gap_m > (limit := max(CUT_IN_MIN_GAP_M, CUT_IN_HEADWAY_S * record.entry_ego_mps)):
         hint, fix = _closer_hint(spec, probe, adjust_speed=True)

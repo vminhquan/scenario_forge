@@ -33,37 +33,39 @@ class BehaviourInfo:
 
 BEHAVIOURS: dict[str, BehaviourInfo] = {
     "cut_in": BehaviourInfo(
-        "tạt đầu / chen ngang / lấn làn",
-        "critical ở làn kề (lane_offset ±1) phía trước ego, lane_change direction=into_ego_lane, vào làn ego sát phía "
-        "trước ego rồi chậm hơn ego (thêm speed giảm tốc sau khi vào làn).", True),
+        "a vehicle from the next lane moves into the ego's lane just ahead of the ego",
+        "critical in an adjacent lane (lane_offset ±1) ahead of the ego; lane_change direction=into_ego_lane so it "
+        "enters close ahead of the ego, then a speed action makes it slower than the ego.", True),
     "cut_in_brake": BehaviourInfo(
-        "tạt đầu rồi phanh gấp",
-        "như cut_in, sau khi vào làn ego thì brake_to_stop (hoặc speed giảm mạnh).", True),
+        "a vehicle moves into the ego's lane just ahead, then brakes hard",
+        "as cut_in; after entering the ego's lane, brake_to_stop (or a strong speed decrease).", True),
     "overtake_cut_in": BehaviourInfo(
-        "vượt từ phía sau rồi tạt đầu",
-        "critical ở làn kề, ds_m < 0 (phía sau ego), nhanh hơn ego để vượt lên, lane_change into_ego_lane khi đã ở "
-        "phía trước ego, rồi giảm tốc.", True),
+        "a vehicle overtakes the ego from behind, then moves into the ego's lane ahead of it",
+        "critical in an adjacent lane with ds_m < 0 (behind the ego) and faster than the ego; lane_change "
+        "into_ego_lane once it is ahead of the ego, then slow down.", True),
     "occluded_cut_in": BehaviourInfo(
-        "xe bị che khuất lao ra / tạt đầu",
-        "một xe lớn phụ (truck/bus/van) ở làn kề, phía trước ego; critical ở cùng làn kề đó, phía trước xe lớn, "
-        "lane_change into_ego_lane rồi giảm tốc.", True),
+        "a vehicle hidden behind a larger vehicle suddenly moves into the ego's lane",
+        "a large supporting vehicle (truck/bus/van) in an adjacent lane ahead of the ego; the critical in the same "
+        "adjacent lane, ahead of the large vehicle; lane_change into_ego_lane, then slow down.", True),
     "weaving": BehaviourInfo(
-        "lạng lách / đánh võng",
-        "critical ở làn kề phía trước ego, lane_change into_ego_lane rồi lane_change ra lại (left/right theo chính nó) "
-        "và có thể vào lại; ít nhất 2 lane_change, lần vào làn ego phải ở phía trước ego.", True),
+        "a vehicle swerves in and out of the ego's lane",
+        "critical in an adjacent lane ahead of the ego; lane_change into_ego_lane, then lane_change back out "
+        "(left/right as seen by the actor), optionally in again; at least 2 lane changes, and it enters the ego's "
+        "lane ahead of the ego.", True),
     "sudden_brake": BehaviourInfo(
-        "xe phía trước phanh gấp",
-        "critical cùng làn ego (lane_offset 0), ds_m > 0, chạy gần tốc độ ego rồi brake_to_stop (giảm tốc mạnh).", False),
+        "the vehicle ahead in the ego's lane brakes hard",
+        "critical in the ego's lane (lane_offset 0), ds_m > 0, near the ego's speed, then brake_to_stop.", False),
     "slow_vehicle": BehaviourInfo(
-        "xe phía trước chạy rất chậm",
-        "critical cùng làn ego, ds_m > 0, chạy chậm hơn ego rõ rệt (không đổi làn).", False),
+        "a much slower vehicle ahead in the ego's lane",
+        "critical in the ego's lane, ds_m > 0, clearly slower than the ego, no lane change.", False),
     "stopped_vehicle": BehaviourInfo(
-        "xe dừng/đỗ/hỏng giữa làn",
-        "critical cùng làn ego, ds_m > 0, speed_kmh = 0 và không có hành động.", False),
+        "a stopped, parked or broken-down vehicle in the ego's lane",
+        "critical in the ego's lane, ds_m > 0, speed_kmh = 0 and no actions.", False),
     "cut_out_reveal": BehaviourInfo(
-        "xe phía trước đổi làn tránh, lộ ra xe dừng/chậm",
-        "critical dừng hoặc rất chậm cùng làn ego ở xa phía trước; một xe phụ cùng làn ego nằm giữa ego và critical, "
-        "chạy gần tốc độ ego rồi lane_change sang làn kề (left/right theo chính nó) để lộ critical.", True),
+        "the vehicle ahead changes lane and reveals a stopped or slow vehicle",
+        "critical stopped or very slow in the ego's lane far ahead; a supporting vehicle in the ego's lane between "
+        "the ego and the critical, near the ego's speed, then lane_change to an adjacent lane (left/right as seen by "
+        "the actor) to reveal the critical.", True),
 }
 CUT_IN_FAMILY = {"cut_in", "cut_in_brake", "overtake_cut_in", "occluded_cut_in", "weaving"}
 
@@ -103,7 +105,6 @@ class CasePlan(BaseModel):
     ego_speed_kmh: float = Field(description="Tốc độ ego dự kiến (km/h).")
     weather_preset: str = Field(description="Tên preset có trong weather_presets của map.")
     lighting: Lighting = Field(description="Ánh sáng thực tế của case (có thể khác ánh sáng gốc của preset).")
-    expected: Literal["near_miss", "collision"]
     details: str = Field(description="Chi tiết từ prompt mà người dựng phải giữ (tốc độ, khoảng cách, số xe...); "
                                      "'' nếu không có.")
     objective: CaseObjective

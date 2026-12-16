@@ -33,17 +33,23 @@ class OpenAILLM:
             self._client = OpenAI(api_key=api_key, timeout=30.0, max_retries=2)
         # Token counts of the last chat() call, for the run log; one client serves one request.
         self.last_usage: dict[str, int] | None = None
+        # Optional parameters, dropped for good once the model answers that it does not take them (reasoning models).
+        self._options: dict[str, Any] = {"parallel_tool_calls": True, "temperature": 0}
 
     def chat(self, messages: list[dict[str, Any]], tools: list[dict[str, Any]], tool_choice: Any = "required") -> dict[str, Any]:
         """The assistant message as a dict for the next request. `tool_choice="required"` makes every turn a tool
         call, so the run ends only through submit_scenario."""
-        try:
-            completion = self._client.chat.completions.create(
-                model=self.model_name, messages=messages, tools=tools, tool_choice=tool_choice,
-                parallel_tool_calls=True, temperature=0,
-            )
-        except Exception as exc:  # the SDK's own errors, mapped to codes the user can act on
-            raise _service_error(exc, self.model_name, self.user_key) from exc
+        while True:
+            try:
+                completion = self._client.chat.completions.create(
+                    model=self.model_name, messages=messages, tools=tools, tool_choice=tool_choice, **self._options,
+                )
+                break
+            except Exception as exc:  # the SDK's own errors, mapped to codes the user can act on
+                unsupported = _unsupported_option(exc, self._options)
+                if unsupported is None:
+                    raise _service_error(exc, self.model_name, self.user_key) from exc
+                del self._options[unsupported]
         usage = getattr(completion, "usage", None)
         self.last_usage = ({"prompt_tokens": usage.prompt_tokens, "completion_tokens": usage.completion_tokens,
                             "cached_prompt_tokens": getattr(getattr(usage, "prompt_tokens_details", None), "cached_tokens", 0) or 0}
@@ -60,6 +66,21 @@ class OpenAILLM:
             {"id": call.id, "type": "function", "function": {"name": call.function.name, "arguments": call.function.arguments}}
             for call in calls
         ]}
+
+
+def _unsupported_option(exc: Exception, options: dict[str, Any]) -> str | None:
+    """The optional parameter a 400 answer says the model does not take, if any."""
+    import openai
+
+    if not isinstance(exc, openai.BadRequestError):
+        return None
+    body = getattr(exc, "body", None)
+    body = body if isinstance(body, dict) else {}
+    error = body.get("error", body) if isinstance(body.get("error", body), dict) else {}
+    if error.get("code") not in ("unsupported_parameter", "unsupported_value"):
+        return None
+    message = str(error.get("message") or "")
+    return next((name for name in options if error.get("param") == name or f"'{name}'" in message), None)
 
 
 def _service_error(exc: Exception, model: str = "", user_key: bool = False) -> Exception:

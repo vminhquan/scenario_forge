@@ -13,7 +13,7 @@ OBJECTIVE = {"category": "SOTIF", "statement": "Kiểm tra ego phanh kịp khi x
 CELL = {"road_type": "straight", "weather": "heavy_rain", "lighting": "night", "adversary_type": "motorcycle"}
 CASE_PLAN = {"case_no": 2, "map_name": "Town04", "title": "Xe máy tạt đầu", "behaviour": "cut_in",
              "critical_actor_kind": "motorcycle", "supporting_actor_kinds": [], "side": "left", "road": "straight",
-             "ego_speed_kmh": 60, "weather_preset": "HardRainNight", "lighting": "night", "expected": "near_miss",
+             "ego_speed_kmh": 60, "weather_preset": "HardRainNight", "lighting": "night",
              "details": "", "objective": OBJECTIVE}
 
 
@@ -66,7 +66,7 @@ def test_scenario_tags_follow_the_iso_34504_groups() -> None:
     assert {("dynamic", "critical_behaviour", "cut_in"), ("dynamic", "critical_actor", "motorcycle"),
             ("dynamic", "ego_behaviour", "lane_following"), ("dynamic", "critical_side", "left"),
             ("scenery", "road", "straight"), ("environment", "weather", "heavy_rain"), ("environment", "lighting", "night"),
-            ("scenario", "expected_outcome", "near_miss"), ("scenario", "objective_category", "SOTIF")} <= tags
+            ("scenario", "objective_category", "SOTIF")} <= tags
     assert {tag["group"] for tag in scenario_tags(None, CELL)} == {"environment"}
 
 

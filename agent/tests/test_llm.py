@@ -108,3 +108,34 @@ def test_a_users_own_key_and_model_drive_the_request_and_name_errors_as_theirs()
             OpenAILLM(model_name="o1-mini", sdk_client=failing(error), user_key=True).chat([], CatalogTools.specs())
         assert caught.value.code == code
         assert "API key của bạn" in str(caught.value) or "o1-mini" in str(caught.value)
+
+
+def test_options_a_model_rejects_are_dropped_and_the_call_retried() -> None:
+    import httpx
+    import openai
+
+    request = httpx.Request("POST", "https://api.openai.com/v1/chat/completions")
+
+    def rejected(param: str, code: str):
+        return openai.BadRequestError("bad", response=httpx.Response(400, request=request), body={"error": {
+            "message": f"Unsupported parameter: '{param}' is not supported with this model.", "param": param, "code": code}})
+
+    message = SimpleNamespace(content=None, refusal=None, tool_calls=[tool_call("find_locations", {"map_name": "Town01"})])
+
+    class Completions:
+        def __init__(self):
+            self.calls, self.errors = [], [rejected("temperature", "unsupported_value"),
+                                           rejected("parallel_tool_calls", "unsupported_parameter")]
+
+        def create(self, **kwargs):
+            self.calls.append(kwargs)
+            if self.errors:
+                raise self.errors.pop(0)
+            return SimpleNamespace(choices=[SimpleNamespace(message=message, finish_reason="tool_calls")])
+
+    completions = Completions()
+    llm = OpenAILLM(model_name="o4-mini", sdk_client=SimpleNamespace(chat=SimpleNamespace(completions=completions)))
+    llm.chat([], CatalogTools.specs())
+    llm.chat([], CatalogTools.specs())
+    assert len(completions.calls) == 4  # two refusals, then each chat sends neither option again
+    assert all("temperature" not in call and "parallel_tool_calls" not in call for call in completions.calls[2:])

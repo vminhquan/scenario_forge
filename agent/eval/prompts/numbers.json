@@ -1,0 +1,7 @@
+[
+  {"prompt": "Ego chạy 60 km/h, xe máy tạt đầu cách 10 m", "expect": {"valid": true, "fixed": {"ego_speed_kmh": 60}}},
+  {"prompt": "Xe tải phanh gấp khi ego đang chạy 80km/h trên đường thẳng", "expect": {"valid": true, "behaviours_any": ["sudden_brake"], "fixed": {"ego_speed_kmh": 80, "road": "straight"}}},
+  {"prompt": "Xe buýt dừng đột ngột phía trước, ô tô đang chạy 40 km/h, mục tiêu kiểm tra khả năng phanh khẩn cấp của ego (REQ-AEB-01)",
+   "expect": {"valid": true, "fixed": {"ego_speed_kmh": 40}, "objective_contains": "phanh khẩn cấp", "requirement_ref": "REQ-AEB-01"}},
+  {"prompt": "Xe máy chạy 20 km/h lạng lách trước ego", "expect": {"valid": true, "behaviours_any": ["weaving"], "not_fixed": ["ego_speed_kmh"]}}
+]

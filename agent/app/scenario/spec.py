@@ -20,43 +20,45 @@ class StartLane(BaseModel):
 
 
 class EgoSpec(BaseModel):
-    blueprint_id: str | None = Field(description="Null khi ô tô ego đã khóa trong yêu cầu.")
-    start: StartLane = Field(description="Vị trí ô tô ego, lấy nguyên từ kết quả find_locations.")
+    blueprint_id: str | None = Field(description="Null when the request locks the ego car.")
+    start: StartLane = Field(description="The ego's position, copied exactly from a find_locations result.")
     speed_kmh: float
 
 
 class ActorSpec(BaseModel):
-    id: str = Field(description="Tên ngắn duy nhất (chữ, số, gạch dưới), ví dụ moto1, truck1.")
-    blueprint_id: str = Field(description="id trong catalog.vehicles, đúng loại xe case_plan yêu cầu.")
-    lane_offset: int = Field(description="Làn lúc bắt đầu so với làn ego: 0 cùng làn, +1 làn bên trái, -1 làn bên phải "
-                                         "(theo chiều xe chạy). Chỉ làn cùng chiều có thật tại ds_m (xem describe_location).")
-    ds_m: float = Field(description="Vị trí dọc so với ego theo tâm xe (m): dương là phía trước, âm là phía sau.")
+    id: str = Field(description="Short unique name (letters, digits, underscore), e.g. moto1, truck1.")
+    blueprint_id: str = Field(description="An id from catalog.vehicles, of the kind case_plan asks for.")
+    lane_offset: int = Field(description="Starting lane relative to the ego's lane: 0 same lane, +1 left, -1 right (in the "
+                                         "driving direction). Only a same-direction lane that exists at ds_m (see "
+                                         "describe_location).")
+    ds_m: float = Field(description="Longitudinal position relative to the ego, centre to centre (m): + ahead, - behind.")
     speed_kmh: float
 
 
 class ActionSpec(BaseModel):
-    actor: str = Field(description="id của tác nhân (không phải ego).")
-    at_time_s: float = Field(description="Thời điểm bắt đầu hành động (giây mô phỏng).")
+    actor: str = Field(description="The actor's id (not the ego).")
+    at_time_s: float = Field(description="When the action starts (simulation seconds).")
     type: Literal["speed", "lane_change", "brake_to_stop"]
-    target_speed_kmh: float | None = Field(description="type=speed: tốc độ đích.")
-    acceleration_mps2: float | None = Field(description="type=speed/brake_to_stop: độ lớn gia/giảm tốc (m/s²).")
+    target_speed_kmh: float | None = Field(description="type=speed: target speed.")
+    acceleration_mps2: float | None = Field(description="type=speed/brake_to_stop: magnitude of the acceleration or deceleration (m/s²).")
     direction: Literal["into_ego_lane", "left", "right"] | None = Field(
-        description="type=lane_change: into_ego_lane (hệ thống tự tính trái/phải để vào làn của ego), hoặc left/right "
-                    "theo chính tác nhân.")
-    duration_s: float | None = Field(description="type=lane_change: thời gian đổi làn (s).")
+        description="type=lane_change: into_ego_lane (the system works out left/right to enter the ego's lane), or "
+                    "left/right as seen by the actor.")
+    duration_s: float | None = Field(description="type=lane_change: lane-change duration (s).")
 
 
 class ScenarioSpec(BaseModel):
-    """Nộp kịch bản thực hiện case_plan. Thời tiết, ánh sáng và kết quả mong đợi lấy từ case_plan. Hệ thống kiểm tra
-    bằng mô phỏng và tạo XOSC; nếu chưa đạt sẽ trả lỗi kèm số liệu (và tự chỉnh số khi chỉ sai số)."""
+    """Submit the scenario that carries out case_plan; weather and lighting come from case_plan. The system checks it by
+    simulation and writes the XOSC; otherwise it answers with the problems and their numbers (and tunes the numbers
+    itself when only they are off)."""
 
     map_name: str
-    title: str = Field(description="Mô tả ngắn kịch bản bằng tiếng Việt.")
+    title: str = Field(description="Short title of the scenario, in Vietnamese.")
     ego: EgoSpec
     actors: list[ActorSpec]
     actions: list[ActionSpec]
-    critical_actor: str = Field(description="id tác nhân gây ra sự cố cho ego (đúng loại case_plan.critical_actor_kind).")
-    duration_s: float = Field(description="Thời lượng kịch bản (s), 5-30.")
+    critical_actor: str = Field(description="id of the actor that causes the incident (of kind case_plan.critical_actor_kind).")
+    duration_s: float = Field(description="Scenario duration (s), 5-30.")
 
 
 class ResolvedActor(BaseModel):
@@ -87,7 +89,6 @@ class ScenarioPlan(BaseModel):
     actors: list[ResolvedActor]
     actions: list[ResolvedAction]
     critical_actor: str
-    expected: str
     duration_s: float
     environment: EnvironmentSelection
     # Critical interaction measured by the simulation (non-reacting ego): min TTC, when, gap, distance...

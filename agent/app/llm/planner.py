@@ -20,6 +20,7 @@ from dataclasses import dataclass, field
 from typing import Any, Literal
 
 from app.catalog.models import SelectedSnapshot
+from app.llm.capabilities import WeatherCondition, capabilities
 from app.llm.client import LLMCallError
 from app.logs import log, short
 from app.scenario.environment import preset
@@ -34,41 +35,32 @@ PLAN_TOOL = "submit_plan"
 MAX_ASSESS_TURNS = 2
 MAX_PLAN_TURNS = 3
 
-ASSESS_SYSTEM = """Bạn kiểm tra mô tả test case của người dùng cho hệ thống sinh kịch bản kiểm thử ô tô ego trong CARLA.
-Gọi assess_prompt đúng một lần. Chỉ đánh giá, không lập kế hoạch.
+ASSESS_SYSTEM = """You check a user's description of one test case for a generator of driving test scenarios in CARLA.
+The vehicle under test is the ego. Call assess_prompt exactly once. Only assess; do not plan.
 
-Một mô tả HỢP LỆ cần đủ CẢ HAI yếu tố:
-- TÁC NHÂN: đối tượng gây sự cố (xe máy, xe tải, ô tô con, xe buýt, xe đạp, xe van, xe container...).
-  actor_quote = nguyên văn cụm từ đó trong mô tả; không có thì null. Loại tác nhân form đã chọn (form_actor_types)
-  cũng tính là có tác nhân: khi đó actor_quote có thể null.
-- TÌNH HUỐNG: HÀNH ĐỘNG gây sự cố, là động từ (tạt đầu, chen ngang, lấn làn, phanh gấp, dừng đột ngột, chạy chậm,
-  lạng lách, vượt rồi tạt, đâm đuôi, rơi đồ...). situation_quote = nguyên văn cụm động từ đó; không có thì null.
-  Bối cảnh KHÔNG phải tình huống: "trên cao tốc", "ở ngã tư", "ban đêm", "khi trời mưa", "50 km/h", "nguy hiểm".
-- situation_behaviours: các hành vi trong bảng behaviours mà tình huống đó CÓ NGHĨA LÀ (ví dụ "tạt đầu" → cut_in,
-  cut_in_brake, overtake_cut_in, occluded_cut_in, weaving; "phanh gấp" → sudden_brake; "chạy chậm" → slow_vehicle;
-  "dừng giữa đường" → stopped_vehicle, sudden_brake). Không có tình huống thì [].
-BỐI CẢNH KHÔNG BẮT BUỘC: đường, tốc độ, khoảng cách, thời tiết, ánh sáng, vị trí không nói thì hệ thống tự chọn.
-Ví dụ: "xe tải phanh gấp trước ô tô" → actor_quote "xe tải", situation_quote "phanh gấp", [sudden_brake].
-"xe máy trên cao tốc" → actor_quote "xe máy", situation_quote null (chỉ có bối cảnh), [].
-"tạt đầu ô tô ego" → actor_quote null, situation_quote "tạt đầu", [cut_in, ...].
-unsupported: nguyên văn đoạn yêu cầu điều hệ thống CHƯA dựng được; không có thì null. Hệ thống CHỈ dựng được các loại
-xe (ô tô, van, xe tải, xe buýt, xe máy, xe đạp) trên làn cùng chiều với ego: đổi làn, tăng/giảm tốc, phanh, dừng.
-Mọi thứ khác là unsupported, kể cả khi chỉ là một phần của mô tả: người đi bộ, động vật, vật rơi trên đường, xe đi
-ngược chiều, xe cắt ngang tại giao lộ, ego rẽ/quay đầu, đèn giao thông, tuyết/băng.
-Ví dụ: "xe máy tạt đầu khi người đi bộ băng qua" → unsupported "người đi bộ băng qua".
+Input: `prompt` (the user's description, in any language), `form_actor_types` (actor kinds ticked on the form; may be
+empty) and `capabilities` (what the system can build).
 
-Bối cảnh mô tả CÓ nói thì ghi lại (mỗi chiều: nguyên văn cụm từ + giá trị); không nói thì null:
-- weather_quote + weather (các điều kiện: rain, fog, cloudy, sunny, wet, dust), ví dụ "trời mưa" → [rain].
-- lighting_quote + lighting (day/sunset/night), ví dụ "ban đêm" → night, "hoàng hôn" → sunset, "buổi trưa" → day.
-- road_quote + road (straight/curve/junction_approach/intersection_4way_approach), ví dụ "ở ngã tư" →
-  intersection_4way_approach, "khúc cua" → curve, "giao lộ" → junction_approach.
-- side_quote + side (left/right): phía tác nhân xuất hiện so với ego.
-- speed_quote + ego_speed_kmh: tốc độ của ego nếu mô tả nói.
-- outcome_quote + expected (near_miss/collision): chỉ khi mô tả nói rõ có va chạm hay chỉ suýt.
-- objective_quote: nguyên văn đoạn nói MỤC TIÊU kiểm thử (điều người dùng muốn kiểm tra ở ADS), ví dụ "kiểm tra khả năng
-  phanh khẩn cấp của ego", "đánh giá phản ứng của ADS khi tầm nhìn bị che khuất"; không nói thì null.
-- requirement_ref: nguyên văn mã/tên yêu cầu mà mô tả nêu (ví dụ "REQ-AEB-01"); không nêu thì null.
-questions: khi thiếu tác nhân hoặc tình huống, 1-2 câu hỏi gợi ý người dùng bổ sung đúng phần thiếu; ngược lại []."""
+1. Every *_quote field and requirement_ref is a span copied verbatim from `prompt` (same language, same words), or
+   null when the prompt does not state it. Never translate, paraphrase or invent a quote: the system checks each one.
+2. actor_quote: the words naming the road user that causes the incident. A non-empty form_actor_types also gives the
+   actor; then actor_quote may be null.
+3. situation_quote: the words naming the ACTION of that road user that creates the hazard for the ego (a manoeuvre,
+   a speed change, stopping). Place, time, speed, weather and adjectives such as "dangerous" are context, not a
+   situation.
+4. situation_behaviours: every key of capabilities.behaviours whose label or how matches the situation (several when
+   the words fit several). [] when there is no situation.
+5. unsupported: the verbatim span of any part of the prompt that the capabilities cannot build (a road user that is not
+   in actor_kinds, a placement outside capabilities.placement, an action no behaviour covers, an object or condition
+   not listed). Report it even when the rest is buildable, and never swap it for something close. Null otherwise.
+6. Context is never required. State a context value only together with its quote, otherwise both null (weather []):
+   weather from capabilities.weather_conditions, lighting from capabilities.lighting, road from capabilities.roads,
+   side = where the actor appears relative to the ego, ego_speed_kmh = the ego's own speed.
+7. objective_quote: what the user wants to test in the driving system. requirement_ref: a requirement id or name the
+   prompt cites.
+8. questions: when the actor or the situation is missing, 1-2 short questions in the language of the prompt that ask
+   for exactly the missing part; otherwise [].
+Infer nothing the prompt does not say. When the prompt is ambiguous or contradicts itself, quote only what it states."""
 
 PLAN_SYSTEM = """Bạn lập khung sườn cho đúng target_count test case kiểm thử ô tô ego trong CARLA, từ mô tả đã được kiểm tra
 hợp lệ (assessment: tác nhân, tình huống và các behaviour tình huống đó có nghĩa). Một LLM khác sẽ dựng từng case trên
@@ -80,12 +72,11 @@ bản đồ theo đúng khung của bạn, nên khung phải cụ thể và dự
   Hành vi cần làn kề (needs_adjacent_lane) chỉ đặt ở map và loại đường có trong adjacent_lane_roads.
 - critical_actor_kind: đúng tác nhân trong assessment (hoặc loại form đã chọn).
 - assessment.fixed: bối cảnh mô tả đã nói → MỌI case phải đúng giá trị đó (weather: preset có đủ các điều kiện đó;
-  lighting; road; side; ego_speed_kmh lệch tối đa 10; expected). Form đã chọn môi trường cũng phải đúng.
+  lighting; road; side; ego_speed_kmh lệch tối đa 10). Form đã chọn môi trường cũng phải đúng.
 - Chiều không có trong fixed → bạn chọn ngẫu nhiên nhưng TRẢI ĐỀU trên các case (dùng variety_seed để xáo thứ tự), không lặp một
   giá trị khi còn giá trị khác chưa dùng: thời tiết (weather_preset), ánh sáng (lighting day/sunset/night: ĐƯỢC KHÁC
   ánh sáng gốc của preset, ví dụ HardRainNight với lighting day, DustStorm với night), loại đường (road), phía làn kề
-  (side), tốc độ ego (30-110 km/h, hợp với loại đường và loại xe), xe phụ, expected (near_miss; collision chỉ khi mô tả
-  muốn va chạm).
+  (side), tốc độ ego (30-110 km/h, hợp với loại đường và loại xe), xe phụ.
 - Map: TỰ CHỌN cho từng case theo mô tả và dữ liệu từng map (map nào có loại đường, làn kề, loại xe, thời tiết hợp
   nhất). Không cần chia đều hay dùng hết các map; dùng nhiều map khi chúng đều phù hợp và giúp case đa dạng hơn.
 - Vật lý: actor_limits là giới hạn từng loại xe. Xe đạp tối đa 35 km/h nên ego chậm tương ứng; vượt rồi tạt
@@ -101,39 +92,37 @@ bản đồ theo đúng khung của bạn, nên khung phải cụ thể và dự
 Nếu hệ thống trả lỗi cho khung, sửa đúng các case bị nêu rồi gọi lại submit_plan với ĐỦ target_count case."""
 
 
-QUOTE = "Nguyên văn cụm từ trong mô tả nói về {}; null nếu mô tả không nói."
+QUOTE = "Verbatim span of the prompt stating {}; null when the prompt does not state it."
 
 
 class AssessPrompt(BaseModel):
-    """Đánh giá mô tả: tác nhân, tình huống (và các behaviour nó có nghĩa), điều chưa dựng được, bối cảnh đã nói."""
+    """Assessment of the description: actor, situation (and the behaviours it means), what cannot be built, context."""
 
-    actor_quote: str | None = Field(description="Nguyên văn cụm từ chỉ tác nhân gây sự cố; null nếu mô tả không có.")
-    situation_quote: str | None = Field(description="Nguyên văn cụm ĐỘNG TỪ chỉ hành động gây sự cố; null nếu chỉ có bối "
-                                                    "cảnh hoặc không có.")
-    situation_behaviours: list[Behaviour] = Field(description="Các behaviour mà tình huống có nghĩa; [] nếu không có tình huống.")
-    unsupported: str | None = Field(description="Nguyên văn đoạn yêu cầu điều chưa dựng được; null nếu không có.")
-    questions: list[str] = Field(description="1-2 câu hỏi gợi ý bổ sung phần thiếu; [] nếu mô tả đủ.")
-    weather_quote: str | None = Field(description=QUOTE.format("thời tiết"))
-    weather: list[Literal["rain", "fog", "cloudy", "sunny", "wet", "dust"]] = Field(description="[] nếu không nói.")
-    lighting_quote: str | None = Field(description=QUOTE.format("ánh sáng / thời điểm trong ngày"))
+    actor_quote: str | None = Field(description=QUOTE.format("the road user that causes the incident"))
+    situation_quote: str | None = Field(description=QUOTE.format("the action of that road user that creates the hazard"))
+    situation_behaviours: list[Behaviour] = Field(description="Keys of capabilities.behaviours the situation means; [] "
+                                                              "when there is no situation.")
+    unsupported: str | None = Field(description=QUOTE.format("what the capabilities cannot build"))
+    questions: list[str] = Field(description="1-2 questions for the missing actor or situation; [] when nothing is "
+                                             "missing.")
+    weather_quote: str | None = Field(description=QUOTE.format("the weather"))
+    weather: list[WeatherCondition] = Field(description="[] when not stated.")
+    lighting_quote: str | None = Field(description=QUOTE.format("the light or time of day"))
     lighting: Lighting | None
-    road_quote: str | None = Field(description=QUOTE.format("loại đường"))
+    road_quote: str | None = Field(description=QUOTE.format("the kind of road"))
     road: Road | None
-    side_quote: str | None = Field(description=QUOTE.format("phía tác nhân (trái/phải)"))
+    side_quote: str | None = Field(description=QUOTE.format("the side the actor comes from"))
     side: Literal["left", "right"] | None
-    speed_quote: str | None = Field(description=QUOTE.format("tốc độ của ego"))
+    speed_quote: str | None = Field(description=QUOTE.format("the ego's speed"))
     ego_speed_kmh: float | None
-    outcome_quote: str | None = Field(description=QUOTE.format("kết quả (va chạm hay suýt va chạm)"))
-    expected: Literal["near_miss", "collision"] | None
-    objective_quote: str | None = Field(description=QUOTE.format("mục tiêu kiểm thử (điều muốn kiểm tra ở ADS)"))
-    requirement_ref: str | None = Field(description="Nguyên văn mã/tên yêu cầu mà mô tả nêu (ví dụ REQ-AEB-01); null nếu "
-                                                    "không nêu.")
+    objective_quote: str | None = Field(description=QUOTE.format("what the user wants to test in the driving system"))
+    requirement_ref: str | None = Field(description=QUOTE.format("a requirement id or name (e.g. REQ-AEB-01)"))
 
     def fixed(self, prompt: str) -> dict[str, Any]:
         """The context the description really states (its quote is in the description), as values to hold every case to."""
         values = {"weather": (self.weather_quote, self.weather or None), "lighting": (self.lighting_quote, self.lighting),
                   "road": (self.road_quote, self.road), "side": (self.side_quote, self.side),
-                  "ego_speed_kmh": (self.speed_quote, self.ego_speed_kmh), "expected": (self.outcome_quote, self.expected)}
+                  "ego_speed_kmh": (self.speed_quote, self.ego_speed_kmh)}
         return {name: value for name, (quote, value) in values.items() if value is not None and _quoted(quote, prompt)}
 
 
@@ -271,7 +260,7 @@ def _fixed_problems(cases: list[CasePlan], fixed: dict[str, Any]) -> list[str]:
         if "weather" in fixed and found is not None and not set(fixed["weather"]) <= found.conditions:
             problems.append(f"{where}: mô tả nói thời tiết {fixed['weather']} nhưng preset {case.weather_preset} chỉ có "
                             f"{sorted(found.conditions)}.")
-        for name in ("lighting", "road", "side", "expected"):
+        for name in ("lighting", "road", "side"):
             if name in fixed and getattr(case, name) != fixed[name]:
                 problems.append(f"{where}: mô tả nói {name}={fixed[name]} nhưng case là {getattr(case, name)}.")
         if "ego_speed_kmh" in fixed and abs(case.ego_speed_kmh - fixed["ego_speed_kmh"]) > 10:
@@ -338,6 +327,20 @@ def _turns(llm: Any, messages: list[dict[str, Any]], tool: type[BaseModel], name
     return None, problems
 
 
+def assess(llm: Any, prompt: str, actor_types: list[str], result: PlanResult,
+           session: str) -> tuple[tuple[AssessPrompt, Rejection | None] | None, list[str]]:
+    """The assessment and its verdict, or None and the problems left after the turns."""
+    assess_input = {"prompt": prompt, "form_actor_types": actor_types, "capabilities": capabilities()}
+    messages = [{"role": "system", "content": ASSESS_SYSTEM},
+                {"role": "user", "content": json.dumps(assess_input, ensure_ascii=False)}]
+
+    def judge(parsed: AssessPrompt):
+        rejection, problem = assessment_verdict(parsed, prompt, actor_types)
+        return (parsed, rejection), ([problem] if problem else [])
+
+    return _turns(llm, messages, AssessPrompt, ASSESS_TOOL, MAX_ASSESS_TURNS, result, session, judge)
+
+
 def make_plan(llm: Any, *, session: str, prompt: str, count: int, snapshots: list[SelectedSnapshot],
               graphs: dict[str, LaneGraph], form: dict[str, dict] | None = None, seed: int = 0,
               ego_blueprint_id: str | None = None) -> PlanResult:
@@ -348,17 +351,7 @@ def make_plan(llm: Any, *, session: str, prompt: str, count: int, snapshots: lis
     log(session, "── [planner] %d case · maps=%s", count, list(user["maps"]))
     try:
         # 1. Is the description complete?
-        assess_input = {"prompt": prompt, "form_actor_types": actor_types,
-                        "behaviours": {key: info.label for key, info in BEHAVIOURS.items()}}
-        messages = [{"role": "system", "content": ASSESS_SYSTEM},
-                    {"role": "user", "content": json.dumps(assess_input, ensure_ascii=False)}]
-
-        def judge_assessment(parsed: AssessPrompt):
-            rejection, problem = assessment_verdict(parsed, prompt, actor_types)
-            return (parsed, rejection), ([problem] if problem else [])
-
-        verdict, problems = _turns(llm, messages, AssessPrompt, ASSESS_TOOL, MAX_ASSESS_TURNS, result, session,
-                                   judge_assessment)
+        verdict, problems = assess(llm, prompt, actor_types, result, session)
         if verdict is None:
             result.failure = ("PLAN_FAILED", "Không đánh giá được mô tả: " + "; ".join(problems[:3]))
             return result

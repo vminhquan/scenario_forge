@@ -32,34 +32,35 @@ LocationTag = Literal["straight", "gentle_curve", "curve", "junction_approach", 
 
 
 class FindLocations(BaseModel):
-    """Tìm vị trí xuất phát cho ô tô ego trên mọi làn xe chạy của map (thứ tự đã xáo theo biến thể). Mỗi vị trí có
-    tags, quãng đường đi tiếp được, giao lộ phía trước, số làn cùng chiều trái/phải và làn kề mỗi bên còn kéo dài bao
-    xa. Chỉ đặt bộ lọc mà case_plan cần; kết quả 0 thì bỏ bớt bộ lọc."""
+    """Find start positions for the ego on every driving lane of the map (order shuffled per variant). Each has tags, the
+    distance it can drive on, the junction ahead, the number of same-direction lanes on the left/right and how far each
+    adjacent lane continues. Set only the filters case_plan needs; with 0 results drop an optional filter."""
 
-    map_name: str = Field(description="Map của case_plan.")
-    tags: list[LocationTag] | None = Field(description="Tất cả phải có. curve/straight/junction_approach/"
-                                                       "intersection_4way_approach theo case_plan.road.")
+    map_name: str = Field(description="The map of case_plan.")
+    tags: list[LocationTag] | None = Field(description="All must be present. curve/straight/junction_approach/"
+                                                       "intersection_4way_approach from case_plan.road.")
     adjacent_lane: Literal["left", "right", "either"] | None = Field(
-        description="Cần làn cùng chiều bên cạnh ego ở phía này (case_plan.side, hoặc either nếu side null). "
-                    "Null khi behaviour không cần làn kề.")
-    min_adjacent_m: float | None = Field(description="Làn kề phải kéo dài liên tục ít nhất bấy nhiêu mét phía trước "
-                                                     "(đủ tới chỗ đổi làn, thường 60-100). Null nếu không cần.")
-    min_path_m: float | None = Field(description="Quãng đường tối thiểu ego đi tiếp được (m), ~ tốc độ × thời lượng + 50.")
-    max_junction_ahead_m: float | None = Field(description="Giao lộ phía trước trong vòng bấy nhiêu mét (khi case_plan.road "
-                                                           "là junction_approach/intersection_4way_approach). Null nếu không cần.")
-    limit: int | None = Field(description="Số vị trí trả về, 1-20 (mặc định 10).")
+        description="A same-direction lane next to the ego on this side (case_plan.side, or either when side is null). "
+                    "Null when the behaviour needs no adjacent lane.")
+    min_adjacent_m: float | None = Field(description="The adjacent lane must continue at least this far ahead (m), enough "
+                                                     "to reach the lane change, usually 60-100. Null when not needed.")
+    min_path_m: float | None = Field(description="Least distance the ego can drive on (m), about speed × duration + 50.")
+    max_junction_ahead_m: float | None = Field(description="A junction ahead within this distance (m), when case_plan.road "
+                                                           "is junction_approach/intersection_4way_approach. Null otherwise.")
+    limit: int | None = Field(description="Number of positions returned, 1-20 (default 10).")
 
 
 class DescribeLocation(BaseModel):
-    """Con đường của ego quanh một vị trí, mỗi 20 m theo ds_m (trục dùng để đặt tác nhân: + phía trước, - phía sau):
-    road/lane/s, số làn cùng chiều trái/phải, trong giao lộ hay không, vạch kẻ; kèm giao lộ phía trước và độ cong."""
+    """The ego's way around a position every 20 m along ds_m (the axis actors are placed on: + ahead, - behind):
+    road/lane/s, same-direction lanes on the left/right, inside a junction or not, markings; plus the junction ahead and
+    the curvature."""
 
-    map_name: str = Field(description="Map của case_plan.")
+    map_name: str = Field(description="The map of case_plan.")
     road_id: int
     lane_id: int
     s: float
-    ahead_m: float | None = Field(description="Xem bao xa phía trước (m, tối đa 300; mặc định 150).")
-    behind_m: float | None = Field(description="Xem bao xa phía sau (m, tối đa 100; mặc định 40).")
+    ahead_m: float | None = Field(description="How far ahead to look (m, at most 300; default 150).")
+    behind_m: float | None = Field(description="How far behind to look (m, at most 100; default 40).")
 
 
 TOOLS: dict[str, type[BaseModel]] = {"find_locations": FindLocations, "describe_location": DescribeLocation}
