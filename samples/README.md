@@ -1,5 +1,7 @@
 # Chạy thử XOSC của Scenario Forge trên CARLA 0.9.16 + ScenarioRunner v0.9.16
 
+> **Bản cũ.** Các file `.xosc` ở đây sinh từ phiên bản agent cũ, đặt xe bằng `WorldPosition`. Agent hiện tại đặt xe bằng `LanePosition` (`agent/app/scenario/render.py`), nên các file này không còn đại diện cho đầu ra của hệ thống.
+
 ## Các file
 
 | File | Nội dung |

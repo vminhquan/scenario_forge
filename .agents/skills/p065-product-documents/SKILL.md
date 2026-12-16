@@ -5,7 +5,7 @@ description: Revise P-065 product briefs, PRDs and customer proposals from the c
 
 # Tài liệu sản phẩm P-065
 
-Áp dụng trong repo P-065 khi tạo/sửa Brief, PRD hoặc Proposal. Đọc `AGENTS.md`, `docs/product/SCOPE_BASELINE.md`, workbook PCCV hiện hành và tài liệu tham chiếu người dùng đưa. Quy tắc gọn của `concise-project-documents` không có nghĩa là rút PRD thành tổng quan: giữ đủ thông tin để BA, thiết kế và phát triển hiểu cách xử lý.
+Áp dụng trong repo P-065 khi tạo/sửa Brief, PRD hoặc Proposal. Đọc `CLAUDE.md`, `docs/product/SCOPE_BASELINE.md`, workbook PCCV hiện hành và tài liệu tham chiếu người dùng đưa. Quy tắc gọn của `concise-project-documents` không có nghĩa là rút PRD thành tổng quan: giữ đủ thông tin để BA, thiết kế và phát triển hiểu cách xử lý.
 
 ## Căn cứ và cấu trúc
 

@@ -200,7 +200,7 @@ P-065/
 ├── .github/workflows/   ci.yml (lint + test + build), deploy.yml (VPS), openai-switch.yml
 ├── docker-compose.yml   image production · docker-compose.override.yml: chế độ dev
 ├── JOURNAL.md · WORKLOG.md
-└── AGENTS.md            quy ước cho AI agent
+└── CLAUDE.md            quy ước cho AI agent
 ```
 
 ---
@@ -357,7 +357,7 @@ Production chạy Docker Compose trên VPS của team. Push vào `main` → GitH
 
 - Làm trên nhánh cá nhân, mở PR vào `main` theo [mẫu PR](.github/PULL_REQUEST_TEMPLATE.md); thay đổi trong `docs/guide/**` cần book-maintainers duyệt.
 - Repo ghi lại prompt AI: hook của Claude Code ghi vào `.ai-log/`, hook `pre-push` gửi log lên máy chủ chấm điểm (cấu hình `AI_LOG_*` trong `.env`). Công cụ không có hook thì ghi tay bằng `python scripts/sync_ai_log.py` (xem `python scripts/sync_ai_log.py status`).
-- Quy ước cho AI agent làm việc trong repo: [AGENTS.md](AGENTS.md).
+- Quy ước cho AI agent làm việc trong repo: [CLAUDE.md](CLAUDE.md).
 
 ---
 
