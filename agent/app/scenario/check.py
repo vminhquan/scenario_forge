@@ -544,11 +544,6 @@ def _behaviour(spec: ScenarioSpec, plan: CasePlan, actors: list[ResolvedActor], 
                 and next(a.kind for a in actors if a.id == item.id) in ("truck", "bus", "van") for item in others):
             problems.append("cần một xe lớn (truck/bus/van) cùng làn kề với critical, nằm giữa ego và critical (0 < ds_m < "
                             f"{start.ds_m:g})")
-    elif behaviour == "rear_approach":
-        if start.lane_offset != 0 or start.ds_m >= 0:
-            problems.append("phải cùng làn ego (lane_offset 0) và phía sau (ds_m < 0)")
-        if start.speed_kmh <= spec.ego.speed_kmh:
-            problems.append("phải nhanh hơn ego")
     else:  # in the ego's lane, ahead
         if start.lane_offset != 0 or start.ds_m <= 0:
             problems.append("phải ở cùng làn ego (lane_offset 0), phía trước (ds_m > 0)")
@@ -568,7 +563,7 @@ def _behaviour(spec: ScenarioSpec, plan: CasePlan, actors: list[ResolvedActor], 
     if problems:
         issues.append(_issue("PLAN_BEHAVIOUR_MISMATCH", f"case_plan.behaviour={behaviour} ({info.label}): {critical.id} "
                              + "; ".join(problems) + f". Cách dựng: {info.recipe}", "actions"))
-    if record.ahead_at_min is False and behaviour != "rear_approach":
+    if record.ahead_at_min is False:
         issues.append(_issue("REAR_INCIDENT", f"Sự cố xảy ra với {critical.id} ở PHÍA SAU ego (đâm vào đuôi ego) nhưng "
                              f"behaviour={behaviour}: đặt tác nhân gây sự cố phía trước ego.", "actors"))
     return issues

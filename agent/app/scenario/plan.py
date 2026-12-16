@@ -18,7 +18,7 @@ from pydantic import BaseModel, Field
 
 ActorKind = Literal["car", "van", "truck", "bus", "motorcycle", "bicycle"]
 Behaviour = Literal["cut_in", "cut_in_brake", "overtake_cut_in", "occluded_cut_in", "weaving", "sudden_brake",
-                    "slow_vehicle", "stopped_vehicle", "cut_out_reveal", "rear_approach"]
+                    "slow_vehicle", "stopped_vehicle", "cut_out_reveal"]
 Road = Literal["straight", "curve", "junction_approach", "intersection_4way_approach"]
 Lighting = Literal["day", "sunset", "night"]
 
@@ -64,9 +64,6 @@ BEHAVIOURS: dict[str, BehaviourInfo] = {
         "xe phía trước đổi làn tránh, lộ ra xe dừng/chậm",
         "critical dừng hoặc rất chậm cùng làn ego ở xa phía trước; một xe phụ cùng làn ego nằm giữa ego và critical, "
         "chạy gần tốc độ ego rồi lane_change sang làn kề (left/right theo chính nó) để lộ critical.", True),
-    "rear_approach": BehaviourInfo(
-        "xe phía sau lao tới / đâm đuôi",
-        "critical cùng làn ego, ds_m < 0 (phía sau), nhanh hơn ego. CHỈ khi prompt nói sự cố từ phía sau.", False),
 }
 CUT_IN_FAMILY = {"cut_in", "cut_in_brake", "overtake_cut_in", "occluded_cut_in", "weaving"}
 
@@ -179,7 +176,7 @@ def case_problems(case: CasePlan, graph: LaneGraph | None, kinds: set[str], pres
         problems.append(f"{where}: map không có chỗ nào có đồng thời {need}"
                         + (f" với làn kề bên {case.side}" if case.side else "") + ": đổi road/side hoặc map.")
     limits = LIMITS[case.critical_actor_kind]
-    if case.behaviour in ("overtake_cut_in", "rear_approach") and case.ego_speed_kmh >= limits.max_speed_kmh - 5:
+    if case.behaviour == "overtake_cut_in" and case.ego_speed_kmh >= limits.max_speed_kmh - 5:
         problems.append(f"{where}: {case.critical_actor_kind} tối đa {limits.max_speed_kmh:g} km/h, không vượt được ego "
                         f"{case.ego_speed_kmh:g} km/h: giảm ego_speed_kmh.")
     if not 10 <= case.ego_speed_kmh <= LIMITS["car"].max_speed_kmh:

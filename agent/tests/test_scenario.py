@@ -456,7 +456,6 @@ CAR = "vehicle.audi.a2"
 @pytest.mark.parametrize(("name", "case", "built"), [
     ("stopped", plan("stopped_vehicle", "car"), spec([actor("parked", CAR, 0, 45, 0)], [])),
     ("slow", plan("slow_vehicle", "truck"), spec([actor("truck1", TRUCK, 0, 35, 15)], [])),
-    ("rear", plan("rear_approach", "car"), spec([actor("chaser", CAR, 0, -25, 80)], [], duration=10, start_s=60)),
     ("reveal", plan("cut_out_reveal", "car", supporting_actor_kinds=["car"]),
      spec([actor("parked", CAR, 0, 70, 0), actor("lead", "vehicle.tesla.model3", 0, 20, 50)],
           [action("lead", 1, "lane_change", direction="right", duration_s=2.0)], critical="parked", duration=8)),

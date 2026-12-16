@@ -89,7 +89,7 @@ bản đồ theo đúng khung của bạn, nên khung phải cụ thể và dự
 - Map: TỰ CHỌN cho từng case theo mô tả và dữ liệu từng map (map nào có loại đường, làn kề, loại xe, thời tiết hợp
   nhất). Không cần chia đều hay dùng hết các map; dùng nhiều map khi chúng đều phù hợp và giúp case đa dạng hơn.
 - Vật lý: actor_limits là giới hạn từng loại xe. Xe đạp tối đa 35 km/h nên ego chậm tương ứng; vượt rồi tạt
-  (overtake_cut_in) hay đâm đuôi (rear_approach) cần tác nhân nhanh hơn ego.
+  (overtake_cut_in) cần tác nhân nhanh hơn ego.
 - details: chép nguyên các chi tiết cụ thể của mô tả (tốc độ, khoảng cách, số xe, trái/phải...) mà người dựng phải giữ.
 - title: ngắn, nêu tác nhân + hành vi + điều làm case này khác các case còn lại.
 - objective (mục tiêu kiểm thử, theo ISO 34505): statement là 1 câu nêu case này kiểm tra ADS làm được điều gì trong

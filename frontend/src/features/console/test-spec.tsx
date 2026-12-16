@@ -60,7 +60,6 @@ const BEHAVIOUR_LABEL: Record<string, string> = {
   slow_vehicle: "Xe phía trước chạy rất chậm",
   stopped_vehicle: "Xe dừng giữa làn",
   cut_out_reveal: "Xe phía trước tránh, lộ ra xe dừng",
-  rear_approach: "Xe phía sau lao tới",
 };
 const ROAD_LABEL: Record<string, string> = {
   straight: "Đường thẳng", curve: "Khúc cua", junction_approach: "Gần giao lộ", intersection_4way_approach: "Gần ngã tư",

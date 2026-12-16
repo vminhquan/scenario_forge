@@ -59,7 +59,7 @@ Toạ độ hệ CARLA (mét, tay trái, yaw độ). Bridge trích catalog: [bri
    - Mức nguy hiểm do LLM chấm từ số đo (`llm/danger.py`).
    - `save` → Backend; trace CARLA lưu thành artifact `TRACE` để xem trước.
 
-Hành vi hỗ trợ (`scenario/plan.py`): `cut_in`, `cut_in_brake`, `overtake_cut_in`, `occluded_cut_in`, `weaving`, `sudden_brake`, `slow_vehicle`, `stopped_vehicle`, `cut_out_reveal`, `rear_approach`. Loại đường: `straight`, `curve`, `junction_approach`, `intersection_4way_approach`.
+Hành vi hỗ trợ (`scenario/plan.py`): `cut_in`, `cut_in_brake`, `overtake_cut_in`, `occluded_cut_in`, `weaving`, `sudden_brake`, `slow_vehicle`, `stopped_vehicle`, `cut_out_reveal`. Loại đường: `straight`, `curve`, `junction_approach`, `intersection_4way_approach`.
 
 Bridge kiểm tra: shared bridge nếu project `SHARED`, ngược lại Bridge pair gần nhất (`project_bridge_uid`).
 

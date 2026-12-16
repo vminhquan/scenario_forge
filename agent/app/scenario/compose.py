@@ -103,8 +103,6 @@ def structure(plan: CasePlan, request: GenerationRequest, snapshot: SelectedSnap
         actions.append(_action(f"{lead}2", 2.0, "lane_change", direction="left" if side > 0 else "right",
                                duration_s=_lane_change_s(lead)))
         duration = 14.0
-    elif behaviour == "rear_approach":
-        add(critical, kind, 0, -25.0, min(ego_kmh + 30, top - 5))
     else:
         return None
     # Supporting vehicles the plan still lists: in the other next lane when there is one, falling back behind.

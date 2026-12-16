@@ -47,7 +47,7 @@ def test_the_planner_sees_what_each_map_can_host():
     assert town01["vehicle_kinds"] == ["bicycle", "car", "motorcycle", "truck"] and town01["weather_presets"] == PRESETS
     assert "intersection_4way_approach" in town01["adjacent_lane_roads"] and town01["adjacent_lane_sides"] == ["left", "right"]
     assert town02["adjacent_lane_roads"] == [] and "any" in town02["same_lane_roads"] and town02["form"] == {"actor_types": ["truck"]}
-    assert set(seen["behaviours"]) >= {"cut_in", "sudden_brake", "stopped_vehicle", "rear_approach"}
+    assert set(seen["behaviours"]) >= {"cut_in", "sudden_brake", "stopped_vehicle"} and "rear_approach" not in seen["behaviours"]
     assert seen["variety_seed"] == 7 and seen["actor_limits"]["bicycle"]["max_speed_kmh"] == 35
 
 

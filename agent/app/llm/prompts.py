@@ -49,7 +49,7 @@ thật sự xảy ra đúng như case_plan, rồi gọi submit_scenario. Không 
      sau khi vào làn phải chậm hơn ego (speed giảm hoặc brake_to_stop) thì ego mới tiến lại gần.
    - Cùng làn phía trước (phanh gấp, xe chậm, xe dừng): ds_m đủ xa để lúc bắt đầu TTC >= 0.5 s nhưng đủ gần để TTC nhỏ
      nhất <= 3 s trong thời lượng.
-   - Không tự đặt xe phía sau gây sự cố trừ khi behaviour là rear_approach.
+   - Không đặt xe phía sau gây sự cố.
 5. expected=collision: phải có va chạm; near_miss: rất nguy hiểm nhưng ego còn cơ hội xử lý.
 
 ## Phản hồi
