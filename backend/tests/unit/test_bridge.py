@@ -71,6 +71,10 @@ def test_collision_criterion_corrects_legacy_bridge_verdict() -> None:
     assert collision_verdict(RunVerdict.PASS, {"criteria": [{"name": "CollisionTest", "actual": 1}]}) is RunVerdict.FAIL
     assert collision_verdict(RunVerdict.ERROR, no_collision) is RunVerdict.ERROR
     assert collision_verdict(RunVerdict.FAIL, {"criteria": [{"name": "Duration", "actual": 10}]}) is RunVerdict.FAIL
+    # A Bridge that knows the critical actor has judged the run already: a collision with a guard rail is INVALID.
+    judged = {"critical_actor": "moto1", "criteria": [{"name": "CollisionTest", "actual": 1}]}
+    assert collision_verdict(RunVerdict.INVALID, judged) is RunVerdict.INVALID
+    assert collision_verdict(RunVerdict.PASS, judged) is RunVerdict.PASS
 
 
 def test_simulator_result_page_shows_no_collision_as_pass() -> None:
@@ -78,7 +82,8 @@ def test_simulator_result_page_shows_no_collision_as_pass() -> None:
 
     case = SimpleNamespace(id=7, case_key="TC-000007", title="Tạt đầu", map_code="Town03",
                            adversary_type="motorcycle", environment_code="HardRainNoon", danger_level=DangerLevel.LOW,
-                           revision=1)
+                           revision=1, scenario_input={"test_spec": {"test_scenario": {
+                               "behaviour": "cut_in", "lighting": "night", "speed_band": "legal", "side": "left"}}})
     job = SimpleNamespace(status=RunJobStatus.COMPLETED, error_code=None, error_message=None,
                           started_at=None, finished_at=None)
     result = SimpleNamespace(revision=1, verdict=RunVerdict.FAIL,
@@ -87,6 +92,7 @@ def test_simulator_result_page_shows_no_collision_as_pass() -> None:
                              duration_ms=10000, scenario_runner_exit_code=0)
     view = job_view(job, case, result)
     assert view.verdict is RunVerdict.PASS and view.collision is False
+    assert view.factors == {"behaviour": "cut_in", "lighting": "night", "speed_band": "legal"}
 
 
 def test_gunzip_limited_accepts_catalogs_and_rejects_bombs_and_garbage() -> None:

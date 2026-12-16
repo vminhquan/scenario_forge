@@ -121,6 +121,9 @@ class RunVerdict(str, enum.Enum):
     PASS = "PASS"
     FAIL = "FAIL"
     ERROR = "ERROR"
+    # The run did not test the corner case: the ego hit something other than the critical actor first, or the
+    # scenario ended before the incident started (Bridge runner.judge).
+    INVALID = "INVALID"
 
 
 class ArtifactKind(str, enum.Enum):

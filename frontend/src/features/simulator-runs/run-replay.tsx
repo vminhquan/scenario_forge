@@ -563,7 +563,7 @@ function ReplayView({ data, lanes, xosc, notes, result, onClose }: {
       <aside className="replay-side">
         <dl className="details details-compact">
           <dt>Lần chạy</dt><dd>{result.title}</dd>
-          {verdict && <><dt>Kết quả</dt><dd><span className={`verdict ${verdict}`}>{{ PASS: "Pass", FAIL: "Fail", ERROR: "Lỗi kịch bản" }[verdict]}</span></dd></>}
+          {verdict && <><dt>Kết quả</dt><dd><span className={`verdict ${verdict}`}>{{ PASS: "Xử lý được", FAIL: "Không xử lý được", ERROR: "Lỗi kịch bản", INVALID: "Không hợp lệ" }[verdict]}</span></dd></>}
           <dt>ADS</dt><dd>{result.ads ?? (data.trace.ads || result.fallbackAds || "no-brain")}</dd>
           <dt>Va chạm</dt><dd>{firstCollision ? `lúc ${firstCollision.t.toFixed(1)} s` : collisions.length === 0 && result.collision ? "Có (không rõ thời điểm)" : "Không"}</dd>
           <dt>TTC nhỏ nhất</dt><dd>{fmt(summary.min_ttc_s ?? result.minTtc, 2, " s")}</dd>

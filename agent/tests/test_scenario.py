@@ -107,6 +107,11 @@ def test_a_motorcycle_cut_in_passes_and_exports_valid_open_scenario(tmp_path: Pa
     starts = [float(item.get("value")) for item in root.iter("SimulationTimeCondition")
               if item.get("rule") == "greaterThan"]
     assert pytest.approx(first + lead) in starts and pytest.approx(plan.duration_s + lead) in starts
+    # The Bridge judges the run by what the ego hits first: the critical actor and when its incident starts.
+    parameters = {item.get("name"): item.get("value") for item in root.iter("ParameterDeclaration")}
+    critical_start = min(action.at_time_s for action in plan.actions if action.actor == "moto1")
+    assert parameters["critical_actor"] == "moto1"
+    assert float(parameters["incident_start_s"]) == pytest.approx(critical_start + lead)
     if shutil.which("xmllint"):
         file = tmp_path / "scenario.xosc"
         file.write_text(xml, encoding="utf-8")

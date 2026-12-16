@@ -4,8 +4,9 @@ import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 
-import { api, SimulatorRun, SimulatorRunJob } from "@/lib/api";
-import { useSession } from "@/shared/auth/session-context";
+import { api, DangerLevel, SimulatorRun, SimulatorRunJob } from "@/lib/api";
+import { BEHAVIOUR_LABEL, LIGHTING_LABEL, SPEED_BAND_LABEL } from "@/features/console/test-spec";
+import { labels, useSession } from "@/shared/auth/session-context";
 import { withFrom } from "@/shared/ui/back-target";
 import { BackLink, DangerBadge, Empty, ErrorNotice, formatDate, Loading } from "@/shared/ui/components";
 import { useProjectPath } from "@/shared/ui/project-path";
@@ -34,8 +35,9 @@ function Progress({ run }: { run: SimulatorRun }) {
   return (
     <span>
       {run.done}/{run.total} ·{" "}
-      <span className="verdict PASS">{run.passed} pass</span>{" "}
-      <span className="verdict FAIL">{run.failed} fail</span>
+      <span className="verdict PASS">{run.passed} {labels.verdict.PASS.toLowerCase()}</span>{" "}
+      <span className="verdict FAIL">{run.failed} {labels.verdict.FAIL.toLowerCase()}</span>
+      {(run.invalid ?? 0) > 0 && <> <span className="verdict INVALID">{run.invalid} {labels.verdict.INVALID.toLowerCase()}</span></>}
       {run.errors > 0 && <> <span className="verdict ERROR">{run.errors} lỗi</span></>}
     </span>
   );
@@ -43,8 +45,10 @@ function Progress({ run }: { run: SimulatorRun }) {
 
 function Outcome({ job }: { job: SimulatorRunJob }) {
   if (job.status === "COMPLETED") {
-    const collision = job.collision === null ? "Chưa có dữ liệu va chạm" : job.collision ? "Có va chạm" : "Không va chạm";
-    return <>{collision}{job.min_ttc_seconds !== null && <div className="case-key">TTC {job.min_ttc_seconds}s</div>}</>;
+    const hit = typeof job.metrics.collision_with === "string" ? job.metrics.collision_with : null;
+    const invalid = typeof job.metrics.invalid_reason === "string" ? job.metrics.invalid_reason : null;
+    const collision = job.collision === null ? "Chưa có dữ liệu va chạm" : job.collision ? `Có va chạm${hit ? ` (${hit})` : ""}` : "Không va chạm";
+    return <>{collision}{job.min_ttc_seconds !== null && <div className="case-key">TTC {job.min_ttc_seconds}s</div>}{invalid && <div className="case-key">{invalid}</div>}</>;
   }
   if (job.status === "CANCELLED" && job.error_code === "MODE_SWITCHED") return <span className="muted">{ERROR_LABELS.MODE_SWITCHED}</span>;
   if (job.status === "FAILED") {
@@ -165,9 +169,10 @@ export function SimRunDetailScreen() {
       {error && <ErrorNotice>{error}</ErrorNotice>}
       <section className="stats stats-three">
         <div className="stat"><div className="stat-label">Tiến độ</div><div className="stat-value">{run.done}/{run.total}</div><div className="stat-delta">Test case đã có kết quả</div></div>
-        <div className="stat"><div className="stat-label">Pass / Fail</div><div className="stat-value">{run.passed} / {run.failed}</div><div className="stat-delta">Theo va chạm của xe ego</div></div>
+        <div className="stat"><div className="stat-label">Xử lý được / Không</div><div className="stat-value">{run.passed} / {run.failed}</div><div className="stat-delta">Ego có va chạm tác nhân gây sự cố không{run.invalid ? ` · ${run.invalid} không hợp lệ` : ""}</div></div>
         <div className="stat"><div className="stat-label">Lỗi</div><div className="stat-value">{run.errors}</div><div className="stat-delta">Không chạy được hoặc quá giờ</div></div>
       </section>
+      <CoverageReport jobs={run.jobs} />
       <section className="panel">
         <div className="panel-header">
           <div>
@@ -227,6 +232,61 @@ export function SimRunDetailScreen() {
         </div>
       </section>
     </main>
+  );
+}
+
+const LEVEL_ORDER: DangerLevel[] = ["LOW", "MEDIUM", "HIGH", "CRITICAL"];
+const FACTOR_GROUPS: { key: string; title: string; label: (value: string) => string }[] = [
+  { key: "danger_level", title: "Mức độ khó", label: (value) => labels.danger[value as DangerLevel] ?? value },
+  { key: "behaviour", title: "Hành vi", label: (value) => BEHAVIOUR_LABEL[value] ?? value },
+  { key: "weather_preset", title: "Thời tiết", label: (value) => value },
+  { key: "lighting", title: "Ánh sáng", label: (value) => LIGHTING_LABEL[value] ?? value },
+  { key: "speed_band", title: "Dải tốc độ", label: (value) => SPEED_BAND_LABEL[value] ?? value },
+];
+
+/** Share of cases the ego handled, by each coverage factor. Only PASS/FAIL count: INVALID and errors tested nothing. */
+function CoverageReport({ jobs }: { jobs: SimulatorRunJob[] }) {
+  const judged = jobs.filter((job) => job.verdict === "PASS" || job.verdict === "FAIL");
+  if (!judged.length) return null;
+  const rows = FACTOR_GROUPS.flatMap((group) => {
+    const counts = new Map<string, { handled: number; total: number }>();
+    for (const job of judged) {
+      const value = group.key === "danger_level" ? job.danger_level : job.factors?.[group.key];
+      if (!value) continue;
+      const count = counts.get(value) ?? { handled: 0, total: 0 };
+      count.total += 1;
+      if (job.verdict === "PASS") count.handled += 1;
+      counts.set(value, count);
+    }
+    const order = (value: string) => (group.key === "danger_level" ? LEVEL_ORDER.indexOf(value as DangerLevel) : 0);
+    return [...counts.entries()]
+      .sort(([a], [b]) => order(a) - order(b) || group.label(a).localeCompare(group.label(b)))
+      .map(([value, count], index) => ({ group, value, count, first: index === 0 }));
+  });
+  return (
+    <section className="panel">
+      <div className="panel-header">
+        <div>
+          <div className="panel-title">Tỉ lệ xử lý được theo yếu tố</div>
+          <div className="panel-subtitle">Trên {judged.length} test case có kết quả xử lý được / không xử lý được (bỏ qua không hợp lệ và lỗi)</div>
+        </div>
+      </div>
+      <div className="table-wrap">
+        <table className="table">
+          <thead><tr><th>Yếu tố</th><th>Giá trị</th><th>Xử lý được</th><th>Tỉ lệ</th></tr></thead>
+          <tbody>
+            {rows.map(({ group, value, count, first }) => (
+              <tr key={`${group.key}:${value}`}>
+                <td>{first ? group.title : ""}</td>
+                <td>{group.label(value)}</td>
+                <td className="nowrap">{count.handled}/{count.total}</td>
+                <td className="nowrap">{Math.round((100 * count.handled) / count.total)}%</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
   );
 }
 
@@ -332,7 +392,8 @@ function NoAdsComparison({ caseId, job, ads }: { caseId: number; job: SimulatorR
     return () => { active = false; };
   }, [token, caseId]);
   if (!noAds || !job.verdict) return null;
-  const withAds = { PASS: "tránh được · PASS", FAIL: "vẫn va chạm · FAIL", ERROR: "lỗi kịch bản" }[job.verdict];
+  const withAds = { PASS: "tránh được · xử lý được", FAIL: "vẫn va chạm · không xử lý được", ERROR: "lỗi kịch bản",
+    INVALID: "không hợp lệ (va vật khác hoặc sự cố chưa diễn ra)" }[job.verdict];
   return (
     <div className="run-compare" role="note">
       <span>Không có ADS: <strong className={noAds === "crash" ? "is-bad" : ""}>{noAds === "crash" ? "va chạm" : "không va chạm"}</strong></span>
@@ -348,13 +409,14 @@ export function CaseRunHistory({ caseId }: { caseId: number }) {
   const entries = data ?? [];
   const pass = entries.filter((item) => item.job.verdict === "PASS").length;
   const fail = entries.filter((item) => item.job.verdict === "FAIL").length;
+  const invalid = entries.filter((item) => item.job.verdict === "INVALID").length;
 
   return (
     <section className="panel">
       <div className="panel-header">
         <div>
           <div className="panel-title">Lịch sử chạy</div>
-          <div className="panel-subtitle">Các phiên Simulator Runner có test case này · {pass} pass · {fail} fail</div>
+          <div className="panel-subtitle">Các phiên Simulator Runner có test case này · {pass} xử lý được · {fail} không xử lý được{invalid ? ` · ${invalid} không hợp lệ` : ""}</div>
         </div>
         <span className="muted">{entries.length} lần chạy</span>
       </div>

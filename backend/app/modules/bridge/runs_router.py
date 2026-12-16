@@ -72,6 +72,17 @@ async def traced_results(session: AsyncSession, result_ids: list[int]) -> set[in
     )).all())
 
 
+FACTORS = ("behaviour", "weather_preset", "lighting", "speed_band")
+
+
+def case_factors(case: TestCase) -> dict[str, str]:
+    spec = (case.scenario_input or {}).get("test_spec") if isinstance(case.scenario_input, dict) else None
+    scenario = (spec or {}).get("test_scenario") if isinstance(spec, dict) else None
+    if not isinstance(scenario, dict):
+        return {}
+    return {name: str(scenario[name]) for name in FACTORS if scenario.get(name)}
+
+
 def job_view(job: RunJob, case: TestCase, result: RunResult | None, has_trace: bool = False) -> SimulatorRunJob:
     metrics = (result.metrics if result else None) or {}
     ttc = metrics.get("min_ttc_seconds")
@@ -87,7 +98,7 @@ def job_view(job: RunJob, case: TestCase, result: RunResult | None, has_trace: b
         min_ttc_seconds=float(ttc) if isinstance(ttc, int | float) else None,
         duration_ms=result.duration_ms if result else None, exit_code=result.scenario_runner_exit_code if result else None,
         metrics=metrics, error_code=job.error_code, error_message=job.error_message,
-        started_at=job.started_at, finished_at=job.finished_at, has_trace=has_trace,
+        started_at=job.started_at, finished_at=job.finished_at, has_trace=has_trace, factors=case_factors(case),
     )
 
 
@@ -139,6 +150,7 @@ async def run_views(session: AsyncSession, runs: list[TestSuiteRun], *, with_job
                 done=sum(job.status not in ACTIVE for job, _, _ in jobs),
                 passed=verdicts.count(RunVerdict.PASS),
                 failed=verdicts.count(RunVerdict.FAIL),
+                invalid=verdicts.count(RunVerdict.INVALID),
                 errors=verdicts.count(RunVerdict.ERROR) + sum(job.status is RunJobStatus.FAILED for job, _, _ in jobs),
                 test_case_ids=[case.id for _, case, _ in jobs],
                 jobs=[job_view(job, case, result, result is not None and result.id in traced) for job, case, result in jobs]

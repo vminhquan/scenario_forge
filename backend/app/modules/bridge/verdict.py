@@ -1,4 +1,7 @@
-"""Judge simulator runs by the ego collision criterion, including reports from older Bridges."""
+"""Judge simulator runs by the ego collision criterion, including reports from older Bridges.
+
+A Bridge that knows the critical actor (metrics["critical_actor"]) has already judged the run by what the ego hit:
+its verdict stands. Older Bridges and older XOSC files are judged by the CollisionTest count."""
 
 from __future__ import annotations
 
@@ -23,8 +26,8 @@ def collision_count(metrics: dict[str, Any]) -> float | None:
 
 
 def collision_verdict(verdict: RunVerdict, metrics: dict[str, Any]) -> RunVerdict:
-    """Keep execution errors; otherwise CollisionTest determines Pass/Fail when present."""
-    if verdict is RunVerdict.ERROR:
+    """Keep execution errors and the Bridge's judgement; otherwise CollisionTest determines Pass/Fail when present."""
+    if verdict in (RunVerdict.ERROR, RunVerdict.INVALID) or metrics.get("critical_actor"):
         return verdict
     collisions = collision_count(metrics)
     if collisions is None:

@@ -7,7 +7,7 @@
 import { useCallback, useEffect, useState } from "react";
 
 import { api, ApiError, CaseRunEntry, RunStatus, SimulatorRun, SimulatorRunDetail, SimulatorRunJob, SimulatorRunStatus } from "@/lib/api";
-import { useSession } from "@/shared/auth/session-context";
+import { labels as names, useSession } from "@/shared/auth/session-context";
 
 const POLL_MS = 3000;
 
@@ -34,7 +34,8 @@ export const runBadge: Record<SimulatorRunStatus, string> = {
 export function jobStatus(job: SimulatorRunJob): { label: string; className: string } {
   if (job.status === "CANCELLED" && job.error_code === "MODE_SWITCHED") return { label: "Đã huỷ (đổi chế độ)", className: "run-status CANCELLED" };
   if (job.status === "COMPLETED" && job.verdict) {
-    return { label: { PASS: "Pass", FAIL: "Fail", ERROR: "Lỗi kịch bản" }[job.verdict], className: `verdict ${job.verdict}` };
+    const label = job.verdict === "ERROR" ? "Lỗi kịch bản" : names.verdict[job.verdict];
+    return { label, className: `verdict ${job.verdict}` };
   }
   const labels: Record<RunStatus, string> = {
     QUEUED: "Đang chờ", CLAIMED: "Bridge đã nhận", RUNNING: "Đang chạy", COMPLETED: "Xong", FAILED: "Lỗi", CANCELLED: "Đã hủy",

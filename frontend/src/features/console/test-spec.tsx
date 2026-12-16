@@ -15,7 +15,7 @@ type ScenarioTag = { group: "dynamic" | "scenery" | "environment" | "scenario"; 
 type TestScenario = {
   map_name: string; title: string; behaviour: string; critical_actor_kind: string; supporting_actor_kinds: string[];
   side: string | null; road: string | null; ego_speed_kmh: number; weather_preset: string; lighting: string;
-  expected?: string; details: string;
+  expected?: string; details: string; speed_band?: string | null;
 };
 type TestPlatform = {
   type: string; simulator: string; carla_version: string; carla_source: "SHARED" | "BRIDGE" | "IMPORT";
@@ -24,12 +24,14 @@ type TestPlatform = {
 };
 type TestSpec = {
   spec_version: string; standard: string; objective: TestObjective | null; test_scenario: TestScenario | null;
-  pass_criteria: { pass: string; fail: string; metric: string }; platform: TestPlatform;
+  pass_criteria: { pass: string; fail: string; invalid?: string; metric: string }; platform: TestPlatform;
   tags_iso34504?: ScenarioTag[];
 };
 
 // The one pass/fail rule every run is judged by (Backend bridge/verdict.py), also for cases saved without a spec.
-const PASS_CRITERIA = { pass: "Ego không va chạm", fail: "Ego va chạm (CollisionTest > 0)", metric: "CollisionTest" };
+const PASS_CRITERIA: { pass: string; fail: string; invalid?: string; metric: string } = {
+  pass: "Ego không va chạm", fail: "Ego va chạm (CollisionTest > 0)", metric: "CollisionTest",
+};
 
 export const TAG_GROUP_LABEL: Record<string, string> = {
   dynamic: "Dynamic elements", scenery: "Scenery", environment: "Environmental conditions", scenario: "Thông tin kịch bản",
@@ -50,7 +52,7 @@ const ODD_LABEL: Record<TestObjective["odd_position"], string> = {
   BOUNDARY: "Biên ODD",
   OUTSIDE: "Ngoài ODD",
 };
-const BEHAVIOUR_LABEL: Record<string, string> = {
+export const BEHAVIOUR_LABEL: Record<string, string> = {
   cut_in: "Tạt đầu / chen ngang",
   cut_in_brake: "Tạt đầu rồi phanh gấp",
   overtake_cut_in: "Vượt từ phía sau rồi tạt đầu",
@@ -64,7 +66,9 @@ const BEHAVIOUR_LABEL: Record<string, string> = {
 const ROAD_LABEL: Record<string, string> = {
   straight: "Đường thẳng", curve: "Khúc cua", junction_approach: "Gần giao lộ", intersection_4way_approach: "Gần ngã tư",
 };
-const LIGHTING_LABEL: Record<string, string> = { day: "Ban ngày", sunset: "Hoàng hôn", night: "Ban đêm" };
+export const LIGHTING_LABEL: Record<string, string> = { day: "Ban ngày", sunset: "Hoàng hôn", night: "Ban đêm" };
+// Ego speed bands (agent app/scenario/coverage.py SPEED_BANDS), relative to the road's OpenDRIVE limit.
+export const SPEED_BAND_LABEL: Record<string, string> = { slow: "Chậm", legal: "Đúng tốc độ", over: "Quá tốc độ", stated: "Theo mô tả" };
 const EXPECTED_LABEL: Record<string, string> = { near_miss: "Suýt va chạm", collision: "Va chạm" };
 const SOURCE_LABEL: Record<TestPlatform["carla_source"], string> = {
   SHARED: "máy mặc định", BRIDGE: "từ Bridge của bạn", IMPORT: "dữ liệu được import",
@@ -135,6 +139,7 @@ export function TestSpecSection({ testCase }: { testCase: TestCase }) {
             <dt>Tình huống</dt><dd>{BEHAVIOUR_LABEL[scenario.behaviour] ?? scenario.behaviour}</dd>
             <dt>Tác nhân gây sự cố</dt><dd>{scenario.critical_actor_kind}{scenario.supporting_actor_kinds.length ? ` · xe phụ: ${scenario.supporting_actor_kinds.join(", ")}` : ""}</dd>
             <dt>Map · đường</dt><dd>{scenario.map_name} · {scenario.road ? ROAD_LABEL[scenario.road] ?? scenario.road : "bất kỳ"}{scenario.side ? ` · làn ${scenario.side === "left" ? "trái" : "phải"}` : ""}</dd>
+            {scenario.speed_band && <><dt>Dải tốc độ</dt><dd>{SPEED_BAND_LABEL[scenario.speed_band] ?? scenario.speed_band}</dd></>}
             <dt>Thời tiết · ánh sáng</dt><dd>{scenario.weather_preset} · {LIGHTING_LABEL[scenario.lighting] ?? scenario.lighting}</dd>
             <dt>Tốc độ ego</dt><dd>{scenario.ego_speed_kmh} km/h</dd>
             {scenario.expected && <><dt>Diễn biến dự kiến</dt><dd>{EXPECTED_LABEL[scenario.expected] ?? scenario.expected} (khi ego không phản ứng)</dd></>}
@@ -147,6 +152,7 @@ export function TestSpecSection({ testCase }: { testCase: TestCase }) {
         <dl className="details">
           <dt><span className="verdict PASS">Pass</span></dt><dd>{criteria.pass}</dd>
           <dt><span className="verdict FAIL">Fail</span></dt><dd>{criteria.fail}</dd>
+          {criteria.invalid && <><dt><span className="verdict INVALID">Không hợp lệ</span></dt><dd>{criteria.invalid}</dd></>}
           <dt>Criticality đo được</dt>
           <dd>
             TTC lúc vào đường ego {ttc.entry ?? "—"} s · TTC nhỏ nhất {ttc.min ?? "—"} s

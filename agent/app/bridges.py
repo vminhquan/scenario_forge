@@ -5,7 +5,7 @@ it the URL and a signed token in bridge.welcome. XOSC and result then go agent2 
 
   agent2 → Bridge  {"type": "validate.request", "request_id", "xosc", "xosc_sha256", "timeout_s"}
   Bridge → agent2  {"type": "validate.result", "request_id", "status": "ok" | "error", "collision",
-                    "collision_count", "scenario_duration_s", "wall_time_ms", "error_code", "error_message",
+                    "collision_count", "collision_with", "scenario_duration_s", "wall_time_ms", "error_code", "error_message",
                     "trace_gz_b64"}  (trace.v1 of the run, gzip + base64; Bridge >= 0.9.0)
 
 The graph runs in a worker thread (sync endpoint); sockets live on the event loop, so `validate` hands the
@@ -54,6 +54,8 @@ class CarlaVerdict:
     ran: bool
     collision: bool = False
     collision_count: int = 0
+    # What the ego hit first (role_name or type_id); `collision` is True only when that is the critical actor.
+    collision_with: str | None = None
     scenario_duration_s: float | None = None
     wall_time_ms: int | None = None
     code: str | None = None
@@ -63,7 +65,7 @@ class CarlaVerdict:
 
     def as_metrics(self) -> dict[str, Any]:
         return {"ran": self.ran, "collision": self.collision, "collision_count": self.collision_count,
-                "scenario_duration_s": self.scenario_duration_s, "wall_time_ms": self.wall_time_ms,
+                "collision_with": self.collision_with, "scenario_duration_s": self.scenario_duration_s, "wall_time_ms": self.wall_time_ms,
                 "code": self.code, "message": self.message}
 
 
@@ -161,6 +163,7 @@ class BridgeRegistry:
                                 message=str(answer.get("error_message") or "")[-1000:] or None)
         return CarlaVerdict(
             ran=True, collision=bool(answer.get("collision")), collision_count=int(answer.get("collision_count") or 0),
+            collision_with=answer.get("collision_with") if isinstance(answer.get("collision_with"), str) else None,
             scenario_duration_s=answer.get("scenario_duration_s"), wall_time_ms=answer.get("wall_time_ms"),
             trace_gz_b64=answer.get("trace_gz_b64") if isinstance(answer.get("trace_gz_b64"), str) else None,
         )

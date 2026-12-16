@@ -75,6 +75,16 @@ def test_no_crash_in_carla_goes_back_to_the_llm() -> None:
     assert feedback["valid"] is False and [issue["code"] for issue in feedback["issues"]] == ["NO_COLLISION_IN_CARLA"]
 
 
+def test_hitting_something_else_on_carla_is_no_valid_crash() -> None:
+    llm = ScriptedLLM([READS, [(SUBMIT_TOOL, VALID)], [(SUBMIT_TOOL, VALID)]])
+    rail = CarlaVerdict(ran=True, collision=False, collision_count=1, collision_with="static.prop.guardrail",
+                        scenario_duration_s=3.1)
+    result = generate(request(validator_bridge_uid="BRG-1"), llm, FakeBackend(), CarlaCheck(FakeBridges(rail, CRASH), "optional", 90))
+    assert result.status == "completed"
+    [feedback] = tool_answers(llm, 3)
+    assert "static.prop.guardrail" in feedback["issues"][0]["message"]
+
+
 def test_no_crash_until_the_last_attempt_fails_the_run() -> None:
     # Five LLM submissions, then the default structures of the plan: each one runs on CARLA and none collides there.
     llm = ScriptedLLM([READS, *[[(SUBMIT_TOOL, VALID)]] * 5])

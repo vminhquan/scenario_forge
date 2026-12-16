@@ -191,7 +191,8 @@ export const labels = {
   // Difficulty from t_avail (agent app/scenario/check.py LEVELS).
   danger: { LOW: "Trung bình", MEDIUM: "Khó", HIGH: "Rất khó", CRITICAL: "Vượt người lái" },
   run: { QUEUED: "Đang xếp hàng", CLAIMED: "Đã nhận", RUNNING: "Đang chạy", COMPLETED: "Hoàn tất", FAILED: "Thất bại", CANCELLED: "Đã hủy" },
-  verdict: { PASS: "Đạt", FAIL: "Không đạt", ERROR: "Lỗi" },
+  // Phase-1 verdict (Bridge runner.judge): did the ego avoid colliding with the critical actor?
+  verdict: { PASS: "Xử lý được", FAIL: "Không xử lý được", ERROR: "Lỗi", INVALID: "Không hợp lệ" },
   account: { PENDING_REGISTRATION: "Chưa đăng ký", ACTIVE: "Đang hoạt động", SUSPENDED: "Đã tạm khóa", GUEST: "Khách dùng thử" },
   project: { ACTIVE: "Hoạt động", SUSPENDED: "Tạm dừng", ARCHIVED: "Lưu trữ" },
 };

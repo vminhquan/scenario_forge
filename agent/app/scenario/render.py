@@ -8,6 +8,10 @@ A plan with a lead-in starts every moving vehicle that much earlier on its lane 
 vehicles drive steadily into the checked scenario, so the ego has settled before the hazard. Actions keep time
 triggers, the timeline the simulation and the difficulty were measured on. The scenario ends at its time limit, on
 any collision of the ego, or once the ego has stood still (it stopped short of the hazard).
+
+Two global parameters, unused by the storyboard, tell the Bridge how to judge a run: critical_actor (the
+ScenarioObject, so the CARLA role_name, of the vehicle that causes the incident) and incident_start_s (when its first
+action starts).
 """
 
 from __future__ import annotations
@@ -183,6 +187,13 @@ def render_xosc(plan: ScenarioPlan, map_name: str) -> tuple[str, str]:
         "revMajor": "1", "revMinor": "0", "date": "2020-06-01T00:00:00",
         "description": f"Scenario Forge: {plan.title}"[:200], "author": "Scenario Forge agent2",
     })
+    start = min((action.at_time_s for action in plan.actions if action.actor == plan.critical_actor),
+                default=0.0) + plan.lead_in_s
+    parameters = ET.SubElement(root, "ParameterDeclarations")
+    ET.SubElement(parameters, "ParameterDeclaration", {"name": "critical_actor", "parameterType": "string",
+                                                       "value": plan.critical_actor})
+    ET.SubElement(parameters, "ParameterDeclaration", {"name": "incident_start_s", "parameterType": "double",
+                                                       "value": _number(start)})
     ET.SubElement(root, "CatalogLocations")
     ET.SubElement(ET.SubElement(root, "RoadNetwork"), "LogicFile", {"filepath": map_name})
     entities = ET.SubElement(root, "Entities")

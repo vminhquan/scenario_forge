@@ -32,7 +32,7 @@ def test_the_spec_keeps_the_planner_frame_and_the_fixed_pass_fail_rule() -> None
     assert spec["objective"] == OBJECTIVE
     assert spec["test_scenario"]["behaviour"] == "cut_in" and "objective" not in spec["test_scenario"]
     assert "case_no" not in spec["test_scenario"]
-    assert spec["pass_criteria"] == PASS_CRITERIA and PASS_CRITERIA["metric"] == "CollisionTest"
+    assert spec["pass_criteria"] == PASS_CRITERIA and "invalid" in PASS_CRITERIA
     assert "odd_iso34503" not in spec and spec["objective"]["odd_position"] == "BOUNDARY"  # the planner's estimate
 
 

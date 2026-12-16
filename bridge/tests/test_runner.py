@@ -148,6 +148,48 @@ def test_no_collision_passes_even_when_another_runner_criterion_fails(tmp_path) 
     assert any(item["name"] == "KeepLaneTest" for item in outcome.metrics["criteria"])
 
 
+def _judged(collision_count: int, scenario_s: float, events: list[dict], start_s: float | None = 3.0) -> runner.Outcome:
+    outcome = runner.Outcome("FAIL" if collision_count else "PASS", 0, int(scenario_s * 1000),
+                             {"collision": collision_count > 0, "collision_count": collision_count,
+                              "scenario_duration_s": scenario_s})
+    trace = {"actors": {"1": {"role": "hero"}, "2": {"role": "moto1", "type_id": "vehicle.yamaha.yzf"},
+                        "3": {"role": "car2", "type_id": "vehicle.audi.a2"}},
+             "events": events}
+    runner.judge(outcome, trace, "moto1", start_s)
+    return outcome
+
+
+def test_judge_fails_only_a_collision_with_the_critical_actor() -> None:
+    hit = {"t": 4.0, "type": "collision", "actor": 1, "x": 0, "y": 0}
+    failed = _judged(1, 4.0, [{**hit, "other": 2}])
+    assert failed.verdict == "FAIL" and failed.metrics["collision_with"] == "moto1"
+    other_car = _judged(1, 4.0, [{**hit, "other": 3}, {**hit, "t": 4.5, "other": 2}])
+    assert other_car.verdict == "INVALID" and other_car.metrics["collision_with"] == "car2"
+    # A guard rail is no vehicle the trace knows: only the sensor's type_id names it.
+    rail = _judged(1, 4.0, [{**hit, "other": 99, "other_type": "static.prop.guardrail"}])
+    assert rail.verdict == "INVALID" and rail.metrics["collision_with"] == "static.prop.guardrail"
+    assert "moto1" in rail.metrics["invalid_reason"]
+
+
+def test_judge_passes_a_run_the_incident_happened_in() -> None:
+    assert _judged(0, 10.0, []).verdict == "PASS"
+    # Ended (the ego stood still) before moto1 started its cut-in: the case tested nothing.
+    early = _judged(0, 2.0, [])
+    assert early.verdict == "INVALID" and "trước khi moto1" in early.metrics["invalid_reason"]
+    # A collision ScenarioRunner counted but the trace missed keeps the CollisionTest verdict.
+    assert _judged(1, 4.0, []).verdict == "FAIL"
+
+
+def test_incident_facts_come_from_the_xosc_parameters() -> None:
+    xosc = ('<OpenSCENARIO><FileHeader/><ParameterDeclarations>'
+            '<ParameterDeclaration name="critical_actor" parameterType="string" value="moto1"/>'
+            '<ParameterDeclaration name="incident_start_s" parameterType="double" value="3.5"/>'
+            '</ParameterDeclarations></OpenSCENARIO>')
+    assert runner.incident_facts(xosc) == ("moto1", 3.5)
+    assert runner.incident_facts("<OpenSCENARIO><FileHeader/></OpenSCENARIO>") == (None, None)
+    assert runner.incident_facts("not xml") == (None, None)
+
+
 def test_report_without_collision_measurement_is_an_error(tmp_path) -> None:
     (tmp_path / "r.json").write_text(json.dumps({"success": False, "criteria": [{"name": "Duration", "actual": 10}]}))
     with pytest.raises(runner.CaseFailed, match="thiếu CollisionTest"):
@@ -317,7 +359,8 @@ def validate_request(**extra) -> dict:
 
 def test_validate_reports_whether_the_no_brain_ego_collided(cfg, monkeypatch) -> None:
     monkeypatch.setenv("FAKE_COLLISIONS", "1")
-    assert validate(cfg, validate_request()) == {"status": "ok", "collision": True, "collision_count": 1,
+    # XOSC without the critical_actor parameter: judged by CollisionTest, nothing named as hit.
+    assert validate(cfg, validate_request()) == {"status": "ok", "collision": True, "collision_count": 1, "collision_with": None,
                                                   "scenario_duration_s": 15.024, "wall_time_ms": pytest.approx(0, abs=30_000)}
     monkeypatch.setenv("FAKE_COLLISIONS", "0")
     assert validate(cfg, validate_request())["collision"] is False

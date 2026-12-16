@@ -286,9 +286,10 @@ def _carla_validate(session: str, runtime: Runtime[GraphContext],
     if verdict.collision:
         return checked, None, None
     critical = scenario.plan.critical_actor
+    hit = f"ego va chạm {verdict.collision_with} chứ không phải {critical}" if verdict.collision_with else "ego không va chạm"
     return None, {"code": "NO_COLLISION_IN_CARLA", "message": (
         f"Đã chạy kịch bản trên CARLA với ego KHÔNG phản ứng (giữ làn, giữ tốc độ) trong "
-        f"{verdict.scenario_duration_s or scenario.plan.duration_s:g} s: ego không va chạm. Test case chỉ hợp lệ khi ego "
+        f"{verdict.scenario_duration_s or scenario.plan.duration_s:g} s: {hit}. Test case chỉ hợp lệ khi ego "
         f"không phản ứng thì va chạm với {critical}: cho {critical} vào đường của ego gần hơn hoặc muộn hơn, hoặc tăng "
         f"chênh lệch tốc độ, nhưng lúc vào làn vẫn để ego còn cơ hội né."), "field": "actions"}, None
 

@@ -12,7 +12,8 @@ export type Decision = "APPROVED" | "REJECTED";
 export type TestCaseAction = "edit" | "discard" | "restore" | "decide";
 export type DangerLevel = "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
 export type RunStatus = "QUEUED" | "CLAIMED" | "RUNNING" | "COMPLETED" | "FAILED" | "CANCELLED";
-export type RunVerdict = "PASS" | "FAIL" | "ERROR";
+/** INVALID: the run did not test the corner case (the ego hit something else first, or the incident never started). */
+export type RunVerdict = "PASS" | "FAIL" | "ERROR" | "INVALID";
 
 /** has_password false: Google-only account (changing the password then needs no current one). */
 export type User = { id: number; email: string; display_name: string | null; account_status: AccountStatus; has_password?: boolean };
@@ -182,6 +183,8 @@ export type SimulatorRunJob = {
   error_code: string | null; error_message: string | null; started_at: string | null; finished_at: string | null;
   /** The Bridge uploaded a trace.v1 recording of this case (GET …/cases/{id}/trace). */
   has_trace?: boolean;
+  /** Coverage factors of the case (behaviour, weather_preset, lighting, speed_band) when the planner set them. */
+  factors?: Record<string, string>;
 };
 export type SimulatorRun = {
   id: number; status: SimulatorRunStatus; created_at: string; started_at: string | null; finished_at: string | null;
@@ -194,7 +197,7 @@ export type SimulatorRun = {
   queue_position?: number | null;
   /** ADS that drove the ego; null for runs made before the choice existed (no-brain ego). */
   ads: string | null;
-  total: number; done: number; passed: number; failed: number; errors: number; test_case_ids: number[];
+  total: number; done: number; passed: number; failed: number; invalid?: number; errors: number; test_case_ids: number[];
 };
 /** ADS the Test Suite screen offers to drive the ego of a Simulator run. */
 export type AdsOption = { id: string; name: string; description: string; /** Offered on the shared default machine too. */ shared?: boolean };

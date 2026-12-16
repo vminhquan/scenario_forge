@@ -1424,7 +1424,8 @@ a.case-key {
   color: var(--blue);
 }
 .badge.EDIT,
-.badge.SUSPENDED {
+.badge.SUSPENDED,
+.verdict.INVALID {
   background: var(--amber-soft);
   color: var(--amber);
 }

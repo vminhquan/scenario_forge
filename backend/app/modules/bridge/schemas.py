@@ -212,6 +212,9 @@ class SimulatorRunJob(BaseModel):
     finished_at: datetime | None = None
     # The Bridge uploaded a replay trace (GET .../cases/{test_case_id}/trace).
     has_trace: bool = False
+    # The case's coverage factors (scenario_input.test_spec.test_scenario): behaviour, weather_preset, lighting,
+    # speed_band, when the planner set them. The report groups verdicts by these and danger_level.
+    factors: dict[str, str] = Field(default_factory=dict)
 
 
 class SimulatorRunSummary(BaseModel):
@@ -234,6 +237,8 @@ class SimulatorRunSummary(BaseModel):
     done: int
     passed: int
     failed: int
+    # Runs that did not test the corner case (verdict INVALID).
+    invalid: int = 0
     # FAILED jobs (Bridge / CARLA error, timeout, missing result) and verdict ERROR.
     errors: int
     test_case_ids: list[int]

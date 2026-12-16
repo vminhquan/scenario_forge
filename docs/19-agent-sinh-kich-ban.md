@@ -55,8 +55,9 @@ Toạ độ hệ CARLA (mét, tay trái, yaw độ). Bridge trích catalog: [bri
      - Vị trí không dựng được ⇒ thử tối đa 6 vị trí khác cùng tag. Cấu trúc sai (vd. xe ở làn kề mà không đổi làn) ⇒ không tìm số, gửi lỗi lại LLM.
      - Ghi chú trong `plan.tuning`: `SOLVER: …` (solver chỉnh số), `FALLBACK: …` (hệ thống tự dựng).
    - Hết lượt nộp mà chưa có kịch bản ⇒ **fallback** (`scenario/compose.py`): hệ thống tự dựng cấu trúc mặc định của behaviour theo `recipe`, giải số tại từng vị trí phù hợp, chạy CARLA tối đa 3 vị trí. Vẫn không được ⇒ `NO_VALID_PLAN`.
-   - Kiểm CARLA (`AGENT2_CARLA_VALIDATION`): chạy XOSC trên Bridge của project với ego không phản ứng; **phải va chạm**. Không va chạm ⇒ `NO_COLLISION_IN_CARLA` gửi lại LLM. ScenarioRunner lỗi ⇒ thử 2 lần, rồi `CARLA_RUN_FAILED`/`CARLA_SPAWN_FAILED`.
+   - Kiểm CARLA (`AGENT2_CARLA_VALIDATION`): chạy XOSC trên Bridge của project với ego không phản ứng; **phải va chạm tác nhân gây sự cố** (va vật khác, ví dụ lan can, không tính). Không va chạm ⇒ `NO_COLLISION_IN_CARLA` gửi lại LLM. ScenarioRunner lỗi ⇒ thử 2 lần, rồi `CARLA_RUN_FAILED`/`CARLA_SPAWN_FAILED`.
    - Độ khó đo bằng `t_avail` (`scenario/check.py`), không hỏi LLM.
+   - Phán quyết khi chạy test (Bridge `runner.judge`): XOSC khai báo tham số `critical_actor` và `incident_start_s`. Không va chạm ⇒ PASS (Xử lý được). Va chạm đầu tiên là tác nhân gây sự cố ⇒ FAIL (Không xử lý được). Va vật khác trước, hoặc kịch bản kết thúc trước khi sự cố bắt đầu ⇒ INVALID (Không hợp lệ). Trang phiên chạy hiện tỉ lệ xử lý được theo mức độ khó, hành vi, thời tiết, ánh sáng, dải tốc độ.
    - `save` → Backend; trace CARLA lưu thành artifact `TRACE` để xem trước.
    - XOSC (`scenario/render.py`): ego chạy ổn định ít nhất 2 s trước lúc nguy hiểm xuất hiện. Nếu kịch bản đã kiểm có nguy hiểm sớm hơn, mọi xe đang chạy xuất phát lùi về sau trên làn của nó (`lead_in_s`, `lead_in_starts`) và mọi mốc thời gian dời theo. Trigger hành động giữ theo thời gian (khớp với mô phỏng và `t_avail`). Act dừng khi hết giờ, ego va chạm, hoặc ego đứng yên 2 s. Khi chạy với ADS, Bridge cho event giữ Act (`KeepEgoSpeed`) bắt đầu sau giờ dừng, nên SR không điều khiển ego.
 

@@ -251,7 +251,9 @@ def on_hit(event):
         if previous is not None and t - previous < 1.0:
             return
         loc = event.transform.location
-        events.append({"t": t, "type": "collision", "actor": ego_id, "other": other, "x": round(loc.x, 2), "y": round(loc.y, 2)})
+        kind = event.other_actor.type_id if event.other_actor is not None else ""
+        events.append({"t": t, "type": "collision", "actor": ego_id, "other": other, "other_type": kind,
+                       "x": round(loc.x, 2), "y": round(loc.y, 2)})
 
 def write():
     with lock:
@@ -683,6 +685,46 @@ def parse_result(workdir: Path, exit_code: int | None, wall_ms: int) -> Outcome:
     )
 
 
+def incident_facts(xosc: str) -> tuple[str | None, float | None]:
+    """(critical_actor, incident_start_s) from the XOSC's global parameters (agent2 render.py); None in older files."""
+    try:
+        root = ET.fromstring(xosc)
+    except ET.ParseError:
+        return None, None
+    values = {item.get("name"): item.get("value") for item in root.iterfind("ParameterDeclarations/ParameterDeclaration")}
+    try:
+        start = float(values["incident_start_s"])
+    except (KeyError, TypeError, ValueError):
+        start = None
+    return values.get("critical_actor") or None, start
+
+
+def judge(outcome: Outcome, trace: dict, critical: str, incident_start_s: float | None) -> None:
+    """Phase-1 verdict, in place: did the ego avoid colliding with the vehicle that causes the incident?
+    PASS: no collision. FAIL: the first collision is with `critical`. INVALID: the first collision is with anything
+    else (another vehicle, a guard rail), or the scenario ended before the incident started; the case did not test
+    the corner case. A collision ScenarioRunner counted but the trace did not record keeps the CollisionTest FAIL."""
+    actors = trace.get("actors") or {}
+    hits = [event for event in trace.get("events") or [] if event.get("type") == "collision"]
+    scenario_s = outcome.metrics.get("scenario_duration_s")
+    outcome.metrics["critical_actor"] = critical
+    if hits:
+        other = actors.get(str(hits[0].get("other"))) or {}
+        role = other.get("role") or ""
+        outcome.metrics["collision_with"] = role or other.get("type_id") or hits[0].get("other_type") or "unknown"
+        outcome.verdict = "FAIL" if role == critical else "INVALID"
+        if outcome.verdict == "INVALID":
+            outcome.metrics["invalid_reason"] = f"Ego va chạm {outcome.metrics['collision_with']} trước, không phải {critical}."
+    elif outcome.metrics["collision"]:
+        return
+    elif incident_start_s is not None and scenario_s is not None and scenario_s < incident_start_s:
+        outcome.verdict = "INVALID"
+        outcome.metrics["invalid_reason"] = (f"Kịch bản kết thúc lúc {scenario_s:g} s, trước khi {critical} bắt đầu "
+                                             f"sự cố ({incident_start_s:g} s).")
+    else:
+        outcome.verdict = "PASS"
+
+
 def _number(value) -> float:
     try:
         return float(value)
@@ -769,11 +811,13 @@ def cleanup_world(cfg: BridgeConfig, log: Log | None = None) -> None:
         log(f"    ! Không dọn được world CARLA trước khi chạy ({problem}); vẫn chạy tiếp.")
 
 
-def trace_summary(workdir: Path) -> dict:
+def read_trace(workdir: Path) -> dict | None:
+    """trace.json, or None when the recorder wrote none (or an unreadable one)."""
     try:
-        return json.loads((workdir / TRACE_FILE).read_text(encoding="utf-8")).get("summary") or {}
-    except (OSError, ValueError, AttributeError):
-        return {}
+        data = json.loads((workdir / TRACE_FILE).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return data if isinstance(data, dict) else None
 
 
 # A validation trace travels inside validate.result (one WebSocket frame): longer recordings are left out.
@@ -871,7 +915,11 @@ def run_case(cfg: BridgeConfig, case: dict, workdir: Path, log: Log | None = Non
                 _stop(recorder)
     outcome = parse_result(workdir, exit_code, int((time.monotonic() - started) * 1000))
     outcome.metrics["ego_driver"] = ads
-    min_ttc = trace_summary(workdir).get("min_ttc_s") if trace else None
+    critical, incident_start_s = incident_facts(case["xosc"])
+    recorded = read_trace(workdir) if trace else None
+    if critical and recorded is not None:
+        judge(outcome, recorded, critical, incident_start_s)
+    min_ttc = ((recorded or {}).get("summary") or {}).get("min_ttc_s")
     if isinstance(min_ttc, (int, float)):
         outcome.metrics["min_ttc_seconds"] = min_ttc
     return outcome
@@ -1106,10 +1154,14 @@ class RunExecutor:
         except Exception as exc:  # noqa: BLE001 - agent2 is waiting for an answer
             self.log(f"  ✗ kiểm tra {name[:8]}: {exc}")
             return {"status": "error", "error_code": "BRIDGE_ERROR", "error_message": f"{type(exc).__name__}: {exc}"[:4000]}
-        collided = outcome.metrics["collision"]
-        self.log(f"  ✓ kiểm tra {name[:8]}: {'va chạm' if collided else 'KHÔNG va chạm'} ({outcome.duration_ms / 1000:.1f} s)")
+        # Valid only when the no-brain ego collides with the critical actor (judge: FAIL), not with a guard rail.
+        collided = outcome.verdict == "FAIL"
+        hit = outcome.metrics.get("collision_with")
+        self.log(f"  ✓ kiểm tra {name[:8]}: {'va chạm' if collided else 'KHÔNG va chạm'}{f' ({hit})' if hit else ''} "
+                 f"({outcome.duration_ms / 1000:.1f} s)")
         answer = {"status": "ok", "collision": collided, "collision_count": outcome.metrics["collision_count"],
-                  "scenario_duration_s": outcome.metrics["scenario_duration_s"], "wall_time_ms": outcome.metrics["wall_time_ms"]}
+                  "collision_with": hit, "scenario_duration_s": outcome.metrics["scenario_duration_s"],
+                  "wall_time_ms": outcome.metrics["wall_time_ms"]}
         packed = validation_trace(workdir)
         if packed is not None:
             answer["trace_gz_b64"] = packed
