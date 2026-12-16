@@ -18,19 +18,21 @@ export const emptyMapOptions = (): MapOptions => ({
 });
 
 type Choice = { value: string; label: string; hint?: string };
+// Braking the difficulty assumes when CARLA has not measured the ego (agent app/scenario/check.py MAX_BRAKE_MPS2).
+const MAX_BRAKE_MPS2 = 8.8;
 
 /** Values of one map's CARLA data (options carry the snapshot ids they come from). */
 export function choicesFor(options: MetadataOptions | null, snapshotIds: number[]) {
   const inMap = (item: { snapshot_ids: number[] }) => item.snapshot_ids.some((id) => snapshotIds.includes(id));
   if (!options) return null;
   return {
-    egos: options.ego_vehicles.filter((item) => inMap(item) && EGO_BASE_TYPES.includes(item.base_type)).map<Choice & { group: string }>((item) => ({ value: item.code, label: item.label, hint: item.code, group: EGO_GROUPS[item.base_type] ?? item.base_type })),
+    egos: options.ego_vehicles.filter((item) => inMap(item) && EGO_BASE_TYPES.includes(item.base_type)).map<Choice & { group: string; brake: number | null }>((item) => ({ value: item.code, label: item.label, hint: item.code, group: EGO_GROUPS[item.base_type] ?? item.base_type, brake: item.max_brake_mps2 ?? null })),
     adversaries: options.adversary_types.filter(inMap).map<Choice>((item) => ({ value: item.code, label: item.label, hint: item.code })),
     environments: options.environments.filter(inMap).map<Choice & { group: string }>((item) => ({ value: item.code, label: item.label, hint: item.code, group: item.group === "standard" ? "Điều kiện chuẩn" : "Preset thời tiết CARLA" })),
   };
 }
 export type MapChoices = NonNullable<ReturnType<typeof choicesFor>>;
-export type EgoChoice = Choice & { group: string; maps: string[] };
+export type EgoChoice = Choice & { group: string; brake: number | null; maps: string[] };
 
 /** Every car ego in the CARLA data of the listed maps, with the maps whose data has it. */
 export function egoChoicesFor(maps: string[] | null, choices: Record<string, MapChoices | null>): EgoChoice[] | null {
@@ -84,7 +86,10 @@ export function EgoPicker({
           </select>
           <span className="field-help">
             {picked
-              ? <>Blueprint <code>{picked.value}</code> ({picked.group}) · có trong dữ liệu CARLA của {picked.maps.length}/{mapCount} bản đồ. Thông tin xe này trong dữ liệu CARLA được gửi cho Agent.</>
+              ? <>Blueprint <code>{picked.value}</code> ({picked.group}) · có trong dữ liệu CARLA của {picked.maps.length}/{mapCount} bản đồ. Thông tin xe này trong dữ liệu CARLA được gửi cho Agent.
+                {" "}{picked.brake
+                  ? <>Phanh tối đa đo trên CARLA: <strong>{picked.brake.toFixed(1)} m/s²</strong>{picked.brake < MAX_BRAKE_MPS2 ? "; độ khó tính theo mức phanh này" : `; độ khó tính theo tối đa ${MAX_BRAKE_MPS2} m/s²`}.</>
+                  : <>Chưa đo phanh trên CARLA (đồng bộ lại dữ liệu bằng Bridge để đo); độ khó tạm tính theo {MAX_BRAKE_MPS2} m/s².</>}</>
               : "Xe được kiểm thử trong mọi test case của phiên; chỉ chọn một xe. Bản đồ không có xe này sẽ không chọn được."}
           </span>
           {note && <span className="field-help ego-note">{note}</span>}

@@ -82,6 +82,8 @@ class Blueprint(BaseModel):
     length_m: float | None = Field(default=None, gt=0)
     width_m: float | None = Field(default=None, gt=0)
     height_m: float | None = Field(default=None, gt=0)
+    # Average deceleration braking at full force from 60 km/h to a stop, measured on the Bridge's CARLA (cars only).
+    max_brake_mps2: float | None = Field(default=None, gt=0)
 
 
 class LaneWidths(BaseModel):

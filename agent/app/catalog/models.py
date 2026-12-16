@@ -75,6 +75,16 @@ class Blueprint(BaseModel):
     id: str = Field(min_length=1, max_length=255)
     base_type: str | None = None
     number_of_wheels: int | None = None
+    # Full braking from 60 km/h to a stop measured on the Bridge's CARLA (m/s², cars only); None: not measured.
+    max_brake_mps2: float | None = Field(default=None, gt=0)
+
+
+class RoadSpeed(BaseModel):
+    """OpenDRIVE speed limit of a road from `from_s` on (until the road's next entry)."""
+
+    road_id: int
+    from_s: float = Field(ge=0)
+    max_kmh: float = Field(gt=0)
 
 
 class LaneRef(BaseModel):
@@ -121,7 +131,16 @@ class CatalogV1(BaseModel):
     cut_in_sites: list[CatalogCutInSite] | None = None
     topology: list[TopologyLink] | None = None
     junctions: list[JunctionInfo] | None = None
+    road_speeds: list[RoadSpeed] | None = None
     content_hash: str | None = None
+
+    def speed_limit_kmh(self, road_id: int, s: float) -> float | None:
+        """The OpenDRIVE speed limit at `s` along the road; None where the map sets none."""
+        found = None
+        for item in self.road_speeds or []:
+            if item.road_id == road_id and item.from_s <= s + 1e-6 and (found is None or item.from_s >= found.from_s):
+                found = item
+        return found.max_kmh if found else None
 
 
 class SnapshotRef(BaseModel):

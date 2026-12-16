@@ -15,6 +15,14 @@ from typing import Any, Callable, Dict, List, Optional
 SPEED_TO_KMH = {"m/s": 3.6, "km/h": 1.0, "mph": 1.609344}
 MAX_LANDMARKS = 2000
 SPAWN_TRIES = 5
+# Brake test of each car blueprint: from this speed, full brake on a straight stretch at least this long, in
+# synchronous mode with this step; a car that has not stopped after BRAKE_MAX_S is left out.
+BRAKE_FROM_KMH = 60.0
+BRAKE_STRAIGHT_M = 120.0
+BRAKE_STEP_S = 0.05
+BRAKE_MAX_S = 8.0
+BRAKE_SETTLE_TICKS = 20
+STOPPED_MPS = 0.3
 WEATHER_FIELDS = (
     "cloudiness", "precipitation", "precipitation_deposits", "wind_intensity", "sun_azimuth_angle",
     "sun_altitude_angle", "fog_density", "fog_distance", "fog_falloff", "wetness", "scattering_intensity",
@@ -269,6 +277,69 @@ def vehicle_sizes(world: Any) -> Dict[str, Dict[str, float]]:
         finally:
             actor.destroy()
     return sizes
+
+
+def _straight_start(carla_map: Any) -> Any:
+    """Transform of a driving-lane waypoint with BRAKE_STRAIGHT_M of straight lane, outside junctions, ahead of it."""
+    for start in carla_map.generate_waypoints(10.0):
+        if start.is_junction or "Driving" not in str(start.lane_type):
+            continue
+        point, travelled = start, 0.0
+        while travelled < BRAKE_STRAIGHT_M:
+            ahead = point.next(5.0)
+            if len(ahead) != 1 or ahead[0].is_junction or abs(norm_yaw(ahead[0].transform.rotation.yaw - start.transform.rotation.yaw)) > 2.0:
+                break
+            point, travelled = ahead[0], travelled + 5.0
+        if travelled >= BRAKE_STRAIGHT_M:
+            return start.transform
+    return None
+
+
+def _speed(actor: Any) -> float:
+    velocity = actor.get_velocity()
+    return math.sqrt(velocity.x ** 2 + velocity.y ** 2 + velocity.z ** 2)
+
+
+def braking(carla: Any, world: Any, blueprint_ids: List[str]) -> Dict[str, float]:
+    """Average deceleration (m/s²) of each blueprint braking at full force from BRAKE_FROM_KMH to a stop.
+
+    Each car is spawned on a straight lane, settled on its wheels, given the speed, braked and destroyed. The world
+    runs in synchronous mode meanwhile and gets its own settings back at the end, whatever happens."""
+    start = _straight_start(world.get_map())
+    if start is None:
+        raise RuntimeError(f"no straight lane of {BRAKE_STRAIGHT_M:g} m on this map for the brake test")
+    lifted = carla.Transform(carla.Location(x=start.location.x, y=start.location.y, z=start.location.z + 0.5), start.rotation)
+    forward = start.get_forward_vector()
+    speed = BRAKE_FROM_KMH / 3.6
+    library = world.get_blueprint_library()
+    original = world.get_settings()
+    settings = world.get_settings()
+    settings.synchronous_mode, settings.fixed_delta_seconds = True, BRAKE_STEP_S
+    world.apply_settings(settings)
+    results = {}
+    try:
+        for blueprint_id in blueprint_ids:
+            actor = world.try_spawn_actor(library.find(blueprint_id), lifted)
+            if actor is None:
+                continue
+            try:
+                for _ in range(BRAKE_SETTLE_TICKS):
+                    world.tick()
+                actor.set_target_velocity(carla.Vector3D(x=forward.x * speed, y=forward.y * speed, z=0.0))
+                world.tick()
+                actor.apply_control(carla.VehicleControl(throttle=0.0, brake=1.0))
+                initial, elapsed = _speed(actor), 0.0
+                while elapsed < BRAKE_MAX_S and _speed(actor) > STOPPED_MPS:
+                    world.tick()
+                    elapsed += BRAKE_STEP_S
+                if elapsed and _speed(actor) <= STOPPED_MPS:
+                    results[blueprint_id] = round(initial / elapsed, 2)
+            finally:
+                actor.destroy()
+                world.tick()
+    finally:
+        world.apply_settings(original)
+    return results
 
 
 def weather_parameters(carla: Any, names: List[str]) -> Dict[str, Dict[str, float]]:

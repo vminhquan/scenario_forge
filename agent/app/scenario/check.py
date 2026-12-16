@@ -390,8 +390,8 @@ class Difficulty:
 
 def braking_mps2(blueprint: Blueprint | None) -> float:
     """Full braking of the ego: the blueprint's measured value (catalog `max_brake_mps2`), at most MAX_BRAKE_MPS2."""
-    measured = (blueprint.model_extra or {}).get("max_brake_mps2") if blueprint is not None else None
-    return min(MAX_BRAKE_MPS2, float(measured)) if isinstance(measured, (int, float)) and measured > 0 else MAX_BRAKE_MPS2
+    measured = blueprint.max_brake_mps2 if blueprint is not None else None
+    return min(MAX_BRAKE_MPS2, measured) if measured else MAX_BRAKE_MPS2
 
 
 def hazard_s(spec: ScenarioSpec, behaviour: str, outcome) -> float | None:

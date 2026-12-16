@@ -21,6 +21,7 @@ def fake_carla(monkeypatch):
 
     carla.LOADS.clear()
     carla.DESTROYED.clear()
+    carla.SETTINGS.clear()
     carla.DEAD["value"] = False
     carla.MAPS[:] = ["/Game/Carla/Maps/AnnotationColorLandscape", "/Game/Carla/Maps/Town01", "/Game/Carla/Maps/Town01_Opt",
                      "/Game/Carla/Maps/Town03", "/Game/Carla/Maps/Town10HD_Opt"]
@@ -78,6 +79,10 @@ def test_catalog_v2_facts(fake_carla) -> None:
     tesla = next(item for item in town03["vehicles"] if item["id"] == "vehicle.tesla.model3")
     assert (tesla["length_m"], tesla["width_m"], tesla["height_m"]) == (4.0, 2.0, 1.6)
     assert set(fake_carla.DESTROYED) == {"vehicle.tesla.model3", "vehicle.yamaha.yzf"}  # every probe actor removed
+    # Full braking measured for the car only (the ego is always a car); the world gets its settings back.
+    assert tesla["max_brake_mps2"] == pytest.approx(fake_carla.BRAKE_MPS2, abs=0.3)
+    assert "max_brake_mps2" not in next(item for item in town03["vehicles"] if item["id"] == "vehicle.yamaha.yzf")
+    assert fake_carla.SETTINGS == [(True, 0.05), (False, None)]
     assert town03["weather_parameters"]["ClearNoon"] == {"cloudiness": 10.0, "precipitation": 0.0, "sun_altitude_angle": 45.0}
     assert all(-180 <= item["yaw"] < 180 for item in town03["spawn_points"])
 
@@ -145,3 +150,14 @@ def test_approach_to_a_four_way_junction_is_tagged(fake_carla, monkeypatch) -> N
     town03 = next(item for item in carla_catalog.collect("127.0.0.1", 2000) if item.map_name == "Town03").catalog
     tags = [item["location_tags"] for item in town03["cut_in_sites"]]
     assert tags == [["straight", "junction_approach", "intersection_4way"], ["straight", "junction_approach"]]
+
+
+def test_a_brake_test_that_fails_is_reported_and_restores_the_world(fake_carla, monkeypatch) -> None:
+    def stuck(self):
+        raise RuntimeError("tick failed")
+
+    monkeypatch.setattr(fake_carla.World, "tick", stuck)
+    town03 = next(item for item in carla_catalog.collect("127.0.0.1", 2000) if item.map_name == "Town03").catalog
+    assert "brake_tests" in [item["part"] for item in town03["extraction_errors"]]
+    assert all("max_brake_mps2" not in item for item in town03["vehicles"])
+    assert fake_carla.SETTINGS[-1] == (False, None)

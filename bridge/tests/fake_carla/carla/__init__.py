@@ -7,7 +7,13 @@ class Location:
 class Rotation:
     def __init__(s, yaw): s.yaw = yaw
 class Transform:
-    def __init__(s, x, y, yaw): s.location, s.rotation = Location(x, y, 0.0), Rotation(yaw)
+    def __init__(s, x, y, yaw=None):
+        s.location, s.rotation = (x, y) if isinstance(x, Location) else (Location(x, y, 0.0), Rotation(yaw))
+    def get_forward_vector(s): return Location(1.0, 0.0, 0.0)
+class Vector3D(Location):
+    pass
+class VehicleControl:
+    def __init__(s, throttle=0.0, brake=0.0): s.throttle, s.brake = throttle, brake
 class LaneType:
     Driving = "Driving"
 class LaneMarking:
@@ -20,6 +26,8 @@ class Waypoint:
         s.left_lane_marking, s.right_lane_marking = LaneMarking("Broken"), LaneMarking("Solid")
     def get_left_lane(s): return None
     def get_right_lane(s): raise RuntimeError("no lane")
+    def next(s, d):
+        ahead = Waypoint(1); ahead.transform = Transform(s.transform.location.x + d, 0.0, 0.0); return [ahead]
     def get_junction(s): return Junction(s.junction_id)
 class BoundingBox:
     def __init__(s, x, y, z): s.location, s.extent = Location(x, y, 0.0), Location(2.0, 1.0, 0.8)
@@ -57,9 +65,20 @@ class TrafficLight:
     def get_red_time(s): return 2.0
 class Actors(list):
     def filter(s, pattern): return Actors(item for item in s if pattern == "traffic.traffic_light")
+# Full braking of the fake cars (m/s²), and the world settings each apply_settings call set.
+BRAKE_MPS2 = 7.5
+SETTINGS = []
 class Vehicle:
-    def __init__(s, bp): s.bounding_box = BoundingBox(0, 0, 0); s.bp = bp
+    def __init__(s, bp): s.bounding_box = BoundingBox(0, 0, 0); s.bp = bp; s.v = 0.0; s.brake = 0.0
     def destroy(s): DESTROYED.append(s.bp.id)
+    def get_velocity(s): return Vector3D(s.v, 0.0, 0.0)
+    def set_target_velocity(s, velocity): s.v = velocity.x
+    def apply_control(s, control): s.brake = control.brake
+class Settings:
+    def __init__(s, synchronous_mode=False, fixed_delta_seconds=None):
+        s.synchronous_mode, s.fixed_delta_seconds = synchronous_mode, fixed_delta_seconds
+class Library(list):
+    def find(s, id): return next(item for item in s if item.id == id)
 DESTROYED = []
 class ActorAttributeType:
     Bool, Int, Float, String = "ActorAttributeType.Bool", "ActorAttributeType.Int", "ActorAttributeType.Float", "ActorAttributeType.String"
@@ -80,10 +99,17 @@ class World:
     def __init__(s, name): s._map = Map(name, {"Town01": 120, "Town01_Opt": 120, "Town03": 300, "Town10HD_Opt": 200, "Town02": 50}[name])
     def get_map(s): return s._map
     def get_actors(s): return Actors([TrafficLight()])
-    def try_spawn_actor(s, bp, transform): return Vehicle(bp)
+    def try_spawn_actor(s, bp, transform):
+        vehicle = Vehicle(bp); s.__dict__.setdefault("_vehicles", []).append(vehicle); return vehicle
+    def get_settings(s): return Settings(**vars(s.__dict__.get("_settings", Settings())))
+    def apply_settings(s, settings): s._settings = settings; SETTINGS.append((settings.synchronous_mode, settings.fixed_delta_seconds))
+    def tick(s):
+        step = s.__dict__.get("_settings", Settings()).fixed_delta_seconds or 0.05
+        for vehicle in s.__dict__.get("_vehicles", []):
+            vehicle.v = max(0.0, vehicle.v - BRAKE_MPS2 * step * vehicle.brake)
     def get_blueprint_library(s):
-        return [BP("vehicle.tesla.model3", {"base_type": "car", "number_of_wheels": "4"}), BP("vehicle.yamaha.yzf", {"number_of_wheels": "2"}),
-                BP("walker.pedestrian.0001", {})]
+        return Library([BP("vehicle.tesla.model3", {"base_type": "car", "number_of_wheels": "4"}), BP("vehicle.yamaha.yzf", {"number_of_wheels": "2"}),
+                BP("walker.pedestrian.0001", {})])
 class WeatherParameters:
     cloudiness, precipitation, sun_altitude_angle = 10.0, 0.0, 45.0
 WeatherParameters.ClearNoon = WeatherParameters(); WeatherParameters.WetNight = WeatherParameters()

@@ -29,7 +29,7 @@ LATE_CATALOG_FIELDS = (
     "extraction_errors",
 )
 LATE_WAYPOINT_FIELDS = ("junction_id", "lane_change", "left_marking", "right_marking", "left_lane", "right_lane")
-LATE_VEHICLE_FIELDS = ("length_m", "width_m", "height_m")
+LATE_VEHICLE_FIELDS = ("length_m", "width_m", "height_m", "max_brake_mps2")
 # CARLA hands out new actor ids every time a map is loaded: hashing them made each sync a "new" snapshot.
 RUNTIME_TRAFFIC_LIGHT_FIELDS = ("actor_id", "group_actor_ids")
 LATE_SITE_FIELDS = (

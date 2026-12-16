@@ -260,6 +260,12 @@ def collect(
     sizes = map_facts.guarded(global_errors, "vehicle_sizes", lambda: map_facts.vehicle_sizes(world), {})
     for vehicle in vehicles:
         vehicle.update(sizes.get(vehicle["id"], {}))
+    # Full braking of every car (the ego is always a car), measured on the map that is open.
+    cars = [item["id"] for item in vehicles if item["base_type"] == "car" or (not item["base_type"] and item["number_of_wheels"] == 4)]
+    brakes = map_facts.guarded(global_errors, "brake_tests", lambda: map_facts.braking(carla, world, cars), {})
+    for vehicle in vehicles:
+        if vehicle["id"] in brakes:
+            vehicle["max_brake_mps2"] = brakes[vehicle["id"]]
     weather = map_facts.guarded(global_errors, "weather_parameters", lambda: map_facts.weather_parameters(carla, presets))
     current = original
     index = 0

@@ -82,8 +82,11 @@ def build_options(rows: list[dict[str, Any]]) -> dict[str, Any]:
                 merged.sources.add(origin)
                 merged.snapshot_ids.add(row["id"])
             if base in EGO_BASE_TYPES:
-                item = vehicles.setdefault(vehicle["id"], {"code": vehicle["id"], "label": vehicle_label(vehicle["id"]), "base_type": base, "snapshot_ids": set()})
+                item = vehicles.setdefault(vehicle["id"], {"code": vehicle["id"], "label": vehicle_label(vehicle["id"]), "base_type": base,
+                                                           "snapshot_ids": set(), "max_brake_mps2": None})
                 item["snapshot_ids"].add(row["id"])
+                # Rows come newest first: the latest measurement wins.
+                item["max_brake_mps2"] = item["max_brake_mps2"] or vehicle.get("max_brake_mps2")
         if row.get("walkers"):
             merged = adversaries.setdefault("pedestrian", _Merged())
             merged.sources.add(origin)

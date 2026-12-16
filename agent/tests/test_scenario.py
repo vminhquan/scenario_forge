@@ -647,3 +647,11 @@ def test_tuning_reaches_the_wanted_level(level):
     plan_ = tune(cut_in(), request(difficulty=level), [SNAPSHOT], GRAPHS)
     assert isinstance(plan_, ScenarioPlan), plan_
     assert plan_.danger_level == level and plan_.metrics["collision"]
+
+
+def test_the_catalog_answers_the_opendrive_speed_limit_at_a_point():
+    catalog = type(SNAPSHOT.catalog).model_validate({**SNAPSHOT.catalog.model_dump(), "road_speeds": [
+        {"road_id": 1, "from_s": 0.0, "max_kmh": 50.0}, {"road_id": 1, "from_s": 100.0, "max_kmh": 30.0},
+        {"road_id": 2, "from_s": 0.0, "max_kmh": 90.0}]})
+    assert catalog.speed_limit_kmh(1, 20) == 50 and catalog.speed_limit_kmh(1, 100) == 30 and catalog.speed_limit_kmh(1, 250) == 30
+    assert catalog.speed_limit_kmh(2, 5) == 90 and catalog.speed_limit_kmh(3, 5) is None

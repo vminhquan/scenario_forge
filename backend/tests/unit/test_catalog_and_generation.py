@@ -10,7 +10,14 @@ import pytest
 from app.modules.catalog.contract import CatalogV1
 from app.modules.catalog.importers import from_upload, from_worker_context
 from app.modules.catalog.options import build_options, preset_label, vehicle_label
-from app.modules.catalog.service import LATE_CATALOG_FIELDS, LATE_WAYPOINT_FIELDS, content_hash, pack_map_data, parse_catalog
+from app.modules.catalog.service import (
+    LATE_CATALOG_FIELDS,
+    LATE_VEHICLE_FIELDS,
+    LATE_WAYPOINT_FIELDS,
+    content_hash,
+    pack_map_data,
+    parse_catalog,
+)
 from app.modules.generation.mapping import danger_level, environment_code, suggested_metadata
 from app.shared.domain.errors import ValidationFailed
 from app.shared.domain.policies import permissions_of
@@ -51,7 +58,7 @@ def test_content_hash_ignores_sender_hash_and_detects_changes() -> None:
 
 def test_site_index_preserves_legacy_hash_but_changes_indexed_catalog_hash() -> None:
     raw = json.loads(DEFAULT_CATALOG.read_text(encoding="utf-8"))
-    late = {"__all__": {"length_m", "width_m", "height_m"}}
+    late = {"__all__": set(LATE_VEHICLE_FIELDS)}
     old_canonical = CatalogV1(**raw).model_dump(mode="json", exclude={
         "content_hash": True, "cut_in_sites": True, "opendrive_xml": True, **dict.fromkeys(LATE_CATALOG_FIELDS, True),
         "waypoints": {"__all__": set(LATE_WAYPOINT_FIELDS)}, "vehicles": late, "walkers": late,
@@ -402,3 +409,11 @@ def test_suggested_environment_is_the_preset_the_agent_used():
           "ego": {"road_type": "urban_straight"}, "actors": [{"actor_type": "motorcycle", "trigger": "lane_change"}]}
     assert suggested_metadata({"scenario_ir": ir})["environment_code"] == "HardRainNight"
     assert suggested_metadata({"scenario_ir": {**ir, "weather_preset": None}})["environment_code"] != "HardRainNight"
+
+
+def test_ego_options_carry_the_latest_measured_braking() -> None:
+    measured = _row(2, source="WORKER", is_default=False, vehicles=[{"id": "vehicle.tesla.model3", "base_type": "car", "max_brake_mps2": 7.9}])
+    tesla = next(v for v in build_options([measured, _row(1)])["ego_vehicles"] if v["code"] == "vehicle.tesla.model3")
+    assert tesla["max_brake_mps2"] == 7.9
+    unmeasured = next(v for v in build_options([_row(1)])["ego_vehicles"] if v["code"] == "vehicle.tesla.model3")
+    assert unmeasured["max_brake_mps2"] is None

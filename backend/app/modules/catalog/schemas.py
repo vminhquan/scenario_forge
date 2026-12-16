@@ -69,6 +69,8 @@ class VehicleOption(BaseModel):
     label: str
     base_type: str
     snapshot_ids: list[int]
+    # Full braking measured on CARLA (m/s²); None when no synced catalog measured it.
+    max_brake_mps2: float | None = None
 
 
 class CodeOption(BaseModel):
