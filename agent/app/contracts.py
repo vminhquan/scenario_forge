@@ -78,12 +78,14 @@ class FormChoices(BaseModel):
 
 
 class BuilderRunRequest(BaseModel):
-    """One Test Case Builder session: the planner writes `target_count` case plans, then each one is composed."""
+    """One Test Case Builder session: the pairwise cases of the description (app.scenario.coverage), composed by the
+    LLM once per family and tuned by simulation for the family's other cases."""
 
     session_id: str = Field(min_length=1, max_length=100)
     prompt: str = Field(min_length=3, max_length=4000)
     selected_snapshots: list[SelectedSnapshot] = Field(min_length=1, max_length=20)
-    target_count: int = Field(default=10, ge=1, le=30)
+    # Difficulty levels the cases spread over; empty: the default (HIGH).
+    difficulty_levels: list[Literal["LOW", "MEDIUM", "HIGH", "CRITICAL"]] = Field(default_factory=list, max_length=4)
     seed: int | None = Field(default=None, ge=0)
     max_proposal_attempts: int = Field(default=5, ge=1, le=5)
     ego_blueprint_id: str | None = None

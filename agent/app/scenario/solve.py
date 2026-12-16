@@ -263,9 +263,8 @@ def _dims(spec: ScenarioSpec, ctx: Context, way: Path | None) -> list[Dim]:
     dims: list[Dim] = []
     if way is not None:
         dims.append(Dim(("shift",), -min(SHIFT_RANGE_M, way.origin), min(SHIFT_RANGE_M, max(way.length - way.origin, 0.0)), 2.0))
-    target = ctx.plan.ego_speed_kmh
-    tolerance = checks.PLAN_SPEED_TOLERANCE_KMH
-    dims.append(Dim(("ego_speed",), max(5.0, target - tolerance), min(LIMITS["car"].max_speed_kmh, target + tolerance), 1.0))
+    low, high = ctx.plan.speed_bounds()
+    dims.append(Dim(("ego_speed",), max(5.0, low), min(LIMITS["car"].max_speed_kmh, high), 1.0))
     for index, actor in enumerate(spec.actors):
         limits = _limits_of(spec, ctx, actor.id)
         dims.append(Dim(("ds", index), *DS_RANGE_M, 0.5))

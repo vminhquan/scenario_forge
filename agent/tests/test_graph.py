@@ -4,13 +4,13 @@ import json
 
 from app.graph import MAX_LLM_TURNS
 from app.llm.client import LLMCallError
-from app.llm.planner import ASSESS_TOOL, PLAN_TOOL
+from app.llm.planner import ASSESS_TOOL
 from app.llm.tools import SUBMIT_TOOL
 from app.service import generate
 from test_service import FAR, PLAN, READS, VALID, WRONG_LANE, FakeBackend, ScriptedLLM, request
 from world import snapshot
 
-ASSESSED = {"actor_quote": "Xe máy", "situation_quote": "tạt đầu", "situation_behaviours": ["cut_in"], "unsupported": None,
+ASSESSED = {"actor_quote": "Xe máy", "actor_kinds": ["motorcycle"], "situation_quote": "tạt đầu", "situation_behaviours": ["cut_in"], "unsupported": None,
             "questions": [], "weather_quote": None, "weather": [], "lighting_quote": None, "lighting": None,
             "road_quote": None, "road": None, "side_quote": None, "side": None, "speed_quote": None, "ego_speed_kmh": None,
             "objective_quote": None, "requirement_ref": None}
@@ -130,7 +130,7 @@ def test_the_first_message_carries_the_plan_the_limits_and_the_vehicles_it_needs
     llm = ScriptedLLM([READS, [(SUBMIT_TOOL, VALID)]])
     generate(request(), llm, FakeBackend())
     facts = json.loads(llm.sent[0]["messages"][1]["content"])
-    assert facts["case_plan"] == PLAN and "adjacent lane" in facts["behaviour_recipe"]
+    assert facts["case_plan"].items() >= PLAN.items() and "adjacent lane" in facts["behaviour_recipe"]
     assert {item["kind"] for item in facts["catalog"]["vehicles"]} == {"motorcycle"}  # the kinds the plan uses
     assert [item["id"] for item in facts["catalog"]["ego"]] == ["vehicle.tesla.model3"]  # the locked ego only
     assert facts["actor_limits"]["truck"]["min_lane_change_s"] == 2.9
@@ -139,13 +139,12 @@ def test_the_first_message_carries_the_plan_the_limits_and_the_vehicles_it_needs
     assert llm.sent[0]["tools"] == ["find_locations", "describe_location", SUBMIT_TOOL]
 
 
-def test_without_a_plan_the_planner_writes_one_first() -> None:
-    plan = {"cases": [PLAN]}
-    llm = ScriptedLLM([[(ASSESS_TOOL, ASSESSED)], [(PLAN_TOOL, plan)], READS, [(SUBMIT_TOOL, VALID)]])
+def test_without_a_plan_the_planner_makes_one_first() -> None:
+    llm = ScriptedLLM([[(ASSESS_TOOL, ASSESSED)], READS, [(SUBMIT_TOOL, VALID)]])
     result = generate(request(case_plan=None), llm, FakeBackend())
-    assert result.status == "completed" and len(llm.sent) == 4
-    composing = json.loads(llm.sent[2]["messages"][1]["content"])
-    assert composing["case_plan"]["behaviour"] == "cut_in"
+    assert result.status == "completed" and len(llm.sent) == 3  # the assessment, then the composing turns
+    composing = json.loads(llm.sent[1]["messages"][1]["content"])
+    assert composing["case_plan"]["behaviour"] == "cut_in" and composing["case_plan"]["difficulty"] == "HIGH"
 
 
 def test_a_prompt_without_a_situation_is_rejected_by_the_planner() -> None:

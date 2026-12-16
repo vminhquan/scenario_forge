@@ -31,8 +31,9 @@ class BuilderSessionCreate(BaseModel):
     ego_vehicle_code: str | None = Field(default=None, min_length=1, max_length=255)
     maps: list[BuilderMapOptions] = Field(min_length=1, max_length=20)
     tag_names: list[str] = Field(default_factory=list, max_length=20)
-    # How many test cases to generate, spread evenly over the maps (variant i -> map i mod len(maps)).
-    target_count: int = Field(default=10, ge=1, le=30)
+    # Difficulty levels the cases spread over (agent2 reaches each by t_avail); copied onto every map like the ego.
+    # How many cases there are is agent2's: the pairwise table of what the description leaves open.
+    difficulty_levels: list[DangerLevel] = Field(default_factory=lambda: [DangerLevel.HIGH], min_length=1, max_length=4)
 
     @field_validator("maps")
     @classmethod
@@ -52,6 +53,8 @@ class BuilderSessionCreate(BaseModel):
         if any(not item.ego_vehicle_codes for item in self.maps) or len(egos) != 1:
             raise ValueError("Pick exactly one ego vehicle for the session")
         self.ego_vehicle_code = egos.pop()
+        for item in self.maps:
+            item.danger_levels = list(dict.fromkeys(self.difficulty_levels))
         return self
 
 

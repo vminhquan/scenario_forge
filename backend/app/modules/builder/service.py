@@ -1,8 +1,8 @@
-"""Test Case Builder sessions: one description + picked maps -> target_count test cases, each saved as PENDING.
+"""Test Case Builder sessions: one description + picked maps -> the pairwise test cases, each saved as PENDING.
 
 agent2 runs the whole session (POST /v1/builder/run): its planner LLM checks the description (it must name the actor
-and the situation) and writes one plan per case (map, actor, behaviour, weather, light, road...), then composes every
-case. The Backend only stores what the event stream reports: each case_done becomes a test case through the same
+and the situation), code makes the pairwise cases over what the description leaves open (target_count is set from
+its plan event), and every family of cases is composed once and tuned for the others. The Backend only stores what the event stream reports: each case_done becomes a test case through the same
 save_generation_as_case as a single generation, so provenance, XOSC upload and audit stay identical. Nothing here
 picks a map, a weather or an actor for a case: the planner decides from the description and the ticked values.
 The run happens in the background; the session row tracks progress and errors.
@@ -39,9 +39,9 @@ from app.shared.infrastructure.models import AgentCall, BuilderSession, BuilderS
 
 log = logging.getLogger("scenario_forge.builder")
 
-# Default number of test cases a session asks the Agent for; the user picks 1..30 (BuilderSessionCreate.target_count).
-TARGET_COUNT = 10
 TITLE_MAX_WORDS = 12  # Vietnamese words are syllables
+# Difficulty levels in order (DangerLevel values); a session without any asks agent2 for its default.
+LEVELS = ("LOW", "MEDIUM", "HIGH", "CRITICAL")
 # When agent2 gave no difficulty level (older agent): every kept case collides with the no-brain ego.
 BUILDER_DANGER_LEVEL = "CRITICAL"  # shown as "Vượt người lái"
 
@@ -109,7 +109,7 @@ async def create_session(session: AsyncSession, actor: Principal, body: BuilderS
         catalog_source=body.catalog_source,
         maps=[item.model_dump(mode="json") for item in body.maps],
         tag_names=[tag.strip() for tag in body.tag_names if tag.strip()],
-        target_count=body.target_count,
+        target_count=0,  # agent2's plan event says how many
         status=BuilderSessionStatus.GENERATING,
         generated_maps=[],
     )
@@ -123,7 +123,7 @@ async def create_session(session: AsyncSession, actor: Principal, body: BuilderS
         action="BUILDER_SESSION_CREATED",
         entity_type="BUILDER_SESSION",
         entity_id=builder.id,
-        after_data={"maps": [item.map_code for item in body.maps], "target_count": body.target_count},
+        after_data={"maps": [item.map_code for item in body.maps], "difficulty_levels": body.difficulty_levels},
     )
     await session.commit()
     return builder
@@ -174,8 +174,8 @@ def run_payload(builder: BuilderSession, maps: list[BuilderMapOptions], snapshot
                 bridge_uid: str | None, llm: dict[str, str] | None) -> dict[str, Any]:
     """agent2's BuilderRunRequest: the description, every picked map's CARLA data and what the user ticked on it."""
     return {
-        "session_id": f"builder-{builder.id}", "prompt": builder.prompt, "target_count": builder.target_count,
-        "seed": builder.id, "max_proposal_attempts": 5,
+        "session_id": f"builder-{builder.id}", "prompt": builder.prompt, "seed": builder.id, "max_proposal_attempts": 5,
+        "difficulty_levels": [level for level in LEVELS if any(level in item.danger_levels for item in maps)],
         "selected_snapshots": [selected_snapshot(item.id, item.map_name, item.content_hash, item.catalog) for item in snapshots],
         "ego_blueprint_id": next((code for item in maps for code in item.ego_vehicle_codes), None),
         "form": {item.map_code: {"actor_types": item.adversary_types, "environment_codes": item.environment_codes}
@@ -194,8 +194,12 @@ async def on_event(builder_id: int, builder: BuilderSession, actor: Principal, e
             status = {"plan": "COMPLETED", "rejected": "REJECTED", "failed": "FAILED"}[kind]
             await log_call(session, actor, kind="PLAN", status=status, error_code=event.get("code"), usage=event.get("usage"),
                            generation_mode="agent2_planner", llm_source=llm_source)
+            if kind == "plan":
+                count = len(event.get("cases") or [])
+                await session.execute(update(BuilderSession).where(BuilderSession.id == builder_id).values(target_count=count))
+                await session.commit()
         if kind == "plan":
-            log.info("Builder session %s planned %d cases", builder_id, len(event.get("cases") or []))
+            log.info("Builder session %s planned %d cases", builder_id, count)
             return
         questions = " ".join(event.get("questions") or [])
         await record_error(builder_id, {"variant_no": 0, "map_code": "", "code": str(event.get("code") or "PLAN_FAILED"),

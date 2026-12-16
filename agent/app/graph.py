@@ -18,6 +18,7 @@ import json
 import logging
 import time
 from concurrent.futures import ThreadPoolExecutor
+from types import SimpleNamespace
 from typing import Any, Protocol, cast
 
 from app.bridges import CarlaCheck
@@ -40,6 +41,8 @@ CARLA_RUN_TRIES = 2
 BRIDGE_AWAY_CODES = {"BRIDGE_NOT_CONNECTED", "VALIDATION_TIMEOUT", "BRIDGE_DISCONNECTED"}
 # Default-structure scenarios (at different places) run on CARLA once the LLM's attempts are spent.
 FALLBACK_CARLA_RUNS = 3
+# Tries of a family's other case (another seed for the solver each time) before it is reported unreachable.
+VARIANT_TRIES = 2
 # LLM turns per run (reads + submissions); the last one must submit. In the measured 10-variant run one
 # variant spent 17 turns repeating invalid site reads. The observed valid variant needed seven turns.
 MAX_LLM_TURNS = 10
@@ -335,6 +338,57 @@ def build_graph():
 
 
 GENERATION_GRAPH = build_graph()
+
+
+def _context(request: GenerationRequest, model_name: str, catalog_api: CatalogApi, carla: CarlaCheck | None) -> Any:
+    """What the deterministic nodes read from a LangGraph runtime, for running them outside the graph."""
+    return SimpleNamespace(context={
+        "request": request, "selected_snapshots": request.selected_snapshots, "llm": SimpleNamespace(model_name=model_name),
+        "catalog_api": catalog_api, "carla": carla,
+        "lane_graphs": {item.ref.map_name: lane_graph(item.ref.content_hash, item.catalog) for item in request.selected_snapshots}})
+
+
+def _done(request: GenerationRequest, update: dict[str, Any]) -> GraphState:
+    usage = {"input_tokens": 0, "cached_input_tokens": 0, "output_tokens": 0, "total_tokens": 0}
+    return cast(GraphState, {"session_id": request.session_id, "usage": usage, "map_failures": [], "scenario": None,
+                             "llm_turns": 0, "submit_attempts": 0, **update})
+
+
+def save_scenario(request: GenerationRequest, scenario: GeneratedScenario, model_name: str,
+                  catalog_api: CatalogApi) -> GraphState:
+    """The save node for a scenario made outside the graph (a family's anchor kept as composed)."""
+    state = cast(GraphState, {"session_id": request.session_id, "scenario": scenario})
+    return _done(request, {"scenario": scenario, **save(state, _context(request, model_name, catalog_api, None))})
+
+
+def run_variant(request: GenerationRequest, prototype: ScenarioSpec, model_name: str, catalog_api: CatalogApi,
+                carla: CarlaCheck | None = None) -> GraphState:
+    """One case of a family without the LLM: the anchor's structure at this case's speed, weather, light and
+    difficulty, its numbers found by simulation, then the CARLA run and the save like a composed case."""
+    session, plan = request.session_id, request.case_plan
+    runtime = _context(request, model_name, catalog_api, carla)
+    log(session, "══ BIẾN THỂ · từ cấu trúc của ô neo · %s", plan.title)
+    problems: list[str] = []
+    for attempt in range(VARIANT_TRIES):
+        tried = request.model_copy(update={"seed": (request.seed or 0) + 1000 * attempt})
+        runtime.context["request"] = tried
+        spec = prototype.model_copy(update={"title": plan.title, "ego": prototype.ego.model_copy(
+            update={"speed_kmh": plan.ego_speed_kmh})})
+        checked = tune(spec, tried, tried.selected_snapshots, runtime.context["lane_graphs"])
+        if isinstance(checked, ValidationResult):
+            problems = [f"{issue.code}: {issue.message}" for issue in checked.issues]
+            log(session, "   lần %d: mô phỏng chưa đạt: %s", attempt + 1, short(problems))
+            continue
+        kept, issue, unavailable = _carla_validate(session, runtime, _scenario(session, runtime, checked))
+        if unavailable is not None:
+            return _done(request, _failed(runtime, "CARLA_VALIDATION_UNAVAILABLE", unavailable))
+        if kept is not None:
+            state = cast(GraphState, {"session_id": session, "scenario": kept})
+            return _done(request, {"scenario": kept, **save(state, runtime)})
+        problems = [f"{issue['code']}: {issue['message']}"]
+        log(session, "   lần %d: CARLA từ chối: %s", attempt + 1, short(problems))
+    return _done(request, _failed(runtime, "VARIANT_UNREACHABLE", (
+        f"Không chỉnh được cấu trúc của ô neo cho case này sau {VARIANT_TRIES} lần: " + "; ".join(problems[:3]))[:2000]))
 
 
 def run_graph(request: GenerationRequest, llm_client: ChatLLM, seed: int, catalog_api: CatalogApi,

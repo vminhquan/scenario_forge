@@ -6063,21 +6063,15 @@ button.rail-item {
   font-size: 12px;
   white-space: nowrap;
 }
-.chat-count input {
-  width: 44px;
-  height: 24px;
-  padding: 0 6px;
-  border: 0;
-  border-radius: 999px;
-  background: var(--bg-subtle);
-  color: var(--fg);
-  font-size: 13px;
-  font-weight: 600;
-  text-align: center;
+.chat-levels {
+  margin: 0;
+  padding: 0 10px;
 }
-.chat-count input[aria-invalid="true"] {
-  background: var(--red-soft);
-  color: var(--red);
+.chat-levels label {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  cursor: pointer;
 }
 .chat-spread {
   margin: 8px 4px 0;

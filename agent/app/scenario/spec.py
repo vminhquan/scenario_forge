@@ -98,6 +98,8 @@ class ScenarioPlan(BaseModel):
     # How hard the incident is to avoid (LOW/MEDIUM/HIGH/CRITICAL), from its t_avail (app.scenario.check), and why.
     danger_level: str | None = None
     danger_reason: str | None = None
+    # The checked spec this plan was built from: the structure a family's other cases are tuned from (not stored).
+    spec: ScenarioSpec | None = Field(default=None, exclude=True)
 
     @property
     def start_id(self) -> str:

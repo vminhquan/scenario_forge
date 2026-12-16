@@ -6,7 +6,7 @@ import pytest
 from pydantic import ValidationError
 
 from app.modules.builder.schemas import BuilderMapOptions, BuilderSessionCreate
-from app.modules.builder.service import TARGET_COUNT, case_title, fallback_title, run_payload, session_search_text
+from app.modules.builder.service import case_title, fallback_title, run_payload, session_search_text
 
 
 def test_fallback_title_is_the_first_clause_in_a_few_words() -> None:
@@ -43,14 +43,14 @@ def test_session_search_text_ignores_case_and_diacritics() -> None:
     assert text == "42 xe may tat dau duong uot mua to town10hd opt mua dem"
 
 
-def test_the_user_picks_1_to_30_test_cases() -> None:
+def test_the_user_picks_the_difficulty_levels_of_the_session() -> None:
     base = {"description": "xe máy tạt đầu", "ego_vehicle_code": "vehicle.audi.a2",
-            "maps": [{"map_code": "Town03"}, {"map_code": "Town04"}, {"map_code": "Town05"}]}
-    assert BuilderSessionCreate(**base).target_count == TARGET_COUNT == 10
-    assert BuilderSessionCreate(**base, target_count=30).target_count == 30
-    for wrong in (0, 31):
-        with pytest.raises(ValidationError):
-            BuilderSessionCreate(**base, target_count=wrong)
+            "maps": [{"map_code": "Town03"}, {"map_code": "Town04"}]}
+    assert [item.danger_levels for item in BuilderSessionCreate(**base).maps] == [["HIGH"], ["HIGH"]]  # Rất khó
+    body = BuilderSessionCreate(**base, difficulty_levels=["LOW", "CRITICAL"])
+    assert [item.danger_levels for item in body.maps] == [["LOW", "CRITICAL"], ["LOW", "CRITICAL"]]
+    with pytest.raises(ValidationError):
+        BuilderSessionCreate(**base, difficulty_levels=[])
 
 
 def snapshot(snapshot_id: int, map_name: str) -> SimpleNamespace:
@@ -61,11 +61,11 @@ def snapshot(snapshot_id: int, map_name: str) -> SimpleNamespace:
 def test_the_agent_gets_every_map_and_what_was_ticked_and_decides_the_rest() -> None:
     maps = [BuilderMapOptions(map_code="Town03", catalog_snapshot_id=7, ego_vehicle_codes=["vehicle.audi.a2"],
                               adversary_types=["motorcycle"], environment_codes=["rain", "night"]),
-            BuilderMapOptions(map_code="Town04", ego_vehicle_codes=["vehicle.audi.a2"])]
-    builder = SimpleNamespace(id=42, prompt="Xe máy tạt đầu ô tô", target_count=12)
+            BuilderMapOptions(map_code="Town04", ego_vehicle_codes=["vehicle.audi.a2"], danger_levels=["CRITICAL", "LOW"])]
+    builder = SimpleNamespace(id=42, prompt="Xe máy tạt đầu ô tô", target_count=0)
     actor = SimpleNamespace(project_id=3, id=8)
     payload = run_payload(builder, maps, [snapshot(7, "Town03"), snapshot(9, "Town04")], actor, "bridge-1", None)
-    assert payload["target_count"] == 12 and payload["seed"] == 42 and payload["ego_blueprint_id"] == "vehicle.audi.a2"
+    assert payload["difficulty_levels"] == ["LOW", "CRITICAL"] and "target_count" not in payload and payload["seed"] == 42 and payload["ego_blueprint_id"] == "vehicle.audi.a2"
     assert [item["ref"]["snapshot_id"] for item in payload["selected_snapshots"]] == [7, 9]
     # Only what the user ticked: nothing is spread or cycled here any more (the Agent's planner does it).
     assert payload["form"] == {"Town03": {"actor_types": ["motorcycle"], "environment_codes": ["rain", "night"]}}
@@ -105,6 +105,9 @@ class FakeSession:
 
     async def refresh(self, row):
         return None
+
+    async def execute(self, statement):
+        self.executed = [*getattr(self, "executed", []), statement]
 
     async def commit(self):
         return None
@@ -157,7 +160,7 @@ async def test_events_become_saved_cases_errors_and_a_finished_session(monkeypat
     assert [item[:2] for item in saved] == [(2, "Town03"), (3, "Town03")] and saved[0][2] == {"Town03": 7}
     assert errors == [{"variant_no": 1, "map_code": "Town03", "code": "NO_VALID_PLAN", "message": "TTC 4 s"}]
     assert finished == [1] and [call["kind"] for call in calls] == ["PLAN", "GENERATE"]
-    assert agent.payloads[0]["target_count"] == 3
+    assert agent.payloads[0]["difficulty_levels"] == []  # the session predates the choice: agent2's default
 
     # The planner refused the description: one session-level error, no case.
     saved.clear(), errors.clear()

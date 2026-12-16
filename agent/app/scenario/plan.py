@@ -1,4 +1,4 @@
-"""The plan of one test case, written by the planner LLM before the composing loop, and what a map can host.
+"""The plan of one test case, made by code before the composing loop (app.scenario.coverage), and what a map can host.
 
 A CasePlan says WHAT the case is (who causes the incident, how, where, in which weather); the composing LLM then
 decides WHERE on the map and WITH WHICH NUMBERS. Behaviours are the manoeuvres the simulation and the XOSC export can
@@ -13,7 +13,6 @@ from typing import Literal
 from app.scenario.environment import preset
 from app.scenario.explore import Start, all_starts
 from app.scenario.lanes import LaneGraph
-from app.scenario.physics import LIMITS
 from pydantic import BaseModel, Field
 
 ActorKind = Literal["car", "van", "truck", "bus", "motorcycle", "bicycle"]
@@ -108,6 +107,16 @@ class CasePlan(BaseModel):
     details: str = Field(description="Chi tiết từ prompt mà người dựng phải giữ (tốc độ, khoảng cách, số xe...); "
                                      "'' nếu không có.")
     objective: CaseObjective
+    # Coverage cell (app.scenario.coverage): the ego speed band, the speeds it allows, the difficulty level to reach.
+    speed_band: Literal["slow", "legal", "over", "stated"] | None = None
+    ego_speed_range_kmh: tuple[float, float] | None = None
+    difficulty: Literal["LOW", "MEDIUM", "HIGH", "CRITICAL"] | None = None
+
+    def speed_bounds(self) -> tuple[float, float]:
+        """The ego speeds the case allows: its band's range, else the planned speed ±10 km/h."""
+        if self.ego_speed_range_kmh is not None:
+            return self.ego_speed_range_kmh
+        return self.ego_speed_kmh - 10.0, self.ego_speed_kmh + 10.0
 
     def needed_tags(self) -> set[str]:
         tags = {self.road} if self.road else set()
@@ -128,20 +137,6 @@ def has_location(graph: LaneGraph, tags: set[str], side: str | None = None) -> b
     return any(tags <= set(start.tags) and lanes_on_side(start, side) for start in all_starts(graph))
 
 
-def map_facts(graph: LaneGraph, kinds: set[str], presets: list[str]) -> dict:
-    """What a map can host, for the planner: vehicle kinds, usable weather, and which roads exist for each lane need."""
-    roads: list[str | None] = [None, "straight", "curve", "junction_approach", "intersection_4way_approach"]
-    def available(extra: set[str]) -> list[str]:
-        return [road or "any" for road in roads if has_location(graph, ({road} if road else set()) | extra)]
-    return {
-        "vehicle_kinds": sorted(kinds),
-        "weather_presets": [name for name in presets if preset(name) is not None],
-        "same_lane_roads": available(set()),
-        "adjacent_lane_roads": available({"multi_lane"}),
-        "adjacent_lane_sides": [side for side in ("left", "right") if has_location(graph, {"multi_lane"}, side)],
-    }
-
-
 def environment_matches(code: str, weather_preset: str, lighting: str) -> bool:
     """Does a ticked environment (a CARLA preset or a standard code) allow this weather and light?"""
     if code not in STANDARD_ENVIRONMENTS:
@@ -157,41 +152,3 @@ def environment_matches(code: str, weather_preset: str, lighting: str) -> bool:
         "night": lighting == "night",
         "dusk": lighting == "sunset",
     }[code]
-
-
-def case_problems(case: CasePlan, graph: LaneGraph | None, kinds: set[str], presets: list[str],
-                  form: dict | None = None) -> list[str]:
-    """Facts a case plan gets wrong; [] when every value exists and the map has a place for it."""
-    if graph is None:
-        return [f"case {case.case_no}: map {case.map_name} không nằm trong các map đã cho."]
-    where, problems = f"case {case.case_no} ({case.map_name})", []
-    for kind in (case.critical_actor_kind, *case.supporting_actor_kinds):
-        if kind not in kinds:
-            problems.append(f"{where}: map không có xe loại {kind}; chỉ có {', '.join(sorted(kinds))}.")
-    if case.weather_preset not in presets or preset(case.weather_preset) is None:
-        usable = [name for name in presets if preset(name) is not None]
-        problems.append(f"{where}: weather_preset {case.weather_preset} không dùng được; chọn trong {usable}.")
-    tags = case.needed_tags()
-    if not has_location(graph, tags, case.side if BEHAVIOURS[case.behaviour].adjacent_lane else None):
-        need = ", ".join(sorted(tags)) or "làn xe chạy"
-        problems.append(f"{where}: map không có chỗ nào có đồng thời {need}"
-                        + (f" với làn kề bên {case.side}" if case.side else "") + ": đổi road/side hoặc map.")
-    limits = LIMITS[case.critical_actor_kind]
-    if case.behaviour == "overtake_cut_in" and case.ego_speed_kmh >= limits.max_speed_kmh - 5:
-        problems.append(f"{where}: {case.critical_actor_kind} tối đa {limits.max_speed_kmh:g} km/h, không vượt được ego "
-                        f"{case.ego_speed_kmh:g} km/h: giảm ego_speed_kmh.")
-    if not 10 <= case.ego_speed_kmh <= LIMITS["car"].max_speed_kmh:
-        problems.append(f"{where}: ego_speed_kmh phải trong [10, {LIMITS['car'].max_speed_kmh:g}].")
-    if case.behaviour == "occluded_cut_in" and not {"truck", "bus", "van"} & set(case.supporting_actor_kinds):
-        problems.append(f"{where}: occluded_cut_in cần một xe lớn phụ (truck/bus/van) trong supporting_actor_kinds.")
-    if case.behaviour == "cut_out_reveal" and not case.supporting_actor_kinds:
-        problems.append(f"{where}: cut_out_reveal cần một xe phụ đổi làn để lộ critical.")
-    form = form or {}
-    allowed = set().union(*(ADVERSARY_KINDS.get(code, {code}) for code in form.get("actor_types") or []))
-    if allowed and case.critical_actor_kind not in allowed:
-        problems.append(f"{where}: form đã chọn loại tác nhân {sorted(form['actor_types'])}; critical_actor_kind "
-                        f"{case.critical_actor_kind} không khớp.")
-    codes = form.get("environment_codes") or []
-    if codes and not any(environment_matches(code, case.weather_preset, case.lighting) for code in codes):
-        problems.append(f"{where}: form đã chọn môi trường {codes}; {case.weather_preset} lúc {case.lighting} không khớp.")
-    return problems

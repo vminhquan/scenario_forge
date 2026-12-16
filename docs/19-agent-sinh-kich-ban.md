@@ -45,18 +45,18 @@ Toạ độ hệ CARLA (mét, tay trái, yaw độ). Bridge trích catalog: [bri
 ## 4. Luồng sinh trong Agent
 
 1. **Planner** (`agent/app/llm/planner.py`), một lần mỗi request/session:
-   - `assess_prompt`: trích tác nhân + tình huống từ mô tả. Thiếu ⇒ `PROMPT_INCOMPLETE`; yêu cầu không hỗ trợ ⇒ `UNSUPPORTED_REQUIREMENT`.
-   - `submit_plan`: `target_count` `CasePlan` (map, tác nhân, hành vi, đường, thời tiết, ánh sáng), kiểm với dữ liệu thật của map.
-2. **LangGraph** (`agent/app/graph.py`), mỗi case:
+   - `assess_prompt` (LLM, prompt tiếng Anh, danh mục lấy từ `llm/capabilities.py`): trích tác nhân + tình huống + bối cảnh từ mô tả. Thiếu ⇒ `PROMPT_INCOMPLETE`; yêu cầu không hỗ trợ ⇒ `UNSUPPORTED_REQUIREMENT`.
+   - Các case do **code** lập (`scenario/coverage.py`), không dùng LLM: bảng pairwise trên họ (map, hành vi, loại xe), thời tiết, ánh sáng, dải tốc độ (0.5–0.7 / 0.9–1.0 / 1.1–1.2 × giới hạn OpenDRIVE; không có giới hạn: 30–45 / 50–70 / 80–110 km/h) và các mức độ khó người dùng chọn. Điều mô tả nêu hoặc form chọn thì cố định. Số case M là kích thước bảng.
+2. **LangGraph** (`agent/app/graph.py`), mỗi **họ** một lần, tại ô neo (case đầu của họ). Các case còn lại của họ không dùng LLM: lấy cấu trúc của ô neo, solver chỉnh số theo tốc độ, thời tiết, ánh sáng, mức độ khó của case, rồi chạy CARLA và lưu (`run_variant`, thử 2 lần, không được ⇒ `VARIANT_UNREACHABLE`). Ô neo hỏng ⇒ case kế tiếp làm ô neo (tối đa 2).
    - `llm ⇄ tools`: tool `find_locations`, `describe_location` trả lời từ lane graph; tối đa 10 lượt LLM, lượt cuối buộc `submit_scenario`.
    - `build_xosc`: kiểm mô phỏng + tuning (`scenario/check.py`), render XOSC (`scenario/render.py`).
-     - LLM chọn **cấu trúc** (vị trí, xe, làn, loại và thứ tự hành động); **số** do solver (`scenario/solve.py`) tìm bằng mô phỏng: điểm xuất phát ego dọc làn, tốc độ ego (±10 km/h so với case_plan), `ds_m`, tốc độ, `at_time_s`, gia tốc, thời gian đổi làn, `duration_s`. `check()` vẫn là trọng tài duy nhất; solver không nới điều kiện nào.
+     - LLM chọn **cấu trúc** (vị trí, xe, làn, loại và thứ tự hành động); **số** do solver (`scenario/solve.py`) tìm bằng mô phỏng: điểm xuất phát ego dọc làn, tốc độ ego (trong dải tốc độ của case; tốc độ mô tả nêu: ±10 km/h), `ds_m`, tốc độ, `at_time_s`, gia tốc, thời gian đổi làn, `duration_s`. `check()` vẫn là trọng tài duy nhất; solver không nới điều kiện nào.
      - Đã hợp lệ, solver ưu tiên kịch bản CARLA sẽ xác nhận: ego không phản ứng va chạm trước khi hết ít nhất 1.5 s, vẫn va chạm khi hành động lệch ±0.3 s hoặc tốc độ lệch 5 %, không xe nào spawn trong giao lộ hay sát nhau.
      - Vị trí không dựng được ⇒ thử tối đa 6 vị trí khác cùng tag. Cấu trúc sai (vd. xe ở làn kề mà không đổi làn) ⇒ không tìm số, gửi lỗi lại LLM.
      - Ghi chú trong `plan.tuning`: `SOLVER: …` (solver chỉnh số), `FALLBACK: …` (hệ thống tự dựng).
    - Hết lượt nộp mà chưa có kịch bản ⇒ **fallback** (`scenario/compose.py`): hệ thống tự dựng cấu trúc mặc định của behaviour theo `recipe`, giải số tại từng vị trí phù hợp, chạy CARLA tối đa 3 vị trí. Vẫn không được ⇒ `NO_VALID_PLAN`.
    - Kiểm CARLA (`AGENT2_CARLA_VALIDATION`): chạy XOSC trên Bridge của project với ego không phản ứng; **phải va chạm**. Không va chạm ⇒ `NO_COLLISION_IN_CARLA` gửi lại LLM. ScenarioRunner lỗi ⇒ thử 2 lần, rồi `CARLA_RUN_FAILED`/`CARLA_SPAWN_FAILED`.
-   - Mức nguy hiểm do LLM chấm từ số đo (`llm/danger.py`).
+   - Độ khó đo bằng `t_avail` (`scenario/check.py`), không hỏi LLM.
    - `save` → Backend; trace CARLA lưu thành artifact `TRACE` để xem trước.
 
 Hành vi hỗ trợ (`scenario/plan.py`): `cut_in`, `cut_in_brake`, `overtake_cut_in`, `occluded_cut_in`, `weaving`, `sudden_brake`, `slow_vehicle`, `stopped_vehicle`, `cut_out_reveal`. Loại đường: `straight`, `curve`, `junction_approach`, `intersection_4way_approach`.

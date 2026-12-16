@@ -197,7 +197,7 @@ export function AgentSessionListScreen() {
                     </td>
                     <td>
                       <div>
-                        {item.succeeded_count}/{item.target_count} test case{item.failed_count > 0 ? ` · ${item.failed_count} lỗi` : ""}
+                        {item.succeeded_count}/{item.target_count || "?"} test case{item.failed_count > 0 ? ` · ${item.failed_count} lỗi` : ""}
                       </div>
                       {item.pending_count > 0 && <span className="badge IN_REVIEW">{item.pending_count} chờ duyệt</span>}
                     </td>

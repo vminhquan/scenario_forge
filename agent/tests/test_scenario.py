@@ -312,17 +312,17 @@ def test_four_way_approach_tag_and_map_capabilities():
     assert "intersection_4way_approach" in info["tags"] and info["junction_ahead_four_way"] is True
     assert capabilities(GRAPHS["Town01"]) == {"multi_lane": True, "junction": True, "four_way": True,
                                               "multi_lane_before_junction": True, "multi_lane_before_four_way": True}
-    from app.scenario.plan import CasePlan, case_problems
+    from app.scenario.coverage import Family, families
 
-    single = LaneGraph(snapshot(single_lane=True).catalog)
+    lone = snapshot(single_lane=True)
+    single = LaneGraph(lone.catalog)
     assert capabilities(single)["multi_lane"] is False and capabilities(single)["four_way"] is True
-    kinds, presets = {"car", "motorcycle"}, ["ClearNoon"]
     # Seen live on Town04: four-ways exist and so do multi-lane roads, but never at the same place.
-    cut_in_at_four_way = CasePlan.model_validate(FOUR_WAY)
-    assert "multi_lane" in case_problems(cut_in_at_four_way, single, kinds, presets)[0]
-    assert case_problems(CasePlan.model_validate(plan("sudden_brake", "car", road="intersection_4way_approach")),
-                         single, kinds, presets) == []
-    assert case_problems(cut_in_at_four_way, GRAPHS["Town01"], kinds, presets) == []
+    four_way = {"road": "intersection_4way_approach", "side": None}
+    name = lone.ref.map_name
+    assert families(["cut_in", "sudden_brake"], ["car"], [lone], {name: single}, {}, **four_way) == [
+        Family(name, "sudden_brake", "car")]
+    assert len(families(["cut_in", "sudden_brake"], ["car"], [SNAPSHOT], GRAPHS, {}, **four_way)) == 2
 
 
 

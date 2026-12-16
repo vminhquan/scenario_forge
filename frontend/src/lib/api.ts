@@ -74,8 +74,8 @@ export type BuilderMapOptions = {
 /** `ego_vehicle_code` is the one ego of the session (picked above the maps); the Backend copies it onto every map. */
 export type BuilderSessionCreate = {
   title: string | null; description: string; catalog_source: "DEFAULT" | "PROJECT"; ego_vehicle_code: string; maps: BuilderMapOptions[]; tag_names: string[];
-  /** 1..30 test cases, spread evenly over the maps (Backend default 10). */
-  target_count?: number;
+  /** Difficulty levels the cases spread over (Backend default ["HIGH"]); the count is the Agent's pairwise table. */
+  difficulty_levels: DangerLevel[];
 };
 export type BuilderSessionStatus = "GENERATING" | "COMPLETED" | "PARTIAL" | "FAILED";
 export type BuilderSession = {

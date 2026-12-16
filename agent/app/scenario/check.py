@@ -33,8 +33,6 @@ MIN_OBSERVE_S = 1.0
 SIDE_TTC_S = 1.0
 ACTOR_ID = re.compile(r"^[A-Za-z][A-Za-z0-9_]{0,31}$")
 
-# The ego's speed may differ from the plan's by this much (the plan gives the kind of driving, the LLM the number).
-PLAN_SPEED_TOLERANCE_KMH = 10.0
 # A cut-in merges close in front of the ego: bumper gap at the merge at most this time at the ego's speed (never below
 # the floor). Further ahead it looks like an early, harmless lane change.
 CUT_IN_HEADWAY_S = 1.0
@@ -129,7 +127,7 @@ def check(spec: ScenarioSpec, request: GenerationRequest, snapshots: list[Select
         environment=environment(plan.weather_preset, None, plan.lighting),
         metrics={**outcome.interactions[spec.critical_actor].as_metrics(), "hazard_s": difficulty.hazard_s,
                  "t_avail_s": difficulty.t_avail_s, "brake_mps2": difficulty.brake_mps2},
-        danger_level=difficulty.level, danger_reason=difficulty.reason,
+        danger_level=difficulty.level, danger_reason=difficulty.reason, spec=spec,
     )
 
 
@@ -618,9 +616,10 @@ def _plan_checks(spec: ScenarioSpec, plan: CasePlan, actors: list[ResolvedActor]
     if missing:
         issues.append(_issue("PLAN_ACTOR_MISSING", "case_plan cần thêm xe phụ: " + ", ".join(
             f"{count} xe {kind}" for kind, count in missing.items()) + ".", "actors"))
-    if abs(spec.ego.speed_kmh - plan.ego_speed_kmh) > PLAN_SPEED_TOLERANCE_KMH:
-        issues.append(_issue("PLAN_SPEED_MISMATCH", f"Ego chạy {spec.ego.speed_kmh:g} km/h, case_plan là {plan.ego_speed_kmh:g} "
-                             f"km/h (lệch tối đa {PLAN_SPEED_TOLERANCE_KMH:g}).", "ego.speed_kmh"))
+    low, high = plan.speed_bounds()
+    if not low - 1e-6 <= spec.ego.speed_kmh <= high + 1e-6:
+        issues.append(_issue("PLAN_SPEED_MISMATCH", f"Ego chạy {spec.ego.speed_kmh:g} km/h, case_plan cho phép {low:g}-{high:g} "
+                             "km/h.", "ego.speed_kmh"))
     issues += _behaviour(spec, plan, actors, critical, record)
     way = graph.path(ego.road_id, ego.lane_id, ego.s, ahead=400.0)
     if way is not None and plan.road in ("curve", "straight"):

@@ -2,11 +2,11 @@
 
 import { FormEvent, KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
 
-import { api, BuilderSession, BuilderSessionCreate, MetadataOptions } from "@/lib/api";
+import { api, BuilderSession, BuilderSessionCreate, DangerLevel, MetadataOptions } from "@/lib/api";
 import { LlmKeyNotice, LlmModelLine } from "@/features/llm-settings/llm-gate";
 import { useLlmSettings } from "@/features/llm-settings/llm-store";
 import { catalogSourceFor, useRuntime } from "@/features/startup/runtime-store";
-import { useSession } from "@/shared/auth/session-context";
+import { labels, useSession } from "@/shared/auth/session-context";
 import { Icon } from "@/shared/ui/icons";
 
 import { choicesFor, egoChoicesFor, EgoPicker, emptyMapOptions, MapOptions, MapOptionTabs, MapPicker } from "./map-options";
@@ -23,24 +23,15 @@ function parseTags(text: string) {
 
 /** ChatGPT-style composer of a new session: one required ego, required maps, one description box, per-map options in a
  * collapsible panel. */
-const DEFAULT_COUNT = 10;
-const MAX_COUNT = 30;
+const LEVELS: DangerLevel[] = ["LOW", "MEDIUM", "HIGH", "CRITICAL"];
 
-function parseCount(text: string): number | null {
-  const value = Number(text);
-  return Number.isInteger(value) && value >= 1 && value <= MAX_COUNT ? value : null;
-}
-
-/** No fixed split: the Agent's planner reads the description and decides each case's map (and what the description
- * leaves open), among the maps that can host it. */
-function SpreadNote({ count, maps }: { count: number; maps: string[] }) {
+/** How many cases there are is the Agent's: the pairwise table of what the description leaves open. */
+function SpreadNote({ maps }: { maps: string[] }) {
   return (
     <p className="field-help chat-spread">
-      {maps.length === 1
-        ? <>Sinh {count} test case trên {maps[0]}.</>
-        : <>Sinh {count} test case trên {maps.length} bản đồ đã chọn: AI tự chọn bản đồ cho từng test case theo mô tả
-          và khả năng của từng bản đồ.</>}
-      {" "}Điều mô tả không nói (thời tiết, ánh sáng, loại đường, tốc độ...) được AI chọn và trải đều.
+      Số test case do bảng pairwise quyết định và hiện sau khi AI đọc mô tả
+      {maps.length > 1 ? <>, trên các bản đồ dựng được tình huống trong {maps.length} bản đồ đã chọn</> : <> trên {maps[0]}</>}.
+      {" "}Điều mô tả không nói (thời tiết, ánh sáng, dải tốc độ) được phủ theo từng cặp với hành vi và các mức độ khó đã chọn.
     </p>
   );
 }
@@ -91,8 +82,12 @@ export function SessionInputForm({ busy, keyRequired = false, onSubmit }: {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [tagsText, setTagsText] = useState("");
-  const [countText, setCountText] = useState(String(DEFAULT_COUNT));
-  const count = parseCount(countText);
+  // Difficulty levels the cases spread over (t_avail); at least one, "Rất khó" by default.
+  const [levels, setLevels] = useState<DangerLevel[]>(["HIGH"]);
+  function toggleLevel(level: DangerLevel) {
+    const next = LEVELS.filter((item) => item === level ? !levels.includes(item) : levels.includes(item));
+    if (next.length) setLevels(next);
+  }
   // Two panels under the composer: general options, and per-map options.
   const [panel, setPanel] = useState<"" | "options" | "maps">("");
   const togglePanel = (next: "options" | "maps") => setPanel(panel === next ? "" : next);
@@ -104,7 +99,7 @@ export function SessionInputForm({ busy, keyRequired = false, onSubmit }: {
   const hasEgo = (map: string, code = ego) => !code || (choices[map]?.egos ?? []).some((item) => item.value === code);
   // Maps and an ego are required: the Agent only places the scenario on the picked maps, with the picked ego. A missing
   // ego stays sendable so submit() can say so.
-  const canSend = !busy && !llmBlocked && description.trim().length >= 3 && maps.length > 0 && count !== null;
+  const canSend = !busy && !llmBlocked && description.trim().length >= 3 && maps.length > 0;
 
   function changeEgo(next: string) {
     setEgo(next);
@@ -164,7 +159,6 @@ export function SessionInputForm({ busy, keyRequired = false, onSubmit }: {
     if (!ego) { setError("Chọn một xe ego để tạo test case."); return; }
     if (maps.length === 0) { setError("Chọn ít nhất một bản đồ để tạo test case."); return; }
     if (text.length < 3) { setError("Mô tả tình huống cần ít nhất 3 ký tự."); textRef.current?.focus(); return; }
-    if (count === null) { setError(`Số test case phải từ 1 đến ${MAX_COUNT}.`); return; }
     // An empty title is summarised by the Backend (Agent), like a chat app names a new conversation.
     onSubmit({
       title: title.trim() || null,
@@ -174,7 +168,7 @@ export function SessionInputForm({ busy, keyRequired = false, onSubmit }: {
       // Pin the snapshot the choices came from, so generation uses the same CARLA data the user picked from.
       maps: maps.map((map) => ({ map_code: map, catalog_snapshot_id: snapshotsByMap?.[map]?.[0] ?? null, ...optionsOf(map), ego_vehicle_codes: [ego] })),
       tag_names: parseTags(tagsText),
-      target_count: count,
+      difficulty_levels: levels,
     });
   }
   function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
@@ -229,27 +223,21 @@ export function SessionInputForm({ busy, keyRequired = false, onSubmit }: {
             {maps.length > 0 && <span className="chat-options-count">{maps.length}</span>}
             <Icon name="chevronDown" size={12} className="chat-options-caret" />
           </button>
-          <label className="chat-count" title={`Số test case muốn sinh (1–${MAX_COUNT})`}>
-            <input
-              type="number"
-              min={1}
-              max={MAX_COUNT}
-              inputMode="numeric"
-              disabled={busy}
-              value={countText}
-              onChange={(event) => setCountText(event.target.value)}
-              aria-invalid={count === null}
-              aria-label="Số test case"
-            />
-            test case
-          </label>
+          <fieldset className="chat-count chat-levels" disabled={busy} title="Độ khó: chọn một hay nhiều mức, test case chia đều cho các mức">
+            {LEVELS.map((level) => (
+              <label key={level}>
+                <input type="checkbox" checked={levels.includes(level)} onChange={() => toggleLevel(level)} />
+                {labels.danger[level]}
+              </label>
+            ))}
+          </fieldset>
           <span className="chat-composer-meta">{!ego ? "Chưa chọn xe ego" : !maps.length ? "Chưa chọn bản đồ" : `${maps.length} bản đồ · ego ${egoLabel}`}</span>
           <button type="submit" className="chat-send" disabled={!canSend} title={llmBlocked ? "Cần nhập API key OpenAI trong Cài đặt AI" : !ego ? "Chọn một xe ego" : !maps.length ? "Chọn ít nhất một bản đồ để tạo test case" : "Tạo test case (Enter)"} aria-label="Tạo test case">
             {busy ? <span className="spinner" /> : <Icon name="arrowUp" size={16} />}
           </button>
         </div>
       </div>
-      {maps.length > 0 && count !== null && <SpreadNote count={count} maps={maps} />}
+      {maps.length > 0 && <SpreadNote maps={maps} />}
       <div className="chat-model-row"><LlmModelLine /></div>
       {error && <div className="notice notice-error chat-error">{error}</div>}
 
