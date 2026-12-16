@@ -393,6 +393,13 @@ def test_an_ads_takes_the_ego_in_the_init_replacing_any_controller() -> None:
     assert ET.fromstring(once).find(".//Private[@entityRef='hero']//AbsoluteTargetSpeed").get("value") == "13.9"
     # Run twice (or on a file that had its own controller): still one controller, the ADS.
     assert ego_controller(runner.prepare_xosc(once, ads="simple"))["module"] == "simple_vehicle_control"
+    # The event holding the Act open starts after its time limit: its KeepEgoSpeed never drives the ADS's ego.
+    root = ET.fromstring(runner.prepare_xosc(once, ads="simple"))
+    limit = float(root.find(".//Act/StopTrigger//SimulationTimeCondition").get("value"))
+    hold = root.find(".//Event[@name='HoldUntilEnd']//SimulationTimeCondition")
+    assert float(hold.get("value")) == limit + runner.HOLD_AFTER_STOP_S
+    validation = ET.fromstring(runner.prepare_xosc(EGO_XOSC))
+    assert float(validation.find(".//Event[@name='HoldUntilEnd']//SimulationTimeCondition").get("value")) == limit
     with pytest.raises(runner.CaseFailed) as unknown:
         runner.prepare_xosc(EGO_XOSC, ads="autoware")
     assert unknown.value.code == "UNKNOWN_ADS"

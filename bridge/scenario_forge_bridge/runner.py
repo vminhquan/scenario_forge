@@ -422,6 +422,7 @@ def prepare_xosc(xosc: str, names: tuple[str, ...] = CRITERIA, ads: str = NO_BRA
       entityRef (openscenario_parser.py:1383); "0" divides by zero. A "0" becomes ±1 toward the referenced entity.
     - criteria_<Name> conditions go into the Storyboard StopTrigger: without any, every run "passes".
     - `ads` other than NO_BRAIN: the ego gets that controller in the Init instead of any it had (ADS_CONTROLLERS).
+      Its Act's hold event then starts after the Act's time limit, so no SpeedAction ever drives that ego.
     - ScenarioRunner builds those criteria for its ego vehicles only, and an ego is a Vehicle whose Property
       `type` is `ego_vehicle` (openscenario_configuration.py). With none, it prints "Nothing to analyze" and
       writes no report: the vehicle playing the hero (role_name hero, or named Ego) is marked as the ego.
@@ -455,6 +456,8 @@ def prepare_xosc(xosc: str, names: tuple[str, ...] = CRITERIA, ads: str = NO_BRA
             ET.SubElement(ET.SubElement(cond, "ByValueCondition"), "SimulationTimeCondition", {"value": end_after, "rule": "greaterThan"})
         _stop_on_ego_collision(root, act)
         _hold_until_stop(root, act)
+        if ads != NO_BRAIN:
+            _hold_after_stop(act)
 
     existing = {cond.get("name") for cond in trigger.iter("Condition")}
     missing = [name for name in names if f"criteria_{name}" not in existing]
@@ -518,6 +521,22 @@ def _hold_until_stop(root: ET.Element, act: ET.Element) -> None:
     children = list(act)
     position = next((index for index, child in enumerate(children) if child.tag == "StartTrigger"), len(children))
     act.insert(position, group)
+
+
+# With an ADS, the event that holds an Act open starts this long after the Act's time limit: the StopTrigger ends the
+# Act first, so its KeepEgoSpeed never acts on the ADS's ego.
+HOLD_AFTER_STOP_S = 1.0
+
+
+def _hold_after_stop(act: ET.Element) -> None:
+    stop = act.find("StopTrigger")
+    limit = next((item.get("value") for item in stop.iter("SimulationTimeCondition") if item.get("value")), None) if stop is not None else None
+    if limit is None:
+        return
+    for event in act.iter("Event"):
+        if event.get("name") == "HoldUntilEnd":
+            for condition in event.iter("SimulationTimeCondition"):
+                condition.set("value", format(float(limit) + HOLD_AFTER_STOP_S, "g"))
 
 
 def _ensure_ego(root: ET.Element) -> None:

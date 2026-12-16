@@ -58,6 +58,7 @@ Toạ độ hệ CARLA (mét, tay trái, yaw độ). Bridge trích catalog: [bri
    - Kiểm CARLA (`AGENT2_CARLA_VALIDATION`): chạy XOSC trên Bridge của project với ego không phản ứng; **phải va chạm**. Không va chạm ⇒ `NO_COLLISION_IN_CARLA` gửi lại LLM. ScenarioRunner lỗi ⇒ thử 2 lần, rồi `CARLA_RUN_FAILED`/`CARLA_SPAWN_FAILED`.
    - Độ khó đo bằng `t_avail` (`scenario/check.py`), không hỏi LLM.
    - `save` → Backend; trace CARLA lưu thành artifact `TRACE` để xem trước.
+   - XOSC (`scenario/render.py`): ego chạy ổn định ít nhất 2 s trước lúc nguy hiểm xuất hiện. Nếu kịch bản đã kiểm có nguy hiểm sớm hơn, mọi xe đang chạy xuất phát lùi về sau trên làn của nó (`lead_in_s`, `lead_in_starts`) và mọi mốc thời gian dời theo. Trigger hành động giữ theo thời gian (khớp với mô phỏng và `t_avail`). Act dừng khi hết giờ, ego va chạm, hoặc ego đứng yên 2 s. Khi chạy với ADS, Bridge cho event giữ Act (`KeepEgoSpeed`) bắt đầu sau giờ dừng, nên SR không điều khiển ego.
 
 Hành vi hỗ trợ (`scenario/plan.py`): `cut_in`, `cut_in_brake`, `overtake_cut_in`, `occluded_cut_in`, `weaving`, `sudden_brake`, `slow_vehicle`, `stopped_vehicle`, `cut_out_reveal`. Loại đường: `straight`, `curve`, `junction_approach`, `intersection_4way_approach`.
 

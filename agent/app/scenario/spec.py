@@ -98,6 +98,10 @@ class ScenarioPlan(BaseModel):
     # How hard the incident is to avoid (LOW/MEDIUM/HIGH/CRITICAL), from its t_avail (app.scenario.check), and why.
     danger_level: str | None = None
     danger_reason: str | None = None
+    # Seconds of steady driving the XOSC adds before the scenario so the ego drives steadily for a while before the
+    # hazard; every moving vehicle then starts this much earlier on its lane (lead_in_starts, by actor id).
+    lead_in_s: float = 0.0
+    lead_in_starts: dict[str, StartLane] = Field(default_factory=dict)
     # The checked spec this plan was built from: the structure a family's other cases are tuned from (not stored).
     spec: ScenarioSpec | None = Field(default=None, exclude=True)
 

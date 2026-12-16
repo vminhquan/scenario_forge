@@ -62,6 +62,16 @@ class Path:
         a, b = self.points[i], self.points[i + 1]
         return a.x + (b.x - a.x) * u, a.y + (b.y - a.y) * u
 
+    def lane_position(self, d: float) -> tuple[int, int, float]:
+        """(road_id, lane_id, s) at distance `d` along the path, s interpolated within a lane."""
+        i, u = self._segment(d)
+        a = self.points[i]
+        b = self.points[min(i + 1, len(self.points) - 1)]
+        if (a.road_id, a.lane_id) != (b.road_id, b.lane_id):
+            near = b if u >= 0.5 else a
+            return near.road_id, near.lane_id, near.s
+        return a.road_id, a.lane_id, round(a.s + (b.s - a.s) * u, 2)
+
     def point_at(self, d: float) -> LaneWaypoint:
         i, u = self._segment(d)
         return self.points[min(i + (u >= 0.5), len(self.points) - 1)]

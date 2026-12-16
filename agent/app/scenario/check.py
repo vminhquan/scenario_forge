@@ -11,6 +11,7 @@ import math
 import re
 from collections import Counter
 from dataclasses import dataclass, field
+from typing import Any
 
 from app.catalog.models import Blueprint, SelectedSnapshot
 from app.contracts import GenerationRequest
@@ -20,7 +21,7 @@ from app.scenario.physics import LANE_WIDTH_M, LIMITS, kind_of, size
 from app.scenario.plan import BEHAVIOURS, CUT_IN_FAMILY, CasePlan
 from app.scenario.simulate import VIEW_M, SimulationError, simulate
 from app.scenario.spec import (
-    ActionSpec, ResolvedAction, ResolvedActor, ScenarioPlan, ScenarioSpec, ValidationIssue, ValidationResult,
+    ActionSpec, ResolvedAction, ResolvedActor, ScenarioPlan, ScenarioSpec, StartLane, ValidationIssue, ValidationResult,
 )
 
 MIN_DURATION_S, MAX_DURATION_S = 5.0, 30.0
@@ -49,6 +50,9 @@ LEVELS = (("LOW", 1.25, 1.75), ("MEDIUM", 0.95, 1.25), ("HIGH", 0.75, 0.95), ("C
 EASY_S = 1.75
 # A kept case sits this far inside its level, so small differences on CARLA keep it there.
 LEVEL_MARGIN_S = 0.05
+# The ego drives steadily at least this long before the hazard appears in the XOSC, so a driving system under test
+# has settled: a shorter lead is padded by starting every vehicle earlier on its lane (lead_in).
+MIN_LEAD_S = 2.0
 T_AVAIL_STEP_S = 0.01
 
 
@@ -128,6 +132,7 @@ def check(spec: ScenarioSpec, request: GenerationRequest, snapshots: list[Select
         metrics={**outcome.interactions[spec.critical_actor].as_metrics(), "hazard_s": difficulty.hazard_s,
                  "t_avail_s": difficulty.t_avail_s, "brake_mps2": difficulty.brake_mps2},
         danger_level=difficulty.level, danger_reason=difficulty.reason, spec=spec,
+        **lead_in(graph, ego, actors, difficulty.hazard_s),
     )
 
 
@@ -442,6 +447,30 @@ def level_of(seconds: float) -> str:
     if seconds >= EASY_S:
         return "EASY"
     return next(name for name, low, high in LEVELS if low <= seconds < high)
+
+
+def lead_in(graph: LaneGraph, ego: ResolvedActor, actors: list[ResolvedActor], hazard: float) -> dict[str, Any]:
+    """The steady driving added before the scenario (at most what the lanes behind every moving vehicle allow) and
+    where each moving vehicle then starts: it drives its start speed in its lane until the scenario's own t = 0."""
+    lead = max(0.0, MIN_LEAD_S - hazard)
+    paths = {}
+    for body in (ego, *actors):
+        speed = body.speed_kmh / 3.6
+        if lead <= 0 or speed <= 0:
+            continue
+        path = graph.path(body.road_id, body.lane_id, body.s, ahead=1.0, behind=speed * lead + 1.0)
+        if path is None:
+            return {}
+        lead = min(lead, path.origin / speed)
+        paths[body.id] = (path, speed)
+    lead = math.floor(lead * 10 + 1e-9) / 10
+    if lead <= 0:
+        return {}
+    starts = {}
+    for name, (path, speed) in paths.items():
+        road_id, lane_id, s = path.lane_position(path.origin - speed * lead)
+        starts[name] = StartLane(road_id=road_id, lane_id=lane_id, s=s)
+    return {"lead_in_s": lead, "lead_in_starts": starts}
 
 
 def measure_difficulty(spec: ScenarioSpec, request: GenerationRequest, snapshot: SelectedSnapshot, graph: LaneGraph,

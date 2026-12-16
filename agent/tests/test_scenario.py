@@ -96,8 +96,17 @@ def test_a_motorcycle_cut_in_passes_and_exports_valid_open_scenario(tmp_path: Pa
     root = ET.fromstring(xml.split("\n", 1)[1])
     assert root.find(".//ScenarioObject[@name='moto1']/Vehicle").get("vehicleCategory") == "motorbike"
     assert root.find(".//RelativeTargetLane").attrib == {"entityRef": "moto1", "value": "1"}
-    assert root.find(".//Private[@entityRef='moto1']//LanePosition").attrib == {"roadId": "1", "laneId": "-2", "s": "36",
-                                                                             "offset": "0"}
+    # The hazard comes early: every moving vehicle starts earlier on its lane so the ego drives steadily for 2 s first.
+    hazard, lead = plan.metrics["hazard_s"], plan.lead_in_s
+    assert hazard < 2 and lead == round(2 - hazard, 1) and set(plan.lead_in_starts) == {"hero", "moto1"}
+    moto = plan.lead_in_starts["moto1"]
+    assert (moto.road_id, moto.lane_id) == (1, -2) and moto.s == pytest.approx(36 - plan.actors[0].speed_kmh / 3.6 * lead, abs=0.1)
+    assert root.find(".//Private[@entityRef='moto1']//LanePosition").attrib == {"roadId": "1", "laneId": "-2",
+                                                                             "s": format(moto.s, "g"), "offset": "0"}
+    first = min(action.at_time_s for action in plan.actions)
+    starts = [float(item.get("value")) for item in root.iter("SimulationTimeCondition")
+              if item.get("rule") == "greaterThan"]
+    assert pytest.approx(first + lead) in starts and pytest.approx(plan.duration_s + lead) in starts
     if shutil.which("xmllint"):
         file = tmp_path / "scenario.xosc"
         file.write_text(xml, encoding="utf-8")
@@ -114,11 +123,15 @@ def test_xosc_ends_when_the_ego_collides_or_the_duration_expires():
         groups = stop.findall("ConditionGroup")
         assert any(group.find("./Condition/ByValueCondition/SimulationTimeCondition") is not None for group in groups)
         collisions = [group.find("./Condition/ByEntityCondition") for group in groups]
-        collisions = [condition for condition in collisions if condition is not None]
+        collisions = [condition for condition in collisions
+                      if condition is not None and condition.find("./EntityCondition/CollisionCondition") is not None]
         assert len(collisions) == 1
         assert collisions[0].find("./TriggeringEntities/EntityRef").get("entityRef") == "hero"
         assert collisions[0].find("./EntityCondition/CollisionCondition") is not None
     assert root.find("./Storyboard/StopTrigger/ConditionGroup/Condition[@name='criteria_CollisionTest']") is not None
+    # A driving system that stopped short of the hazard ends the run (ScenarioRunner reads only the Act's StopTrigger).
+    still = root.find("./Storyboard/Story/Act/StopTrigger//StandStillCondition")
+    assert still is not None and float(still.get("duration")) == 2
 
 
 def test_other_road_users_and_manoeuvres_need_no_special_code():
@@ -128,6 +141,8 @@ def test_other_road_users_and_manoeuvres_need_no_special_code():
     braking = spec([actor("lead", "vehicle.audi.a2", 0, 14, 50)], [action("lead", 2, "brake_to_stop", acceleration_mps2=6)])
     result = check(braking, request(plan("sudden_brake", "car")), [SNAPSHOT], GRAPHS)
     assert isinstance(result, ScenarioPlan) and result.metrics["min_ttc_s"] <= 3
+    # Braking from 2 s on: the ego has driven steadily long enough, nothing is added before it.
+    assert result.metrics["hazard_s"] == 2 and result.lead_in_s == 0 and result.lead_in_starts == {}
 
 
 def test_a_motorcycle_merging_far_ahead_is_no_incident():
