@@ -91,8 +91,8 @@ class Context:
 # ---------------------------------------------------------------- evaluation
 
 
-def _run(spec: ScenarioSpec, ctx: Context):
-    """(cost, outcome, placed): cost 0 means `check` accepts it."""
+def _run(spec: ScenarioSpec, ctx: Context, difficulty: bool = True):
+    """(cost, outcome, placed): cost 0 means `check` accepts it (without its difficulty when `difficulty` is False)."""
     ctx.evaluations += 1
     issues = checks._facts(spec, ctx.request, ctx.snapshot)
     if issues:
@@ -110,9 +110,14 @@ def _run(spec: ScenarioSpec, ctx: Context):
     issues = [pair for pair in outcome.initial_overlaps]
     issues += checks._incident(spec, outcome, plan=ctx.plan)
     issues += checks._plan_checks(spec, ctx.plan, actors, ctx.graph, ego, outcome)
-    if not issues:
+    if issues:
+        return ISSUE_COST * len(issues) + _shortfall(spec, ctx, outcome, ego), outcome, placed
+    if not difficulty:
         return 0.0, outcome, placed
-    return ISSUE_COST * len(issues) + _shortfall(spec, ctx, outcome, ego), outcome, placed
+    found = checks.measure_difficulty(spec, ctx.request, ctx.snapshot, ctx.graph, ego, actors, outcome)
+    if found.issues:
+        return ISSUE_COST + 10.0 * found.shortfall_s, outcome, placed
+    return 0.0, outcome, placed
 
 
 def _shortfall(spec: ScenarioSpec, ctx: Context, outcome, ego) -> float:
@@ -130,8 +135,6 @@ def _shortfall(spec: ScenarioSpec, ctx: Context, outcome, ego) -> float:
         if record.ahead_at_entry and record.entry_gap_m is not None:
             limit = max(checks.CUT_IN_MIN_GAP_M, checks.CUT_IN_HEADWAY_S * (record.entry_ego_mps or 0.0))
             total += max(0.0, record.entry_gap_m - limit)
-    if plan.expected != "collision" and record.entry_ttc_s is not None:
-        total += 10.0 * max(0.0, checks.MIN_ENTRY_TTC_S - record.entry_ttc_s)
     if plan.expected == "collision":
         if record.collision_at_s is None or record.collision_at_s > latest:
             total += 5.0 + (record.gap_at_min_m if record.gap_at_min_m is not None else 20.0)
@@ -199,7 +202,8 @@ def evaluate(spec: ScenarioSpec, ctx: Context, deviation: float = 0.0) -> Score:
     ego, actors = placed
     fragility += _spawn_problems(ego, actors) + sum(_in_junction(ctx.graph, body) for body in (ego, *actors))
     for variant in _perturbed(spec):
-        varied, varied_outcome, _ = _run(variant, ctx)
+        # The level's margin (checks.LEVEL_MARGIN_S) covers these small changes; only the collision is checked again.
+        varied, varied_outcome, _ = _run(variant, ctx, difficulty=False)
         fragility += 0.0 if varied == 0 and _collides(variant, varied_outcome) else 1.0
     return Score(0.0, fragility, deviation, spec)
 

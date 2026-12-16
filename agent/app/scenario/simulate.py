@@ -1,6 +1,6 @@
 """Kinematic simulation of a composed scenario, assuming the ego does not react.
 
-The ego keeps its lane and speed; every other actor follows its own lane and its timed actions (speed changes at a
+The ego keeps its lane and speed (or, to measure the difficulty, brakes at full force from a given time); every other actor follows its own lane and its timed actions (speed changes at a
 rate, lane changes moving linearly to the neighbouring lane). Each step measures every actor against the ego's way:
 whether it is in the ego's path, the gap along the path, time-to-collision (TTC) and collisions. "The incident
 happens" is then a plain question on these numbers, for any kind of actor or manoeuvre.
@@ -17,6 +17,8 @@ from app.scenario.spec import ActionSpec, ResolvedActor
 
 DT_S = 0.1
 PATH_MARGIN_M = 0.1  # extra lateral clearance still counted as "in the ego's path"
+# An actor in the ego's path is "in view" from this bumper gap on.
+VIEW_M = 60.0
 
 
 class SimulationError(ValueError):
@@ -63,6 +65,7 @@ class Interaction:
     """One actor measured against the ego over the whole run."""
 
     in_path_first_s: float | None = None
+    in_view_s: float | None = None  # first time in the ego's path ahead of it, at most VIEW_M away
     entry_ttc_s: float | None = None  # first finite TTC once in the ego's path
     min_ttc_s: float = math.inf
     min_ttc_at_s: float | None = None
@@ -136,8 +139,18 @@ def _start_action(body: Body, action: ActionSpec, t: float, graph: LaneGraph, eg
     return None
 
 
+def _ego_motion(v0: float, brake: tuple[float, float], t: float) -> tuple[float, float]:
+    """(distance driven, speed) at `t` of an ego at `v0` that brakes at `brake` = (start time, deceleration) to a stop."""
+    start, decel = brake
+    if t <= start:
+        return v0 * t, v0
+    braking = min(t - start, v0 / decel)
+    return v0 * start + v0 * braking - decel * braking ** 2 / 2, v0 - decel * braking
+
+
 def simulate(ego: ResolvedActor, actors: list[ResolvedActor], actions: list[ActionSpec], duration_s: float,
-             graph: LaneGraph) -> Outcome:
+             graph: LaneGraph, ego_brake: tuple[float, float] | None = None) -> Outcome:
+    """`ego_brake`: (time, deceleration m/s²) at which the ego starts braking to a stop; None = it never reacts."""
     # The ego's way reaches behind it (actors starting behind) and far ahead of it (actors placed far ahead are still
     # measured); it is cut short only where the road really ends.
     travel = max(ego.speed_kmh, *(actor.speed_kmh for actor in actors), 0.0) / 3.6 * duration_s
@@ -181,6 +194,10 @@ def simulate(ego: ResolvedActor, actors: list[ResolvedActor], actions: list[Acti
             _measure(outcome.interactions[actor.id], body, ego_body, ego_path, t, ex, ey, previous_along)
         for body in bodies.values():
             body.advance(t)
+        if ego_brake is not None:
+            # Exact between steps, so the braking time is not rounded to the step.
+            driven, ego_body.v = _ego_motion(ego.speed_kmh / 3.6, ego_brake, t + DT_S)
+            ego_body.d = ego_path.origin + driven
     return outcome
 
 
@@ -210,6 +227,8 @@ def _measure(record: Interaction, body: Body, ego: Body, ego_path: Path, t: floa
         gap, closing = along - actor.length_m / 2 - (ego.d + me.length_m / 2), ego.v - v_along
     else:
         gap, closing = ego.d - me.length_m / 2 - (along + actor.length_m / 2), v_along - ego.v
+    if record.in_view_s is None and along >= ego.d and gap <= VIEW_M:
+        record.in_view_s = t
     if record.in_path_first_s is None:
         record.in_path_first_s, record.ahead_at_entry = t, along >= ego.d
         record.entry_offset_m, record.entry_actor_mps, record.entry_ego_mps = along - ego.d, v_along, ego.v

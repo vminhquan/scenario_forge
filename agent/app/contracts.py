@@ -57,6 +57,8 @@ class GenerationRequest(BaseModel):
     llm: LLMOverride | None = None
     # What this case must be (the planner's output). None: the run plans its one case first.
     case_plan: CasePlan | None = None
+    # Difficulty level the case must reach (app.scenario.check.LEVELS); None: any kept level.
+    difficulty: Literal["LOW", "MEDIUM", "HIGH", "CRITICAL"] | None = None
 
     @model_validator(mode="after")
     def unique_selected_maps(self) -> GenerationRequest:

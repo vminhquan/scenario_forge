@@ -55,8 +55,9 @@ TRUCK = "vehicle.carlamotors.carlacola"
 
 
 def cut_in(**changes) -> ScenarioSpec:
-    """Motorcycle from the right lane, 12 m ahead, merges into the ego's lane then slows down."""
-    values = {"ds": 12, "moto_kmh": 50, "ego_kmh": 50, "at": 1, "brake_to": 30}
+    """Motorcycle from the right lane, 16 m ahead and slower than the ego, merges into the ego's lane then slows down
+    (t_avail 0.89 s: level HIGH)."""
+    values = {"ds": 16, "moto_kmh": 30, "ego_kmh": 50, "at": 1, "brake_to": 25}
     values.update(changes)
     return spec([actor("moto1", MOTO, -1, values["ds"], values["moto_kmh"])],
                 [action("moto1", values["at"], "lane_change", direction="left", duration_s=2.0),
@@ -89,13 +90,13 @@ def test_lane_graph_follows_topology_and_same_direction_neighbours():
 def test_a_motorcycle_cut_in_passes_and_exports_valid_open_scenario(tmp_path: Path):
     plan = check(cut_in(), request(), [SNAPSHOT], GRAPHS)
     assert isinstance(plan, ScenarioPlan), plan
-    assert plan.actors[0].kind == "motorcycle" and plan.actors[0].lane_id == -2 and plan.actors[0].s == 32
+    assert plan.actors[0].kind == "motorcycle" and plan.actors[0].lane_id == -2 and plan.actors[0].s == 36
     assert plan.metrics["min_ttc_s"] is not None and plan.metrics["min_ttc_s"] <= 3
     xml, _ = render_xosc(plan, "Town01")
     root = ET.fromstring(xml.split("\n", 1)[1])
     assert root.find(".//ScenarioObject[@name='moto1']/Vehicle").get("vehicleCategory") == "motorbike"
     assert root.find(".//RelativeTargetLane").attrib == {"entityRef": "moto1", "value": "1"}
-    assert root.find(".//Private[@entityRef='moto1']//LanePosition").attrib == {"roadId": "1", "laneId": "-2", "s": "32",
+    assert root.find(".//Private[@entityRef='moto1']//LanePosition").attrib == {"roadId": "1", "laneId": "-2", "s": "36",
                                                                              "offset": "0"}
     if shutil.which("xmllint"):
         file = tmp_path / "scenario.xosc"
@@ -121,10 +122,10 @@ def test_xosc_ends_when_the_ego_collides_or_the_duration_expires():
 
 
 def test_other_road_users_and_manoeuvres_need_no_special_code():
-    truck = spec([actor("truck1", TRUCK, -1, 15, 45)], [action("truck1", 0.5, "lane_change", direction="left", duration_s=3.0)],
+    truck = spec([actor("truck1", TRUCK, -1, 15, 30)], [action("truck1", 0.5, "lane_change", direction="left", duration_s=3.0)],
                  ego_kmh=55)
     assert isinstance(check(truck, request(plan(kind="truck", ego_speed_kmh=55)), [SNAPSHOT], GRAPHS), ScenarioPlan)
-    braking = spec([actor("lead", "vehicle.audi.a2", 0, 30, 50)], [action("lead", 2, "brake_to_stop", acceleration_mps2=6)])
+    braking = spec([actor("lead", "vehicle.audi.a2", 0, 14, 50)], [action("lead", 2, "brake_to_stop", acceleration_mps2=6)])
     result = check(braking, request(plan("sudden_brake", "car")), [SNAPSHOT], GRAPHS)
     assert isinstance(result, ScenarioPlan) and result.metrics["min_ttc_s"] <= 3
 
@@ -146,9 +147,15 @@ def test_a_motorcycle_pulling_away_is_no_incident():
     assert codes(result) == {"CUT_IN_TOO_FAR"} and "đã thử bằng mô phỏng: đạt" in result.issues[0].message
 
 
+def no_room() -> ScenarioSpec:
+    """A 10 km/h motorcycle merging 14 m ahead of a 60 km/h ego: braking at once cannot avoid it."""
+    return spec([actor("moto1", MOTO, -1, 14, 10)], [action("moto1", 0, "lane_change", direction="left", duration_s=1.5)],
+                ego_kmh=60)
+
+
 def test_a_cut_in_with_no_room_is_unavoidable():
-    result = check(cut_in(ds=5, ego_kmh=60, moto_kmh=40, at=0), request(), [SNAPSHOT], GRAPHS)
-    assert "INCIDENT_UNAVOIDABLE" in codes(result)
+    result = check(no_room(), request(), [SNAPSHOT], GRAPHS)
+    assert codes(result) == {"INCIDENT_UNAVOIDABLE"} and "không thể tránh" in result.issues[0].message
 
 
 def test_the_kind_limits_apply_to_every_actor():
@@ -237,9 +244,9 @@ def test_missing_lane_far_ahead_suggests_a_real_nearby_position():
 def test_into_ego_lane_finds_the_side_and_behind_needs_to_be_ahead_first():
     behind = spec([actor("moto1", MOTO, -1, -10, 40)], [action("moto1", 2, "lane_change", direction="into_ego_lane", duration_s=2)])
     assert "PHÍA SAU" in issue_of(check(behind, request(), [SNAPSHOT], GRAPHS), "INCIDENT_TOO_MILD").message
-    plan = check(spec([actor("moto1", MOTO, -1, 12, 50)],
+    plan = check(spec([actor("moto1", MOTO, -1, 16, 30)],
                       [action("moto1", 1, "lane_change", direction="into_ego_lane", duration_s=2.0),
-                       action("moto1", 3, "speed", target_speed_kmh=30, acceleration_mps2=3)]), request(), [SNAPSHOT], GRAPHS)
+                       action("moto1", 3, "speed", target_speed_kmh=25, acceleration_mps2=3)]), request(), [SNAPSHOT], GRAPHS)
     assert isinstance(plan, ScenarioPlan) and plan.actions[0].resolved_direction == "left"
     root = ET.fromstring(render_xosc(plan, "Town01")[0].split("\n", 1)[1])
     assert root.find(".//RelativeTargetLane").get("value") == "1"
@@ -254,10 +261,12 @@ def test_the_speed_hint_is_actionable():
     fast_plan = request(plan(ego_speed_kmh=104.6))
     [issue] = check(fast, fast_plan, [SNAPSHOT], GRAPHS).issues
     assert issue.code == "INCIDENT_TOO_MILD" and "không chậm hơn ego" in issue.message
-    at, target = re.search(r"at_time_s=([\d.]+), target_speed_kmh=(\d+)", issue.message).groups()
+    at, target, decel = re.search(r"at_time_s=([\d.]+), target_speed_kmh=(\d+),\s+acceleration_mps2=([\d.]+)",
+                                  issue.message).groups()
     # Doing what the hint says gives a valid scenario.
     fixed = fast.model_copy(update={"actions": [*fast.actions, ScenarioSpec.model_validate(
-        {**fast.model_dump(), "actions": [action("moto1", float(at), "speed", target_speed_kmh=float(target), acceleration_mps2=4)]}
+        {**fast.model_dump(), "actions": [action("moto1", float(at), "speed", target_speed_kmh=float(target),
+                                                 acceleration_mps2=float(decel))]}
     ).actions[0]]})
     assert isinstance(check(fixed, fast_plan, [SNAPSHOT], GRAPHS), ScenarioPlan)
 
@@ -288,11 +297,11 @@ def at_junction(start_s: float) -> ScenarioSpec:
 
 
 def test_a_junction_prompt_needs_the_incident_at_the_junction():
-    # Junction 50 is 150 m after road 10 starts; the cut-in's incident happens about 77 m after the ego's start.
+    # Junction 50 is 150 m after road 10 starts; the cut-in's incident happens about 32 m after the ego's start.
     four_way = request(FOUR_WAY)
-    assert isinstance(check(at_junction(60), four_way, [SNAPSHOT], GRAPHS), ScenarioPlan)
+    assert isinstance(check(at_junction(100), four_way, [SNAPSHOT], GRAPHS), ScenarioPlan)
     far = check(at_junction(0), four_way, [SNAPSHOT], GRAPHS)
-    assert codes(far) == {"INCIDENT_NOT_AT_JUNCTION"} and "sự cố phải xảy ra trong khoảng 11" in far.issues[0].message
+    assert codes(far) == {"INCIDENT_NOT_AT_JUNCTION"} and "sự cố phải xảy ra trong khoảng 112" in far.issues[0].message
     assert "PLAN_ROAD_MISMATCH" in codes(check(cut_in(), four_way, [SNAPSHOT], GRAPHS))  # road 1: no junction
 
 
@@ -342,7 +351,7 @@ def test_a_cut_in_must_merge_close_in_front():
     fixed = far.model_copy(update={"actors": [far.actors[0].model_copy(update={"ds_m": float(ds)})],
                                    "actions": [far.actions[0].model_copy(update={"at_time_s": float(at)}), *far.actions[1:]]})
     plan = check(fixed, request(), [SNAPSHOT], GRAPHS)
-    assert isinstance(plan, ScenarioPlan) and plan.metrics["entry_ttc_s"] >= 0.5
+    assert isinstance(plan, ScenarioPlan) and 0 < plan.metrics["t_avail_s"] < 1.75
 
 
 def test_tuning_slows_a_motorcycle_that_cannot_merge_close_at_its_original_speed():
@@ -372,7 +381,7 @@ def test_tuning_speeds_up_a_motorcycle_that_would_merge_behind_the_ego():
     assert codes(check(slow, prompt, [SNAPSHOT], GRAPHS)) == {"INCIDENT_TOO_MILD", "PLAN_BEHAVIOUR_MISMATCH"}
     plan = tune(slow, prompt, [SNAPSHOT], GRAPHS)
     assert isinstance(plan, ScenarioPlan), plan
-    assert plan.actors[0].speed_kmh == 45
+    assert plan.actors[0].speed_kmh > 30
     assert any(note.startswith("INCIDENT_TOO_MILD") for note in plan.tuning)
 
 
@@ -382,10 +391,10 @@ def test_tuning_moves_the_start_so_the_incident_is_at_the_junction():
 
     plan = tune(at_junction(0), request(FOUR_WAY), [SNAPSHOT], GRAPHS)
     assert isinstance(plan, ScenarioPlan)
-    # Too early (77 m into a 150 m road): the ego starts further along.
+    # Too early (32 m into a 150 m road): the ego starts further along.
     assert any(note.startswith("INCIDENT_NOT_AT_JUNCTION: ego xuất phát dời +") for note in plan.tuning)
-    forward = tune(at_junction(120), request(FOUR_WAY), [SNAPSHOT], GRAPHS)
-    assert codes(check(at_junction(120), request(FOUR_WAY), [SNAPSHOT], GRAPHS)) != set()
+    forward = tune(at_junction(145), request(FOUR_WAY), [SNAPSHOT], GRAPHS)
+    assert codes(check(at_junction(145), request(FOUR_WAY), [SNAPSHOT], GRAPHS)) != set()
     assert isinstance(forward, ScenarioPlan) and any("ego xuất phát dời -" in note for note in forward.tuning)
     # A structural mistake is not tuned away.
     wrong = spec([actor("x", MOTO, -1, 10, 50)], [])  # never changes lanes: no incident
@@ -394,16 +403,16 @@ def test_tuning_moves_the_start_so_the_incident_is_at_the_junction():
 
 
 def test_junction_tuning_solves_every_number_when_moving_the_start_alone_cannot():
-    # The right lane exists only in the last 50 m before the junction: moving the start back strands the
+    # The right lane exists only in the last 20 m before the junction: moving the start back strands the
     # motorcycle on a missing lane. The solver changes several numbers at once and keeps it on a real lane.
     from app.scenario.check import tune
 
     data = snapshot().model_dump()
     data["catalog"]["waypoints"] = [point for point in data["catalog"]["waypoints"]
-                                      if not (point["road_id"] == 10 and point["lane_id"] == -2 and point["s"] < 100)]
+                                      if not (point["road_id"] == 10 and point["lane_id"] == -2 and point["s"] < 130)]
     limited = type(SNAPSHOT).model_validate(data)
     graph = {"Town01": LaneGraph(limited.catalog)}
-    candidate = at_junction(120)
+    candidate = at_junction(145)
     prompt = request(FOUR_WAY, selected_snapshots=[limited])
     result = check(candidate, prompt, [limited], graph)
     [issue] = [item for item in result.issues if item.code == "INCIDENT_NOT_AT_JUNCTION"]
@@ -437,17 +446,17 @@ def test_tuning_moves_an_actor_to_the_side_that_has_a_lane_and_backs_off_an_unav
     # Seen live (#2, #10): both actors put on the left, where only a right-hand lane exists.
     from app.scenario.check import tune
 
-    left = spec([actor("moto1", MOTO, 1, 12, 50), actor("car1", "vehicle.audi.a2", 1, 40, 50)],
+    left = spec([actor("moto1", MOTO, 1, 16, 30), actor("car1", "vehicle.audi.a2", 1, 40, 50)],
                 [action("moto1", 1, "lane_change", direction="into_ego_lane", duration_s=2.0),
-                 action("moto1", 3, "speed", target_speed_kmh=30, acceleration_mps2=3)])
+                 action("moto1", 3, "speed", target_speed_kmh=25, acceleration_mps2=3)])
     plan = tune(left, request(), [SNAPSHOT], GRAPHS)
     assert isinstance(plan, ScenarioPlan), plan
     assert {actor.lane_id for actor in plan.actors} == {-2}
     assert sum(note.startswith("NO_SUCH_LANE") for note in plan.tuning) == 2
     # Seen live (#1): the merge leaves no time to react; a nearby start/time that passes is found.
-    tight = cut_in(ds=5, ego_kmh=60, moto_kmh=40, at=0)
-    plan = tune(tight, request(), [SNAPSHOT], GRAPHS)
-    assert isinstance(plan, ScenarioPlan) and plan.tuning[0].startswith("INCIDENT_UNAVOIDABLE")
+    plan = tune(no_room(), request(), [SNAPSHOT], GRAPHS)
+    assert isinstance(plan, ScenarioPlan) and any(note.startswith("SOLVER: ") for note in plan.tuning)
+    assert plan.metrics["t_avail_s"] > 0
 
 
 CAR = "vehicle.audi.a2"
@@ -588,3 +597,53 @@ def test_projection_on_the_grid_matches_a_full_scan():
     for _ in range(2000):
         x, y = rng.uniform(-70, 70), rng.uniform(-50, 50)
         assert path.project(x, y) == path._nearest(x, y, range(len(points) - 1))
+
+
+def stopped_ahead(gap_m: float, ego_kmh: float = 60) -> ScenarioSpec:
+    """A parked car whose rear bumper is `gap_m` ahead of the ego's front bumper."""
+    return spec([actor("parked", CAR, 0, gap_m + HALF_LENGTHS_M, 0)], [], ego_kmh=ego_kmh, duration=10)
+
+
+HALF_LENGTHS_M = 4.65  # half of the ego's length plus half of the parked car's (catalog sizes)
+
+
+def test_t_avail_matches_the_braking_distance_by_hand():
+    from app.scenario.check import MAX_BRAKE_MPS2
+
+    stopped = request(plan("stopped_vehicle", "car", ego_speed_kmh=60))
+    result = check(stopped_ahead(40), stopped, [SNAPSHOT], GRAPHS)
+    assert isinstance(result, ScenarioPlan), result
+    v = 60 / 3.6
+    expected = (40 - v * v / (2 * MAX_BRAKE_MPS2)) / v  # 1.45 s: drive on, then stop just short of it
+    assert result.ego.length_m / 2 + result.actors[0].length_m / 2 == pytest.approx(HALF_LENGTHS_M)
+    assert result.metrics["hazard_s"] == 0 and result.metrics["t_avail_s"] == pytest.approx(expected, abs=0.1)
+    assert result.danger_level == "LOW" and "1.4" in result.danger_reason
+    # 45 m at 60 km/h leaves 1.75 s: too easy; 10 m: not even braking at once avoids it.
+    assert codes(check(stopped_ahead(48), stopped, [SNAPSHOT], GRAPHS)) == {"DIFFICULTY_MISMATCH"}
+    assert codes(check(stopped_ahead(10), stopped, [SNAPSHOT], GRAPHS)) == {"INCIDENT_UNAVOIDABLE"}
+
+
+def test_the_wanted_level_is_checked_and_the_blueprint_brakes_at_most_its_measured_force():
+    from app.scenario.check import braking_mps2
+
+    stopped = plan("stopped_vehicle", "car", ego_speed_kmh=60)
+    assert isinstance(check(stopped_ahead(40), request(stopped, difficulty="LOW"), [SNAPSHOT], GRAPHS), ScenarioPlan)
+    issue = issue_of(check(stopped_ahead(40), request(stopped, difficulty="HIGH"), [SNAPSHOT], GRAPHS), "DIFFICULTY_MISMATCH")
+    assert "mức HIGH" in issue.message and "[0.80, 0.90]" in issue.message
+    from app.catalog.models import Blueprint
+
+    assert braking_mps2(Blueprint(id="a", max_brake_mps2=6.5)) == 6.5
+    assert braking_mps2(Blueprint(id="b", max_brake_mps2=12)) == MAX_BRAKE_MPS2_CAP
+    assert braking_mps2(Blueprint(id="c")) == braking_mps2(None) == MAX_BRAKE_MPS2_CAP
+
+
+MAX_BRAKE_MPS2_CAP = 8.8
+
+
+@pytest.mark.parametrize("level", ["LOW", "CRITICAL"])
+def test_tuning_reaches_the_wanted_level(level):
+    from app.scenario.check import tune
+
+    plan_ = tune(cut_in(), request(difficulty=level), [SNAPSHOT], GRAPHS)
+    assert isinstance(plan_, ScenarioPlan), plan_
+    assert plan_.danger_level == level and plan_.metrics["collision"]

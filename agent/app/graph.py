@@ -23,7 +23,6 @@ from typing import Any, Protocol, cast
 from app.bridges import CarlaCheck
 from app.contracts import GeneratedScenario, GenerationRequest, GraphContext, GraphState, MapFailure
 from app.llm.client import LLMCallError
-from app.llm.danger import rate as rate_danger
 from app.logs import log, short
 from app.llm.prompts import initial_messages
 from app.llm.tools import SUBMIT_TOOL, CatalogApi, CatalogTools, ToolError, tool_result
@@ -182,7 +181,6 @@ def build_xosc(state: GraphState, runtime: Runtime[GraphContext]) -> dict[str, A
         scenario, unavailable = _fallback(session, runtime)
     usage = state["usage"]
     if scenario is not None:
-        scenario, usage = _rate_danger(session, runtime, scenario, usage)
         plan = scenario.plan
         log(session, "   ✓ hợp lệ · %s · ego %s %g km/h · %s · %s", plan.title, plan.ego.blueprint_id, plan.ego.speed_kmh,
             ", ".join(f"{a.id}={a.kind} {a.speed_kmh:g} km/h" for a in plan.actors), plan.environment.weather_preset)
@@ -241,26 +239,6 @@ def _fallback(session: str, runtime: Runtime[GraphContext]) -> tuple[GeneratedSc
         if runs >= FALLBACK_CARLA_RUNS:
             break
     return None, None
-
-
-def _rate_danger(session: str, runtime: Runtime[GraphContext], scenario: GeneratedScenario,
-                 usage: dict[str, int]) -> tuple[GeneratedScenario, dict[str, int]]:
-    """The LLM rates how hard the kept case is to avoid; without an answer the case is kept unrated."""
-    llm = runtime.context["llm"]
-    try:
-        rating, used = rate_danger(llm, scenario.plan, runtime.context["request"].case_plan, scenario.carla_validation)
-    except LLMCallError as exc:
-        log(session, "   mức nguy hiểm: không đánh giá được (%s)", exc.code, level=logging.WARNING)
-        return scenario, usage
-    usage = {**usage, "input_tokens": usage["input_tokens"] + int(used.get("prompt_tokens", 0)),
-             "cached_input_tokens": usage["cached_input_tokens"] + int(used.get("cached_prompt_tokens", 0)),
-             "output_tokens": usage["output_tokens"] + int(used.get("completion_tokens", 0))}
-    usage["total_tokens"] = usage["input_tokens"] + usage["output_tokens"]
-    if rating is None:
-        return scenario, usage
-    log(session, "   mức nguy hiểm %s: %s", rating.level, rating.reason)
-    plan = scenario.plan.model_copy(update={"danger_level": rating.level, "danger_reason": rating.reason})
-    return scenario.model_copy(update={"plan": plan}), usage
 
 
 def _carla_validate(session: str, runtime: Runtime[GraphContext],

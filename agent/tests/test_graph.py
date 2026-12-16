@@ -165,19 +165,11 @@ def test_usage_is_summed_across_llm_turns() -> None:
             return super().chat(messages, tools, tool_choice)
 
     result = generate(request(), MeteredLLM([READS, [(SUBMIT_TOOL, VALID)]]), FakeBackend())
-    # Two composing turns (100 + 200) and the danger rating of the kept case (300).
-    assert result.usage == {"input_tokens": 600, "cached_input_tokens": 150, "output_tokens": 60, "total_tokens": 660}
+    # Two composing turns (100 + 200); the difficulty is measured, not asked.
+    assert result.usage == {"input_tokens": 300, "cached_input_tokens": 100, "output_tokens": 40, "total_tokens": 340}
 
 
-def test_a_kept_case_is_rated_by_the_llm_from_what_was_measured() -> None:
-    llm = ScriptedLLM([READS, [(SUBMIT_TOOL, VALID)]], rating={"level": "CRITICAL", "reason": "Vào làn khi TTC 0.6 s."})
-    result = generate(request(), llm, FakeBackend())
-    plan = result.scenarios[0].plan
-    assert plan.danger_level == "CRITICAL" and plan.danger_reason == "Vào làn khi TTC 0.6 s."
-    [facts] = llm.rated
-    assert facts["behaviour"]["key"] == "cut_in" and facts["critical_actor"]["kind"] == "motorcycle"
-    assert facts["measured"]["min_ttc_s"] == plan.metrics["min_ttc_s"] and facts["environment"]["lighting"] == "day"
-    # A failed rating keeps the case, unrated.
-    broken = ScriptedLLM([READS, [(SUBMIT_TOOL, VALID)]], rating={"level": "EXTREME", "reason": "?"})
-    plan = generate(request(), broken, FakeBackend()).scenarios[0].plan
-    assert plan.danger_level is None
+def test_a_kept_case_gets_its_difficulty_level_from_t_avail() -> None:
+    plan = generate(request(), ScriptedLLM([READS, [(SUBMIT_TOOL, VALID)]]), FakeBackend()).scenarios[0].plan
+    assert plan.danger_level in ("LOW", "MEDIUM", "HIGH", "CRITICAL")
+    assert 0 < plan.metrics["t_avail_s"] < 1.75 and str(plan.metrics["t_avail_s"])[:3] in plan.danger_reason

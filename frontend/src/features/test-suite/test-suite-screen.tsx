@@ -353,7 +353,7 @@ export function ApprovedTestSuiteScreen() {
                   <th>Kịch bản</th>
                   <th>Map / môi trường</th>
                   <th>Tác nhân</th>
-                  <th>Nguy hiểm</th>
+                  <th>Độ khó</th>
                   <th>Ngày duyệt</th>
                   <th>Số lần chạy</th>
                   <th>Thẻ</th>

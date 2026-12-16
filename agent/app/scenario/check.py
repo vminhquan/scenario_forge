@@ -11,24 +11,24 @@ from __future__ import annotations
 import math
 import re
 from collections import Counter
+from dataclasses import dataclass, field
 
-from app.catalog.models import SelectedSnapshot
+from app.catalog.models import Blueprint, SelectedSnapshot
 from app.contracts import GenerationRequest
 from app.scenario.environment import environment
 from app.scenario.lanes import LaneGraph
 from app.scenario.physics import LANE_WIDTH_M, LIMITS, kind_of, size
 from app.scenario.plan import BEHAVIOURS, CUT_IN_FAMILY, CasePlan
-from app.scenario.simulate import SimulationError, simulate
+from app.scenario.simulate import VIEW_M, SimulationError, simulate
 from app.scenario.spec import (
     ActionSpec, ResolvedAction, ResolvedActor, ScenarioPlan, ScenarioSpec, ValidationIssue, ValidationResult,
 )
 
 MIN_DURATION_S, MAX_DURATION_S = 5.0, 30.0
 # The incident: the critical actor in the ego's path with TTC at most this, seen within this distance, and early
-# enough to watch the outcome. Entry TTC below the floor leaves no chance to react (unless a collision is the point).
+# enough to watch the outcome.
 TTC_CRITICAL_S = 3.0
-MIN_ENTRY_TTC_S = 0.5
-MAX_VIEW_M = 60.0
+MAX_VIEW_M = VIEW_M
 MIN_OBSERVE_S = 1.0
 # Other actors must not cause their own incident.
 SIDE_TTC_S = 1.0
@@ -42,6 +42,17 @@ CUT_IN_HEADWAY_S = 1.0
 CUT_IN_MIN_GAP_M = 6.0
 # The incident counts as "at the junction" from this far before its first waypoint to this far inside it.
 JUNCTION_BEFORE_M, JUNCTION_INSIDE_M = 40.0, 15.0
+
+# Difficulty: t_avail is the longest delay, after the hazard appears, before braking at full force still avoids the
+# critical actor. Full force is the ego blueprint's measured braking, at most a dry-road tyre limit.
+MAX_BRAKE_MPS2 = 8.8
+# Levels kept, by t_avail (s), under the DangerLevel names: LOW = Trung bình, MEDIUM = Khó, HIGH = Rất khó,
+# CRITICAL = Vượt người lái. Above EASY_S the case is too easy; below 0 not even braking at once avoids it.
+LEVELS = (("LOW", 1.25, 1.75), ("MEDIUM", 0.95, 1.25), ("HIGH", 0.75, 0.95), ("CRITICAL", 0.0, 0.75))
+EASY_S = 1.75
+# A kept case sits this far inside its level, so small differences on CARLA keep it there.
+LEVEL_MARGIN_S = 0.05
+T_AVAIL_STEP_S = 0.01
 
 
 def _issue(code: str, message: str, field: str | None = None, fix=None) -> ValidationIssue:
@@ -108,13 +119,18 @@ def check(spec: ScenarioSpec, request: GenerationRequest, snapshots: list[Select
     issues += _plan_checks(spec, plan, actors, graph, ego, outcome, probe=probe)
     if issues:
         return ValidationResult(valid=False, issues=issues)
+    difficulty = measure_difficulty(spec, request, snapshot, graph, ego, actors, outcome)
+    if difficulty.issues:
+        return ValidationResult(valid=False, issues=difficulty.issues)
     return ScenarioPlan(
         title=spec.title, ego=ego, actors=actors,
         actions=[ResolvedAction(**action.model_dump(), speed_at_start_kmh=speed, resolved_direction=side)
                  for action, speed, side in zip(spec.actions, outcome.speed_at_action, outcome.direction_at_action, strict=True)],
         critical_actor=spec.critical_actor, expected=plan.expected, duration_s=spec.duration_s,
         environment=environment(plan.weather_preset, None, plan.lighting),
-        metrics=outcome.interactions[spec.critical_actor].as_metrics(),
+        metrics={**outcome.interactions[spec.critical_actor].as_metrics(), "hazard_s": difficulty.hazard_s,
+                 "t_avail_s": difficulty.t_avail_s, "brake_mps2": difficulty.brake_mps2},
+        danger_level=difficulty.level, danger_reason=difficulty.reason,
     )
 
 
@@ -242,7 +258,8 @@ def _passes(spec: ScenarioSpec, request: GenerationRequest, snapshot: SelectedSn
     except SimulationError:
         return False
     return not outcome.initial_overlaps and not _incident(spec, outcome, plan=request.case_plan) and not _plan_checks(
-        spec, request.case_plan, placed[1], graph, placed[0], outcome)
+        spec, request.case_plan, placed[1], graph, placed[0], outcome) and not measure_difficulty(
+        spec, request, snapshot, graph, placed[0], placed[1], outcome).issues
 
 
 def _maneuver_fix(spec: ScenarioSpec, request: GenerationRequest, snapshot: SelectedSnapshot,
@@ -315,20 +332,14 @@ def _incident(spec: ScenarioSpec, outcome, probe=None, *, plan: CasePlan) -> lis
         if record.collision_at_s is None or record.collision_at_s > latest:
             issues.append(_issue("NO_COLLISION", f"Prompt muốn va chạm nhưng không có va chạm trước {latest:g} s "
                                  f"(TTC nhỏ nhất {_ttc(record)}): đưa {name} gần hơn hoặc tăng chênh lệch tốc độ.", "actions"))
-    elif record.collision_at_s is not None and (record.entry_ttc_s is None or record.entry_ttc_s < MIN_ENTRY_TTC_S) \
-            or record.entry_ttc_s is not None and record.entry_ttc_s < MIN_ENTRY_TTC_S:
-        when = (f"khi TTC chỉ còn {record.entry_ttc_s:g} s" if record.entry_ttc_s is not None
-                else f"và va chạm ngay lúc {record.collision_at_s:g} s")
-        hint, fix = _closer_hint(spec, probe, adjust_speed=cut_in)
-        issues.append(_issue("INCIDENT_UNAVOIDABLE", f"{name} vào đường của ego {when} (< {MIN_ENTRY_TTC_S:g} s): ego không có "
-                             "cơ hội xử lý. Tăng khoảng cách lúc vào làn, hoặc expected=collision nếu prompt muốn va chạm. "
-                             "Gợi ý: " + hint, "actions", fix))
     elif cut_in and record.ahead_at_entry and record.entry_gap_m is not None \
             and record.entry_gap_m > (limit := max(CUT_IN_MIN_GAP_M, CUT_IN_HEADWAY_S * record.entry_ego_mps)):
         hint, fix = _closer_hint(spec, probe, adjust_speed=True)
         issues.append(_issue("CUT_IN_TOO_FAR", f"{name} vào làn ego cách đầu ego {record.entry_gap_m:.0f} m: tạt đầu phải sát "
                              f"hơn, tối đa {limit:.0f} m ({CUT_IN_HEADWAY_S:g} s theo tốc độ ego). Gợi ý: " + hint, "actions", fix))
-    elif record.min_ttc_at_s is None or record.min_ttc_s > TTC_CRITICAL_S or record.min_ttc_at_s > latest:
+    elif (record.collision_at_s is None or record.collision_at_s > latest) and (
+            record.min_ttc_at_s is None or record.min_ttc_s > TTC_CRITICAL_S or record.min_ttc_at_s > latest):
+        # A collision at the very moment of entry has no TTC: it is no mild incident (the difficulty judges it).
         fix = None
         if record.min_ttc_at_s is None and record.ahead_at_entry is False:
             detail = f"{name} vào làn ego lúc {record.in_path_first_s:g} s nhưng ở PHÍA SAU ego và không đuổi kịp ego"
@@ -360,13 +371,128 @@ def _incident(spec: ScenarioSpec, outcome, probe=None, *, plan: CasePlan) -> lis
     return issues
 
 
+@dataclass
+class Difficulty:
+    hazard_s: float | None = None
+    t_avail_s: float | None = None
+    level: str | None = None  # a LEVELS name, EASY or UNAVOIDABLE
+    brake_mps2: float = MAX_BRAKE_MPS2
+    issues: list[ValidationIssue] = field(default_factory=list)
+    shortfall_s: float = 0.0  # how far t_avail is from the wanted range (the solver's slope)
+
+    @property
+    def reason(self) -> str | None:
+        if self.t_avail_s is None:
+            return None
+        return (f"Sau khi nguy hiểm xuất hiện (lúc {self.hazard_s:g} s), ego còn {self.t_avail_s:.2f} s để bắt đầu phanh "
+                f"hết lực ({self.brake_mps2:g} m/s²) mà vẫn tránh được va chạm.")
+
+
+def braking_mps2(blueprint: Blueprint | None) -> float:
+    """Full braking of the ego: the blueprint's measured value (catalog `max_brake_mps2`), at most MAX_BRAKE_MPS2."""
+    measured = (blueprint.model_extra or {}).get("max_brake_mps2") if blueprint is not None else None
+    return min(MAX_BRAKE_MPS2, float(measured)) if isinstance(measured, (int, float)) and measured > 0 else MAX_BRAKE_MPS2
+
+
+def hazard_s(spec: ScenarioSpec, behaviour: str, outcome) -> float | None:
+    """When the hazard appears: a cut-in starts moving into the ego's lane; a lead starts braking; a vehicle hidden by
+    another one is uncovered; a slow or stopped vehicle comes into view. Never before the critical actor is in view,
+    except for a cut-in, which comes from the next lane."""
+    actions = sorted(spec.actions, key=lambda item: item.at_time_s)
+    own = [action for action in actions if action.actor == spec.critical_actor]
+    if behaviour in CUT_IN_FAMILY:
+        return next((action.at_time_s for action in own if action.type == "lane_change"), None)
+    view = outcome.interactions[spec.critical_actor].in_view_s
+    if view is None:
+        return None
+    if behaviour == "sudden_brake":
+        start = next((action.at_time_s for action in own if action.type in ("brake_to_stop", "speed")), None)
+    elif behaviour == "cut_out_reveal":
+        start = next((action.at_time_s for action in actions
+                      if action.actor != spec.critical_actor and action.type == "lane_change"), None)
+    else:
+        start = view
+    return None if start is None else max(start, view)
+
+
+def t_avail(spec: ScenarioSpec, ego: ResolvedActor, actors: list[ResolvedActor], graph: LaneGraph, hazard: float,
+            brake_mps2: float) -> float:
+    """Longest delay after `hazard` before full braking that still avoids the critical actor, to T_AVAIL_STEP_S; EASY_S
+    when that is EASY_S or more, below 0 when braking at once does not avoid it."""
+    v0 = ego.speed_kmh / 3.6
+    # Long enough for the braking ego to stop, so a late collision is not missed.
+    duration = max(spec.duration_s, hazard + EASY_S + v0 / brake_mps2 + 0.5)
+
+    def avoids(delay: float) -> bool:
+        for length in dict.fromkeys((duration, spec.duration_s)):
+            try:
+                outcome = simulate(ego, actors, spec.actions, length, graph, ego_brake=(hazard + delay, brake_mps2))
+            except SimulationError:
+                continue
+            return outcome.interactions[spec.critical_actor].collision_at_s is None
+        return False
+
+    if not avoids(0.0):
+        return -T_AVAIL_STEP_S
+    if avoids(EASY_S):
+        return EASY_S
+    low, high = 0.0, EASY_S
+    while high - low > T_AVAIL_STEP_S:
+        middle = (low + high) / 2
+        low, high = (middle, high) if avoids(middle) else (low, middle)
+    return round(low, 2)
+
+
+def level_of(seconds: float) -> str:
+    if seconds < 0:
+        return "UNAVOIDABLE"
+    if seconds >= EASY_S:
+        return "EASY"
+    return next(name for name, low, high in LEVELS if low <= seconds < high)
+
+
+def measure_difficulty(spec: ScenarioSpec, request: GenerationRequest, snapshot: SelectedSnapshot, graph: LaneGraph,
+                       ego: ResolvedActor, actors: list[ResolvedActor], outcome) -> Difficulty:
+    """t_avail of a scenario that passed every other check, its level, and the issue when the level is not wanted:
+    request.difficulty, or any kept level when the request names none."""
+    vehicles = {item.id: item for item in snapshot.catalog.vehicles}
+    brake = braking_mps2(vehicles.get(ego.blueprint_id))
+    name = spec.critical_actor
+    hazard = hazard_s(spec, request.case_plan.behaviour, outcome)
+    if hazard is None:
+        return Difficulty(brake_mps2=brake, issues=[_issue(
+            "NO_HAZARD_MOMENT", f"Không xác định được lúc nguy hiểm xuất hiện: {name} chưa vào tầm nhìn {MAX_VIEW_M:g} m "
+            "của ego hoặc chưa có hành động gây sự cố.", "actions")], shortfall_s=EASY_S)
+    seconds = t_avail(spec, ego, actors, graph, hazard, brake)
+    level = level_of(seconds)
+    wanted = [(low, high) for item, low, high in LEVELS if request.difficulty in (None, item)]
+    low, high = min(item[0] for item in wanted) + LEVEL_MARGIN_S, max(item[1] for item in wanted) - LEVEL_MARGIN_S
+    found = Difficulty(hazard, seconds, level, brake, shortfall_s=max(0.0, low - seconds, seconds - high))
+    if low <= seconds <= high:
+        return found
+    target = f"mức {request.difficulty} " if request.difficulty else ""
+    if seconds < 0:
+        problem = (f"ego phanh hết lực ({brake:g} m/s²) ngay lúc nguy hiểm xuất hiện ({hazard:g} s) vẫn va chạm với {name}: "
+                   "không thể tránh")
+    elif seconds >= EASY_S:
+        problem = f"ego còn ít nhất {EASY_S:g} s để bắt đầu phanh sau lúc nguy hiểm xuất hiện ({hazard:g} s): quá dễ"
+    else:
+        problem = f"ego còn {seconds:.2f} s để bắt đầu phanh sau lúc nguy hiểm xuất hiện ({hazard:g} s)"
+    more = seconds < low
+    hint = (f"cho ego thêm thời gian: {name} bắt đầu hành động khi còn xa ego hơn (ds_m lớn hơn hoặc hành động sớm hơn)"
+            if more else f"bớt thời gian của ego: {name} bắt đầu hành động gần ego hơn (ds_m nhỏ hơn hoặc hành động muộn hơn)")
+    found.issues = [_issue("INCIDENT_UNAVOIDABLE" if seconds < 0 else "DIFFICULTY_MISMATCH",
+                           f"{problem}. Cần {target}t_avail trong [{low:.2f}, {high:.2f}] s: {hint}.", "actions")]
+    return found
+
+
 def _slow_down_hint(spec: ScenarioSpec, record, probe) -> tuple[str, tuple | None]:
     """The highest speed the actor can drop to right after merging for the incident to pass, found by simulation."""
     at = round(record.in_path_first_s, 1)
     kind = next(item for item in spec.actors if item.id == spec.critical_actor)
-    decel = 4.0
     ego_kmh = int(spec.ego.speed_kmh)
-    for target in range(ego_kmh - ego_kmh % 5, 0, -5):
+    # A gentle slowdown first; harder ones when a gentle one leaves the ego too much time.
+    for decel, target in ((decel, target) for decel in (4.0, 6.0, 8.0) for target in range(ego_kmh - ego_kmh % 5, 0, -5)):
         slow = ActionSpec(actor=kind.id, at_time_s=at, type="speed", target_speed_kmh=float(target),
                           acceleration_mps2=decel, direction=None, duration_s=None)
         changed = spec.model_copy(update={"actions": [*spec.actions, slow]})

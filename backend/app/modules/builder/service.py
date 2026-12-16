@@ -42,8 +42,8 @@ log = logging.getLogger("scenario_forge.builder")
 # Default number of test cases a session asks the Agent for; the user picks 1..30 (BuilderSessionCreate.target_count).
 TARGET_COUNT = 10
 TITLE_MAX_WORDS = 12  # Vietnamese words are syllables
-# When agent2 gave no danger rating: every kept case collides with the no-brain ego.
-BUILDER_DANGER_LEVEL = "CRITICAL"  # shown as "Nguy hiểm"
+# When agent2 gave no difficulty level (older agent): every kept case collides with the no-brain ego.
+BUILDER_DANGER_LEVEL = "CRITICAL"  # shown as "Vượt người lái"
 
 # Background runs kept referenced so they are not garbage-collected mid-flight.
 _running: set[asyncio.Task[None]] = set()

@@ -188,7 +188,8 @@ export const labels = {
     TESTCASE_SELF_REVIEW: "Tự duyệt test case của mình",
   } as Record<Responsibility, string>,
   status: { PENDING: "Chờ duyệt", APPROVED: "Đã phê duyệt", REJECTED: "Không phê duyệt", DISCARDED: "Đã loại bỏ" } as Record<TestCaseStatus, string>,
-  danger: { LOW: "Thấp", MEDIUM: "Trung bình", HIGH: "Cao", CRITICAL: "Nguy hiểm" },
+  // Difficulty from t_avail (agent app/scenario/check.py LEVELS).
+  danger: { LOW: "Trung bình", MEDIUM: "Khó", HIGH: "Rất khó", CRITICAL: "Vượt người lái" },
   run: { QUEUED: "Đang xếp hàng", CLAIMED: "Đã nhận", RUNNING: "Đang chạy", COMPLETED: "Hoàn tất", FAILED: "Thất bại", CANCELLED: "Đã hủy" },
   verdict: { PASS: "Đạt", FAIL: "Không đạt", ERROR: "Lỗi" },
   account: { PENDING_REGISTRATION: "Chưa đăng ký", ACTIVE: "Đang hoạt động", SUSPENDED: "Đã tạm khóa", GUEST: "Khách dùng thử" },

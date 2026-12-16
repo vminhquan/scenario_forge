@@ -13,11 +13,11 @@ from world import snapshot
 VALID = {
     "map_name": "Town01", "title": "Xe máy tạt đầu rồi giảm tốc",
     "ego": {"blueprint_id": None, "start": {"road_id": 1, "lane_id": -1, "s": 20}, "speed_kmh": 50},
-    "actors": [{"id": "moto1", "blueprint_id": "vehicle.yamaha.yzf", "lane_offset": -1, "ds_m": 12, "speed_kmh": 50}],
+    "actors": [{"id": "moto1", "blueprint_id": "vehicle.yamaha.yzf", "lane_offset": -1, "ds_m": 16, "speed_kmh": 30}],
     "actions": [
         {"actor": "moto1", "at_time_s": 1, "type": "lane_change", "target_speed_kmh": None, "acceleration_mps2": None,
          "direction": "left", "duration_s": 2.0},
-        {"actor": "moto1", "at_time_s": 3, "type": "speed", "target_speed_kmh": 30, "acceleration_mps2": 3,
+        {"actor": "moto1", "at_time_s": 3, "type": "speed", "target_speed_kmh": 25, "acceleration_mps2": 3,
          "direction": None, "duration_s": None},
     ],
     "critical_actor": "moto1", "duration_s": 8,
@@ -42,17 +42,10 @@ class ScriptedLLM:
 
     model_name = "test-llm"
 
-    def __init__(self, turns: list[list[tuple[str, dict]]], rating: dict | None = None):
-        self.turns, self.sent, self.rated = list(turns), [], []
-        self.rating = rating or {"level": "HIGH", "reason": "TTC lúc vào làn 1.2 s ở 50 km/h."}
+    def __init__(self, turns: list[list[tuple[str, dict]]]):
+        self.turns, self.sent = list(turns), []
 
     def chat(self, messages, tools, tool_choice="required") -> dict[str, Any]:
-        if [item["function"]["name"] for item in tools] == ["rate_danger"]:
-            # The danger rating of a kept case: answered aside, so scripted turns stay the composing ones.
-            self.rated.append(json.loads(messages[1]["content"]))
-            return {"role": "assistant", "content": None, "tool_calls": [
-                {"id": f"r{len(self.rated)}", "type": "function",
-                 "function": {"name": "rate_danger", "arguments": json.dumps(self.rating)}}]}
         self.sent.append({"messages": list(messages), "tool_choice": tool_choice,
                           "tools": [item["function"]["name"] for item in tools]})
         turn = self.turns.pop(0) if self.turns else [(SUBMIT_TOOL, VALID)]

@@ -94,7 +94,7 @@ class ScenarioPlan(BaseModel):
     metrics: dict[str, float | str | bool | None] = Field(default_factory=dict)
     # Numbers the system tuned by simulation after the LLM's submission (structure stays the LLM's).
     tuning: list[str] = Field(default_factory=list)
-    # How hard the incident is to avoid (LOW/MEDIUM/HIGH/CRITICAL), judged by the LLM from the measurements, and why.
+    # How hard the incident is to avoid (LOW/MEDIUM/HIGH/CRITICAL), from its t_avail (app.scenario.check), and why.
     danger_level: str | None = None
     danger_reason: str | None = None
 
