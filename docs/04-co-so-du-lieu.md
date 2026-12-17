@@ -88,7 +88,7 @@ erDiagram
 | Bảng | Mục đích | Cột quan trọng | Ràng buộc, index |
 |---|---|---|---|
 | `builder_sessions` | Phiên sinh | `title`, `title_source` (`USER`/`AUTO`), `prompt`, `catalog_source`, `maps` (JSONB), `tag_names`, `target_count`, `status`, `succeeded_count`, `failed_count`, `errors` (JSONB), `generated_maps` (JSONB), `search_text`, `finished_at` | GIN `gin_trgm_ops` trên `search_text`; GIN `jsonb_path_ops` trên `generated_maps` |
-| `scenario_generations` | Một kịch bản agent sinh ra | `prompt`, `catalog_snapshot_id`, `status`, `generation_mode` (ví dụ `agent2_llm_scenario`), `model`, `result` (JSONB, không có XOSC), `xosc` (text), `xosc_sha256`, `accepted_test_case_id`, `request_hash`, `cache_hit` | Index `request_hash`; `(project_id, created_at)` |
+| `scenario_generations` | Một kịch bản agent sinh ra | `prompt`, `catalog_snapshot_id`, `status`, `generation_mode` (ví dụ `agent_llm_scenario`), `model`, `result` (JSONB, không có XOSC), `xosc` (text), `xosc_sha256`, `accepted_test_case_id`, `request_hash`, `cache_hit` | Index `request_hash`; `(project_id, created_at)` |
 | `agent_calls` | Mỗi lần gọi agent, kể cả lỗi và cache | `kind`, `status`, `error_code`, `generation_id`, `catalog_snapshot_id`, `generation_mode`, `from_form`, `cache_hit`, `llm_source`, `input_tokens`, `output_tokens`, `duration_ms` | Index `(project_id, created_at)` |
 
 Giá trị chuỗi của `agent_calls`:
@@ -295,6 +295,7 @@ Alembic đọc `DATABASE_URL` và bỏ `+asyncpg` ([env.py](../backend/migration
 | `0017_user_llm_credentials` | Thêm `user_llm_credentials` và cột `agent_calls.llm_source`. |
 | `0018_guest_accounts` | Thêm giá trị `GUEST` vào enum `account_status`. |
 | `0019_invalid_verdict` | Thêm giá trị `INVALID` vào enum `run_verdict`. |
+| `0020_agent_generation_mode` | Đổi `generation_mode` `agent2_*` thành `agent_*` trong `scenario_generations`, `agent_calls` và `test_cases.scenario_input`. `audit_logs` giữ giá trị đã ghi. |
 
 Ghi chú:
 

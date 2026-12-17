@@ -1,9 +1,9 @@
-"""Internal endpoints for agent2 (Tầng A: Agent → Backend HTTP → DB).
+"""Internal endpoints for agent (Tầng A: Agent → Backend HTTP → DB).
 
-Reads answer agent2's tool calls from the light JSON keys of a stored snapshot, never the waypoints; each one
-loads only the keys its answer needs. The save endpoint is agent2's last graph node: it stores the validated XOSC
+Reads answer agent's tool calls from the light JSON keys of a stored snapshot, never the waypoints; each one
+loads only the keys its answer needs. The save endpoint is agent's last graph node: it stores the validated XOSC
 as a ScenarioGeneration for the project and user the Backend named in the request. Authenticated with the Agent
-key the Backend already shares with agent2.
+key the Backend already shares with agent.
 """
 from __future__ import annotations
 
@@ -100,7 +100,7 @@ async def read_weather_presets(snapshot_id: int, session: AsyncSession = Depends
 
 
 class SaveTarget(BaseModel):
-    """Who the generation belongs to; set by the Backend when it called agent2, passed back unchanged."""
+    """Who the generation belongs to; set by the Backend when it called agent, passed back unchanged."""
 
     project_id: int = Field(gt=0)
     user_id: int = Field(gt=0)
@@ -112,7 +112,7 @@ class SavedScenario(BaseModel):
     save_to: SaveTarget
     snapshot_id: int = Field(gt=0)
     model_name: str | None = None
-    # agent2's GeneratedScenario: snapshot, site_id, plan, validation, xosc, xosc_sha256...
+    # agent's GeneratedScenario: snapshot, site_id, plan, validation, xosc, xosc_sha256...
     scenario: dict[str, Any]
 
 

@@ -78,7 +78,7 @@ def test_opendrive_version_and_hash_are_kept() -> None:
     assert platform(CatalogSource.WORKER, "0.9.16", "0.9.15", opendrive_info(xml, None))["opendrive"]["version"] == "1.4"
 
 
-def test_agent2_roads_count_in_the_odd_coverage() -> None:
+def test_agent_roads_count_in_the_odd_coverage() -> None:
     assert [ROAD_CATEGORIES[road] for road in ("straight", "curve", "junction_approach", "intersection_4way_approach")] == [
         "straight", "curve", "intersection", "intersection"]
 

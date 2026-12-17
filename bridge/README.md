@@ -140,7 +140,7 @@ Mở CARLA **có cửa sổ** (`./CarlaUE4.sh`) rồi `scenario-forge-bridge run
 4. Đọc báo cáo JSON: `success` → `PASS`/`FAIL`, `CollisionTest.actual` → `collision_count`. Exit code chỉ để tham khảo
    (ScenarioRunner có thể trả 120 dù chạy xong).
 
-Trước mỗi test case (và mỗi lần kiểm tra cho agent2) Bridge dọn world CARLA: tắt synchronous mode, xoá mọi vehicle, walker,
+Trước mỗi test case (và mỗi lần kiểm tra cho agent) Bridge dọn world CARLA: tắt synchronous mode, xoá mọi vehicle, walker,
 sensor còn sót (từ case bị huỷ / quá giờ). Dọn lỗi chỉ ghi log, case vẫn chạy.
 Khi chạy test, một tiến trình con ghi `trace.json` (`trace.v1`: vị trí mọi xe/người đi bộ 10 lần mỗi giây, va chạm của ego,
 TTC/khoảng cách nhỏ nhất) rồi Bridge gửi lên sau `job.completed` để xem lại run. Lỗi trace không làm hỏng test case.

@@ -1,6 +1,6 @@
 from functools import lru_cache
 
-from pydantic import Field, field_validator, model_validator
+from pydantic import AliasChoices, Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -32,11 +32,11 @@ class Settings(BaseSettings):
     # Scenario-generation Agent (agent/ service). Empty URL disables generation endpoints with 503.
     agent_service_url: str = "http://localhost:8100"
     agent_api_key: str = ""
-    # Covers the LLM turns plus, when agent2 checks scenarios on CARLA, one Bridge run per submission.
+    # Covers the LLM turns plus, when agent checks scenarios on CARLA, one Bridge run per submission.
     agent_timeout_seconds: float = 600.0
-    # Bridges open their own socket to agent2 for validate.request (CARLA check with a no-brain ego): the URL as the
-    # Bridge machine reaches agent2 (ws://<host>:8100/v1/bridge/ws), and the secret agent2 verifies tokens with
-    # (agent2's BRIDGE_AGENT_SECRET). Either empty: bridge.welcome offers no agent2 channel.
+    # Bridges open their own socket to agent for validate.request (CARLA check with a no-brain ego): the URL as the
+    # Bridge machine reaches agent (ws://<host>:8100/v1/bridge/ws), and the secret agent verifies tokens with
+    # (agent's BRIDGE_AGENT_SECRET). Either empty: bridge.welcome offers no agent channel.
     agent_bridge_ws_url: str = ""
     bridge_agent_secret: str = ""
     agent_bridge_token_ttl_hours: int = 24
@@ -65,8 +65,9 @@ class Settings(BaseSettings):
     system_llm_enabled: bool | None = None
     # Encrypts users' OpenAI keys at rest; empty = a key derived from JWT_SECRET.
     llm_key_encryption_secret: str = ""
-    # Model the system key generates with (agent2's AGENT2_MODEL_NAME), shown in Cài đặt AI.
-    agent2_model_name: str = "gpt-4o-mini"
+    # Model the system key generates with (agent's AGENT_MODEL_NAME), shown in Cài đặt AI.
+    # AGENT2_MODEL_NAME: the name before the agent2 → agent rename, read until every .env uses the new one.
+    agent_model_name: str = Field(default="gpt-4o-mini", validation_alias=AliasChoices("AGENT_MODEL_NAME", "AGENT2_MODEL_NAME"))
 
     @field_validator("database_url")
     @classmethod

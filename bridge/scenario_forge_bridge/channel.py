@@ -1,5 +1,5 @@
 """Long-lived WebSocket channel to the backend: welcome, heartbeats with the CARLA probe, catalog sync,
-simulator runs (run.assign), reconnect with backoff. The welcome may also start the agent2 channel (agent_link)."""
+simulator runs (run.assign), reconnect with backoff. The welcome may also start the agent channel (agent_link)."""
 from __future__ import annotations
 
 import asyncio
@@ -135,7 +135,7 @@ def _close_detail(exc: ConnectionClosed, opened_at: float | None) -> str:
 
 
 def _apply_agent(state: dict, info: dict | None, executor: RunExecutor, log: Log) -> None:
-    """bridge.welcome's `agent` ({"ws_url", "token"}): keep the agent2 channel running with the latest token."""
+    """bridge.welcome's `agent` ({"ws_url", "token"}): keep the agent channel running with the latest token."""
     state["agent"] = info if info and info.get("ws_url") and info.get("token") else None
     task = state.get("agent_task")
     if state["agent"] is None:

@@ -28,7 +28,7 @@ class FakeBridges:
 
 CRASH = CarlaVerdict(ran=True, collision=True, collision_count=1, scenario_duration_s=6.2)
 MISS = CarlaVerdict(ran=True, collision=False, scenario_duration_s=12.0)
-AWAY = CarlaVerdict(ran=False, code="BRIDGE_NOT_CONNECTED", message="Bridge BRG-1 chưa kết nối agent2.")
+AWAY = CarlaVerdict(ran=False, code="BRIDGE_NOT_CONNECTED", message="Bridge BRG-1 chưa kết nối agent.")
 
 
 def test_tokens_are_signed_for_one_bridge_and_expire() -> None:

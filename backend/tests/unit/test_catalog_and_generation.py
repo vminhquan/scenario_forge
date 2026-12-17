@@ -277,7 +277,7 @@ def test_agent_client_maps_any_composed_scenario(monkeypatch) -> None:
 
     real_client = httpx.AsyncClient
     monkeypatch.setattr(httpx, "AsyncClient", lambda **kwargs: real_client(transport=httpx.MockTransport(handler), **kwargs))
-    client = HttpAgentClient("http://agent2", "key", 5)
+    client = HttpAgentClient("http://agent", "key", 5)
     catalog = {"map_name": "Town01", "carla_version": "0.9.16", "weather_presets": ["ClearNoon"]}
     result = asyncio.run(client.generate(prompt="Xe tải tạt đầu", catalog=catalog, auto_repair=True, seed=1,
                                          constraints={"ego_blueprint": "vehicle.tesla.model3", "actor_type": "truck"},
@@ -285,7 +285,7 @@ def test_agent_client_maps_any_composed_scenario(monkeypatch) -> None:
     request = calls[0][1]
     assert request["selected_snapshots"][0]["ref"] == {"snapshot_id": 42, "map_name": "Town01", "content_hash": "b" * 64}
     assert request["actor_type"] == "truck" and request["ego_blueprint_id"] == "vehicle.tesla.model3"
-    assert result["generation_mode"] == "agent2_llm_scenario" and result["generation_id"] == 7
+    assert result["generation_mode"] == "agent_llm_scenario" and result["generation_id"] == 7
     # The critical actor comes first, so it is the test case's adversary.
     assert [actor["actor_type"] for actor in result["scenario_ir"]["actors"]] == ["truck", "car"]
     assert suggested_metadata(result)["adversary_type"] == "truck"

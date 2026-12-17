@@ -153,7 +153,8 @@ Không có `RESEND_API_KEY`: khi `APP_ENV` là `development` hoặc `test`, Back
 |---|---|---|---|---|
 | `OPENAI_API_KEY` | backend, agent | Key OpenAI của hệ thống | không có | trống |
 | `SYSTEM_LLM_ENABLED` | backend | Hệ thống có cho dùng key chung không. Không đặt: bật khi có `OPENAI_API_KEY`. Workflow deploy tự ghi biến này | không đặt | không có |
-| `AGENT2_MODEL_NAME` | agent, backend | Model của key hệ thống. Backend hiển thị trong Cài đặt AI | `gpt-4o-mini` | `gpt-4o-mini` |
+| `AGENT_MODEL_NAME` | agent, backend | Model của key hệ thống. Backend hiển thị trong Cài đặt AI | `gpt-4o-mini` | `gpt-4o-mini` |
+| `AGENT2_*` (tên cũ) | agent, backend | Tên trước khi đổi agent2 → agent. `docker-compose.yml` và Backend vẫn đọc khi thiếu tên `AGENT_*` tương ứng. NÊN đổi sang `AGENT_*` trong `.env` và secret `ENV_FILE` | — | — |
 | `EMBEDDING_PROVIDER` | backend | `openai` bật embedding. Giá trị khác tắt embedding | `disabled` | `openai` |
 | `EMBEDDING_MODEL` | backend | Model embedding | `text-embedding-3-small` | như mặc định |
 | `EMBEDDING_DIM` | backend | PHẢI là 768 | 768 | 768 |
@@ -175,10 +176,10 @@ Embedding chỉ chạy khi `EMBEDDING_PROVIDER=openai` và key hệ thống đan
 | `BRIDGE_AGENT_SECRET` | backend, agent | Khóa HMAC ký và kiểm tra token Bridge → agent. Trống thì không Bridge nào nối được agent | `""` | placeholder |
 | `AGENT_BRIDGE_WS_URL` | backend | Địa chỉ agent mà máy CARLA truy cập được, gửi cho Bridge trong `bridge.welcome` | `""` | `ws://<lan-ip-of-this-machine>:8100/v1/bridge/ws` |
 | `AGENT_BRIDGE_TOKEN_TTL_HOURS` | backend | Thời hạn token Bridge → agent (giờ) | 24 | không có |
-| `AGENT2_CARLA_VALIDATION` | agent | `off` / `optional` / `required`: kiểm tra kịch bản trên CARLA | `optional` | `optional` |
-| `AGENT2_CARLA_VALIDATION_TIMEOUT_S` | agent | Giới hạn một lần chạy kiểm tra (giây) | 120 | không có |
-| `AGENT2_LOG_LEVEL` | agent | `INFO`: mọi lượt LLM, tool call, kết quả. `DEBUG`: thêm system prompt và XOSC | `INFO` | không có |
-| `AGENT2_LOG_MAX_CHARS` | agent | Độ dài tối đa của một giá trị trong log. 0 = không cắt | 4000 | không có |
+| `AGENT_CARLA_VALIDATION` | agent | `off` / `optional` / `required`: kiểm tra kịch bản trên CARLA | `optional` | `optional` |
+| `AGENT_CARLA_VALIDATION_TIMEOUT_S` | agent | Giới hạn một lần chạy kiểm tra (giây) | 120 | không có |
+| `AGENT_LOG_LEVEL` | agent | `INFO`: mọi lượt LLM, tool call, kết quả. `DEBUG`: thêm system prompt và XOSC | `INFO` | không có |
+| `AGENT_LOG_MAX_CHARS` | agent | Độ dài tối đa của một giá trị trong log. 0 = không cắt | 4000 | không có |
 
 ### Phiên chạy, máy CARLA mặc định, giới hạn kích thước
 
@@ -232,7 +233,7 @@ Cấu hình khác của Bridge (server, CARLA host/port, runner) nằm trong `co
 
 - Công cụ: Alembic. URL lấy từ `DATABASE_URL` qua `get_settings()`, bỏ `+asyncpg` ([migrations/env.py](../backend/migrations/env.py)).
 - Service `migrate` chạy `alembic upgrade head` mỗi lần `docker compose up`. `backend` chỉ khởi động khi `migrate` thoát thành công.
-- Revision mới nhất: `0019_invalid_verdict`. Danh sách migration: [04](04-co-so-du-lieu.md).
+- Revision mới nhất: `0020_agent_generation_mode`. Danh sách migration: [04](04-co-so-du-lieu.md).
 
 | Việc | Lệnh |
 |---|---|
@@ -464,7 +465,7 @@ docker compose -f docker-compose.yml exec backend python -m app.register_shared_
 |---|---|---|---|
 | `GET /health/live` | backend | `{"status": "ok"}` | Tiến trình trả lời HTTP |
 | `GET /health/ready` | backend | `{"status": "ready"}` | Tiến trình trả lời HTTP. Endpoint không truy vấn cơ sở dữ liệu |
-| `GET /health` | agent | `{"status": "ok", "model": <AGENT2_MODEL_NAME>}` | Tiến trình trả lời HTTP. Endpoint không gọi OpenAI hay Backend |
+| `GET /health` | agent | `{"status": "ok", "model": <AGENT_MODEL_NAME>}` | Tiến trình trả lời HTTP. Endpoint không gọi OpenAI hay Backend |
 | `GET /` | frontend | Trang HTML | Next.js trả lời |
 
 Nguồn: [backend/app/main.py](../backend/app/main.py), [agent/app/api.py](../agent/app/api.py).

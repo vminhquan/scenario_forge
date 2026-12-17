@@ -57,7 +57,7 @@ Thuật ngữ dùng trong tài liệu này theo [README](README.md): kịch bả
 |---|---|---|
 | `POST /v1/builder/run` | Backend (module builder) | Chạy một phiên sinh. Trả luồng sự kiện NDJSON |
 | `POST /v1/scenarios/generate` | Backend (module generation) | Sinh một kịch bản. Trả `GenerationResponse` |
-| `GET /health` | Docker healthcheck | Trả `{"status": "ok", "model": <AGENT2_MODEL_NAME>}` |
+| `GET /health` | Docker healthcheck | Trả `{"status": "ok", "model": <AGENT_MODEL_NAME>}` |
 | `WS /v1/bridge/ws` | Bridge | Kênh để agent gửi `validate.request` tới Bridge |
 
 ### 3.2. Xác thực và kiểm tra trước khi chạy
@@ -500,7 +500,7 @@ Code: `render_xosc` trong [render.py](../agent/app/scenario/render.py). Đầu v
 
 | Phần XOSC | Nội dung |
 |---|---|
-| `FileHeader` | `revMajor=1`, `revMinor=0`, `author="Scenario Forge agent2"` |
+| `FileHeader` | `revMajor=1`, `revMinor=0`, `author="Scenario Forge agent"` |
 | `ParameterDeclarations` | `critical_actor` (string) và `incident_start_s` (double). Storyboard không dùng hai tham số này |
 | `RoadNetwork/LogicFile` | Tên map |
 | `Entities` | Ego tên `hero` (property `type=ego_vehicle`); mỗi tác nhân một `ScenarioObject` tên theo id, property `type=simulation` |
@@ -551,7 +551,7 @@ Giao thức (`bridges.py`):
 
 Agent chờ `timeout_s + WAIT_MARGIN_S` (60 s). Phía Bridge chạy XOSC với ego không phản ứng và chấm theo `critical_actor`: `collision = true` chỉ khi vật đầu tiên ego va chạm là tác nhân gây sự cố. Chi tiết phía Bridge: [07-bridge-va-chay-kich-ban.md](07-bridge-va-chay-kich-ban.md).
 
-Chế độ `AGENT2_CARLA_VALIDATION`:
+Chế độ `AGENT_CARLA_VALIDATION`:
 
 | Chế độ | Không có `validator_bridge_uid` | Bridge không trả kết quả (`BRIDGE_NOT_CONNECTED`, `VALIDATION_TIMEOUT`, `BRIDGE_DISCONNECTED`) |
 |---|---|---|
@@ -613,7 +613,7 @@ Chọn key và model (`from_settings` trong [client.py](../agent/app/llm/client.
 | Request có `llm` | Key | Model |
 |---|---|---|
 | Có | `llm.api_key` của người dùng | `llm.model` người dùng chọn |
-| Không | `OPENAI_API_KEY` của agent | `AGENT2_MODEL_NAME` (mặc định `gpt-4o-mini`) |
+| Không | `OPENAI_API_KEY` của agent | `AGENT_MODEL_NAME` (mặc định `gpt-4o-mini`) |
 
 Backend quyết định có gửi `llm` hay không (`resolve` trong [llm/service.py](../backend/app/modules/llm/service.py)). Chi tiết: [03-backend.md](03-backend.md).
 
@@ -644,14 +644,14 @@ Agent đọc biến môi trường và file `.env` ở thư mục gốc repo (`S
 | Biến | Mặc định | Ý nghĩa |
 |---|---|---|
 | `OPENAI_API_KEY` | rỗng | Key hệ thống |
-| `AGENT2_MODEL_NAME` | `gpt-4o-mini` | Model dùng với key hệ thống |
+| `AGENT_MODEL_NAME` | `gpt-4o-mini` | Model dùng với key hệ thống |
 | `AGENT_API_KEY` | rỗng | Khóa Backend gửi trong `X-API-Key`; agent cũng gửi khóa này khi gọi Backend. Rỗng: agent không kiểm tra |
 | `BACKEND_URL` | rỗng | URL Backend, ví dụ `http://backend:8000`. Bắt buộc để sinh |
 | `BRIDGE_AGENT_SECRET` | rỗng | Secret kiểm tra token Bridge. PHẢI trùng `BRIDGE_AGENT_SECRET` của Backend |
-| `AGENT2_CARLA_VALIDATION` | `optional` | `off`, `optional`, `required` (mục 13) |
-| `AGENT2_CARLA_VALIDATION_TIMEOUT_S` | 120 | Giới hạn một lần chạy ScenarioRunner trên Bridge (s) |
-| `AGENT2_LOG_LEVEL` | `INFO` | `INFO`: mọi lượt LLM, tool, kiểm tra. `DEBUG`: thêm prompt hệ thống và XOSC |
-| `AGENT2_LOG_MAX_CHARS` | 4000 | Độ dài tối đa một giá trị trong log. 0: không cắt |
+| `AGENT_CARLA_VALIDATION` | `optional` | `off`, `optional`, `required` (mục 13) |
+| `AGENT_CARLA_VALIDATION_TIMEOUT_S` | 120 | Giới hạn một lần chạy ScenarioRunner trên Bridge (s) |
+| `AGENT_LOG_LEVEL` | `INFO` | `INFO`: mọi lượt LLM, tool, kiểm tra. `DEBUG`: thêm prompt hệ thống và XOSC |
+| `AGENT_LOG_MAX_CHARS` | 4000 | Độ dài tối đa một giá trị trong log. 0: không cắt |
 | `PORT` | 8100 | Cổng uvicorn trong [Dockerfile](../agent/Dockerfile) |
 
 Biến phía Backend liên quan: `AGENT_SERVICE_URL`, `AGENT_API_KEY`, `AGENT_BRIDGE_WS_URL`, `BRIDGE_AGENT_SECRET`, `agent_timeout_seconds` (mặc định 600 s) trong [config.py](../backend/app/shared/config.py). Chi tiết vận hành: [09-van-hanh.md](09-van-hanh.md).
@@ -660,7 +660,7 @@ Agent PHẢI chạy một worker uvicorn (`--workers 1`). `BridgeRegistry` giữ
 
 ## 18. Log, kiểm thử, eval
 
-Log: logger `agent2` ghi ra stdout ([logs.py](../agent/app/logs.py)). Mỗi dòng có `session_id`. Nội dung log viết bằng tiếng Việt.
+Log: logger `agent` ghi ra stdout ([logs.py](../agent/app/logs.py)). Mỗi dòng có `session_id`. Nội dung log viết bằng tiếng Việt.
 
 Kiểm thử: thư mục [agent/tests/](../agent/tests/). CI chạy trong thư mục `agent/`: `ruff check .` rồi `pytest`. Chi tiết: [10-kiem-thu.md](10-kiem-thu.md).
 

@@ -40,7 +40,7 @@ GenerationCreate.model_rebuild()
 
 
 class GenerationRefine(BaseModel):
-    """Legacy structured form; agent2 reports UNSUPPORTED_FORM until a cut-in form is defined."""
+    """Legacy structured form; agent reports UNSUPPORTED_FORM until a cut-in form is defined."""
 
     spec: dict[str, Any]
     catalog_source: Literal["DEFAULT", "PROJECT"] = "DEFAULT"

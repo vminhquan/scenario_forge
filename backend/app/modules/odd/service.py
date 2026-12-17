@@ -15,7 +15,7 @@ from app.shared.infrastructure.models import CarlaCatalogSnapshot, OddProfile
 ROAD_CATEGORIES = {
     "intersection_4way": "intersection", "intersection_3way": "intersection", "urban_straight": "straight",
     "urban_curve": "curve", "highway_straight": "highway", "highway_merge": "highway",
-    # agent2 CasePlan.road, written as scenario_ir.ego.road_type by generation/agent_client.py.
+    # agent CasePlan.road, written as scenario_ir.ego.road_type by generation/agent_client.py.
     "straight": "straight", "curve": "curve", "junction_approach": "intersection", "intersection_4way_approach": "intersection",
 }
 

@@ -540,7 +540,7 @@ async def bridge_socket(websocket: WebSocket) -> None:
             welcome = {"type": "bridge.welcome", "bridge_uid": bridge.uid, "shared": bridge.is_shared,
                        "connections": [item.model_dump(mode="json") for item in connections]}
             if link := agent_link(bridge.uid):
-                # The Bridge's own channel to agent2: generated XOSC are checked on its CARLA without this server.
+                # The Bridge's own channel to agent: generated XOSC are checked on its CARLA without this server.
                 welcome["agent"] = link
             await websocket.send_json(welcome)
             await publish_bridge_status(session, bridge, "bridge.online")

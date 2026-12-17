@@ -153,7 +153,7 @@ class BridgeJobFailed(BaseModel):
 
 # ADS a Simulator run can put in the ego's seat. The Bridge maps each id to a ScenarioRunner controller
 # (scenario_forge_bridge.runner.ADS_CONTROLLERS); to add one: an id in AdsId, an entry here and the controller on the
-# Bridge. `shared`: the shared default machine offers it too. Validation runs for agent2 never use one (no-brain ego).
+# Bridge. `shared`: the shared default machine offers it too. Validation runs for agent never use one (no-brain ego).
 AdsId = Literal["simple"]
 ADS_OPTIONS: dict[str, dict[str, Any]] = {
     "simple": {

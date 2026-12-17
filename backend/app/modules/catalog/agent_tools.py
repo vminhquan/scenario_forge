@@ -1,4 +1,4 @@
-"""Read-only answers for agent2's tool calls, computed from the light part of a stored catalog snapshot.
+"""Read-only answers for agent's tool calls, computed from the light part of a stored catalog snapshot.
 
 Each tool answers one small question (a summary, a site search, one section of one site, vehicles, weather) so the
 LLM only pulls what it needs into its context. Answers are top-N and rounded; unknown values stay null with a

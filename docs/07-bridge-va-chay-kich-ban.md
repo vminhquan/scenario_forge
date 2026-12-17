@@ -313,7 +313,7 @@ Phía agent ([agent/app/bridges.py](../agent/app/bridges.py)):
 
 - Agent chờ `timeout_s + WAIT_MARGIN_S` (60 s).
 - Không có câu trả lời thì agent tạo `CarlaVerdict(ran=False)` với mã `BRIDGE_NOT_CONNECTED`, `VALIDATION_TIMEOUT` hoặc `BRIDGE_DISCONNECTED`.
-- Biến `AGENT2_CARLA_VALIDATION` (`off`, `optional`, `required`; mặc định `optional`) quyết định agent làm gì khi không có phán quyết. Xem [06](06-agent-sinh-kich-ban.md).
+- Biến `AGENT_CARLA_VALIDATION` (`off`, `optional`, `required`; mặc định `optional`) quyết định agent làm gì khi không có phán quyết. Xem [06](06-agent-sinh-kich-ban.md).
 
 ## 7. Vòng đời phiên chạy và job
 

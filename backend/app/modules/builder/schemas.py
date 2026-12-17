@@ -31,8 +31,8 @@ class BuilderSessionCreate(BaseModel):
     ego_vehicle_code: str | None = Field(default=None, min_length=1, max_length=255)
     maps: list[BuilderMapOptions] = Field(min_length=1, max_length=20)
     tag_names: list[str] = Field(default_factory=list, max_length=20)
-    # Difficulty levels the cases spread over (agent2 reaches each by t_avail); copied onto every map like the ego.
-    # How many cases there are is agent2's: the pairwise table of what the description leaves open.
+    # Difficulty levels the cases spread over (agent reaches each by t_avail); copied onto every map like the ego.
+    # How many cases there are is agent's: the pairwise table of what the description leaves open.
     difficulty_levels: list[DangerLevel] = Field(default_factory=lambda: [DangerLevel.HIGH], min_length=1, max_length=4)
 
     @field_validator("maps")

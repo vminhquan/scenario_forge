@@ -1,6 +1,6 @@
-"""trace.v1 of the CARLA validation run (no-brain ego) that agent2 got from the Bridge: the test case preview.
+"""trace.v1 of the CARLA validation run (no-brain ego) that agent got from the Bridge: the test case preview.
 
-agent2 sends it base64(gzip(json)) with the saved scenario; it is kept as a TRACE artifact and its id goes into
+agent sends it base64(gzip(json)) with the saved scenario; it is kept as a TRACE artifact and its id goes into
 result.validation.carla.trace_artifact_id, which save_generation_as_case copies into scenario_input.
 """
 from __future__ import annotations

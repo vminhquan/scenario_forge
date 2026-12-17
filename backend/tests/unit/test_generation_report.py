@@ -20,14 +20,14 @@ def test_valid_needs_guardrail_and_schema() -> None:
     assert is_valid(result()) and not is_valid(result(valid=False)) and not is_valid(result(schema=False))
 
 
-def test_agent2_results_are_valid_without_a_schema_check_and_carla_decides_when_it_ran() -> None:
-    agent2 = {"validation": {"is_valid": True, "carla": None}, "xosc_validation": {"well_formed": True, "schema_checked": False}}
-    assert is_valid(agent2)  # before: always invalid (no schema_valid key), the dashboard showed 0
-    crashed = {**agent2, "validation": {"is_valid": True, "carla": {"ran": True, "collision": True}}}
-    missed = {**agent2, "validation": {"is_valid": True, "carla": {"ran": True, "collision": False}}}
-    skipped = {**agent2, "validation": {"is_valid": True, "carla": {"ran": False, "code": "BRIDGE_NOT_CONNECTED"}}}
+def test_agent_results_are_valid_without_a_schema_check_and_carla_decides_when_it_ran() -> None:
+    agent = {"validation": {"is_valid": True, "carla": None}, "xosc_validation": {"well_formed": True, "schema_checked": False}}
+    assert is_valid(agent)  # before: always invalid (no schema_valid key), the dashboard showed 0
+    crashed = {**agent, "validation": {"is_valid": True, "carla": {"ran": True, "collision": True}}}
+    missed = {**agent, "validation": {"is_valid": True, "carla": {"ran": True, "collision": False}}}
+    skipped = {**agent, "validation": {"is_valid": True, "carla": {"ran": False, "code": "BRIDGE_NOT_CONNECTED"}}}
     assert is_valid(crashed) and not is_valid(missed) and is_valid(skipped)
-    report = build_report([], [{"result": r, "generation_mode": "agent2_llm_scenario", "day": "2026-10-15"} for r in (agent2, crashed, missed)],
+    report = build_report([], [{"result": r, "generation_mode": "agent_llm_scenario", "day": "2026-10-15"} for r in (agent, crashed, missed)],
                           [], None, 0, 0)
     assert report["valid"] == 2 and report["invalid_reasons"] == {"NO_COLLISION_IN_CARLA": 1}
 

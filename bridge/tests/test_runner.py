@@ -401,7 +401,7 @@ def test_validate_waits_for_a_test_run_holding_carla(cfg) -> None:
     assert asyncio.run(asyncio.wait_for(main(), 30)) == ["run done", "validated"]
 
 
-# XOSC with an ego and its Init, as agent2 renders them (the minimal XOSC above has neither).
+# XOSC with an ego and its Init, as agent renders them (the minimal XOSC above has neither).
 EGO_XOSC = XOSC.replace("<RoadNetwork>", """<Entities>
   <ScenarioObject name="hero"><Vehicle name="vehicle.audi.a2" vehicleCategory="car"><Properties>
     <Property name="type" value="ego_vehicle"/><Property name="role_name" value="hero"/></Properties></Vehicle></ScenarioObject>

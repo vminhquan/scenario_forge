@@ -107,7 +107,7 @@ async def health_ready() -> dict[str, str]:
     return {"status": "ready"}
 
 
-# Account, project list/administration, the Bridge device endpoints and agent2's catalog reads are not inside one project.
+# Account, project list/administration, the Bridge device endpoints and agent's catalog reads are not inside one project.
 for router in (auth_router, project_router, bridge_public_router, catalog_internal_router, llm_router):
     app.include_router(router, prefix=settings.api_prefix)
 

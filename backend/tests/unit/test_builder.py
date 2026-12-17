@@ -160,7 +160,7 @@ async def test_events_become_saved_cases_errors_and_a_finished_session(monkeypat
     assert [item[:2] for item in saved] == [(2, "Town03"), (3, "Town03")] and saved[0][2] == {"Town03": 7}
     assert errors == [{"variant_no": 1, "map_code": "Town03", "code": "NO_VALID_PLAN", "message": "TTC 4 s"}]
     assert finished == [1] and [call["kind"] for call in calls] == ["PLAN", "GENERATE"]
-    assert agent.payloads[0]["difficulty_levels"] == []  # the session predates the choice: agent2's default
+    assert agent.payloads[0]["difficulty_levels"] == []  # the session predates the choice: agent's default
 
     # The planner refused the description: one session-level error, no case.
     saved.clear(), errors.clear()

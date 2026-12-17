@@ -32,7 +32,7 @@ Log = Callable[[str], None]
 Send = Callable[[dict], Awaitable[None]]
 
 # Who drives the ego in a test run: run.assign's `ads`, picked on the Test Suite screen (backend ADS_OPTIONS; None for
-# older runs). Validation runs for agent2 always use NO_BRAIN: ScenarioRunner's default NpcVehicleControl keeps the
+# older runs). Validation runs for agent always use NO_BRAIN: ScenarioRunner's default NpcVehicleControl keeps the
 # lane and the scenario's speed and never reacts.
 # ScenarioRunner v0.9.15/16 refuses --agent with --openscenario ("Agents are currently only compatible with route
 # scenarios"), so an ADS is one of its OpenSCENARIO controllers, assigned to the ego in the Init (ControllerAction).
@@ -686,7 +686,7 @@ def parse_result(workdir: Path, exit_code: int | None, wall_ms: int) -> Outcome:
 
 
 def incident_facts(xosc: str) -> tuple[str | None, float | None]:
-    """(critical_actor, incident_start_s) from the XOSC's global parameters (agent2 render.py); None in older files."""
+    """(critical_actor, incident_start_s) from the XOSC's global parameters (agent render.py); None in older files."""
     try:
         root = ET.fromstring(xosc)
     except ET.ParseError:
@@ -946,7 +946,7 @@ class RunExecutor:
         # Reports not yet acknowledged by the backend, in send order: re-sent after every reconnect so a
         # dropped socket never loses a result (the backend handles repeats idempotently).
         self.unacked: dict[tuple, dict] = {}
-        # One scenario at a time on this CARLA: test runs (queue) and agent2's validate.request share it.
+        # One scenario at a time on this CARLA: test runs (queue) and agent's validate.request share it.
         self.carla = asyncio.Lock()
 
     @staticmethod
@@ -1122,7 +1122,7 @@ class RunExecutor:
                 "duration_ms": outcome.duration_ms, "metrics": outcome.metrics}
 
     async def validate(self, message: dict) -> dict:
-        """validate.request from agent2: run a just-generated XOSC once with the no-brain ego (it only keeps its lane
+        """validate.request from agent: run a just-generated XOSC once with the no-brain ego (it only keeps its lane
         and speed) and report whether it collided. Never raises: problems come back as status "error"."""
         request_id = str(message.get("request_id") or "")
         name = re.sub(r"[^A-Za-z0-9_-]", "", request_id)[:32] or "request"
@@ -1134,13 +1134,13 @@ class RunExecutor:
             if problems:
                 raise CaseFailed("RUNNER_NOT_READY", "; ".join(problems))
             if self.carla.locked():
-                self.log(f"Kiểm tra kịch bản {name[:8]} cho agent2: đợi lượt chạy đang dùng CARLA…")
+                self.log(f"Kiểm tra kịch bản {name[:8]} cho agent: đợi lượt chạy đang dùng CARLA…")
             async with self.carla:
                 probe = await asyncio.to_thread(probe_carla_rpc, self.cfg)
                 if not probe.reachable:
                     raise CaseFailed("CARLA_UNREACHABLE", f"Không kết nối được CARLA {probe.host}:{probe.port}: {probe.error}")
                 await self._match_runtime(probe)
-                self.log(f"Kiểm tra kịch bản {name[:8]} cho agent2 (ego không phản ứng)…")
+                self.log(f"Kiểm tra kịch bản {name[:8]} cho agent (ego không phản ứng)…")
                 case = {"case_key": "validate", "test_case_id": name, "xosc": xosc, "timeout_s": message.get("timeout_s") or 120}
                 # Validations run one at a time: one folder keeps the last run for diagnosis without piling up.
                 workdir = config_store.config_dir() / "validations" / "latest"
@@ -1151,7 +1151,7 @@ class RunExecutor:
         except CaseFailed as exc:
             self.log(f"  ✗ kiểm tra {name[:8]}: {exc.code}")
             return {"status": "error", "error_code": exc.code, "error_message": (exc.message or None) and exc.message[-4000:]}
-        except Exception as exc:  # noqa: BLE001 - agent2 is waiting for an answer
+        except Exception as exc:  # noqa: BLE001 - agent is waiting for an answer
             self.log(f"  ✗ kiểm tra {name[:8]}: {exc}")
             return {"status": "error", "error_code": "BRIDGE_ERROR", "error_message": f"{type(exc).__name__}: {exc}"[:4000]}
         # Valid only when the no-brain ego collides with the critical actor (judge: FAIL), not with a guard rail.

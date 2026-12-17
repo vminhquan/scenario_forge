@@ -7,7 +7,7 @@ import { Icon } from "@/shared/ui/icons";
 export type MapOptions = Omit<BuilderMapOptions, "map_code" | "catalog_snapshot_id">;
 
 const EGO_GROUPS: Record<string, string> = { car: "Ô tô", van: "Xe van", truck: "Xe tải", bus: "Xe buýt" };
-// Agent2 only drives a car ego (the Backend rejects any other pick).
+// Agent only drives a car ego (the Backend rejects any other pick).
 const EGO_BASE_TYPES = ["car"];
 
 export const emptyMapOptions = (): MapOptions => ({

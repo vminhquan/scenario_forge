@@ -1,4 +1,4 @@
-"""Backend adapter to agent2's catalog-grounded scenario generation API (scenarios composed by its LLM)."""
+"""Backend adapter to agent's catalog-grounded scenario generation API (scenarios composed by its LLM)."""
 from __future__ import annotations
 
 import hashlib
@@ -30,13 +30,13 @@ class AgentPort(Protocol):
 
 
 def selected_snapshot(snapshot_id: int, map_name: str, content_hash: str | None, catalog: dict[str, Any]) -> dict[str, Any]:
-    """One map's CARLA data as agent2 receives it (contracts.SelectedSnapshot)."""
+    """One map's CARLA data as agent receives it (contracts.SelectedSnapshot)."""
     ref_hash = content_hash or catalog.get("content_hash") or hashlib.sha256(json.dumps(catalog, sort_keys=True).encode()).hexdigest()
     return {"ref": {"snapshot_id": snapshot_id, "map_name": map_name, "content_hash": ref_hash}, "catalog": catalog}
 
 
 def scenario_result(scenario: dict[str, Any], catalog: dict[str, Any], model_name: str | None) -> dict[str, Any]:
-    """One agent2 scenario as a ScenarioGeneration result (with the XOSC under "xosc").
+    """One agent scenario as a ScenarioGeneration result (with the XOSC under "xosc").
 
     The plan is whatever the LLM composed: an ego and any vehicles with timed actions. The critical actor comes first
     in scenario_ir.actors, so it is the test case's adversary."""
@@ -66,13 +66,13 @@ def scenario_result(scenario: dict[str, Any], catalog: dict[str, Any], model_nam
         "expected_outcome": {"expected_verdict": "COLLISION_EXPECTED" if plan.get("expected") == "collision" else "UNKNOWN"},
     }
     return {
-        "generation_mode": "agent2_llm_scenario", "model": model_name,
+        "generation_mode": "agent_llm_scenario", "model": model_name,
         "scenario_ir": ir, "interpretation": {"scenario_type": "llm_composed", "title": plan.get("title")},
-        # carla: the no-brain ego run on the project's Bridge (None when agent2 did not check on CARLA).
+        # carla: the no-brain ego run on the project's Bridge (None when agent did not check on CARLA).
         "validation": {"is_valid": True, "verdict": "VALID", "issues": [], "incident": metrics,
                        "carla": scenario.get("carla_validation")},
         "threat_score": {},
-        # How hard the incident is to avoid, judged by agent2's LLM from the measurements (None when it gave no rating).
+        # How hard the incident is to avoid, judged by agent's LLM from the measurements (None when it gave no rating).
         "danger": {"level": plan.get("danger_level"), "reason": plan.get("danger_reason")} if plan.get("danger_level") else None,
         # The planner's frame of the case (test scenario + test objective); None from callers without a plan.
         "case_plan": scenario.get("case_plan"),
@@ -96,9 +96,9 @@ class HttpAgentClient:
         content_hash: str | None = None, environment_code: str | None = None, save_to: dict[str, Any] | None = None,
         validator_bridge_uid: str | None = None, llm: dict[str, str] | None = None,
     ) -> dict[str, Any]:
-        """`save_to` (project, user, request hash) lets agent2's save node store the result through the internal
+        """`save_to` (project, user, request hash) lets agent's save node store the result through the internal
         endpoint; the answer then carries the stored `generation_id`. `validator_bridge_uid`: the project's Bridge,
-        on whose CARLA agent2 checks that the no-brain ego collides before saving."""
+        on whose CARLA agent checks that the no-brain ego collides before saving."""
         selected = constraints or {}
         raw = json.dumps([prompt, catalog.get("map_name"), seed, selected], sort_keys=True, ensure_ascii=False)
         session_id = hashlib.sha256(raw.encode()).hexdigest()[:24]
@@ -119,16 +119,16 @@ class HttpAgentClient:
             "ego_blueprint_id": selected.get("ego_blueprint"),
             "weather_preset": weather_preset,
             "weather_conditions": conditions, "lighting": lighting,
-            # The kind of road user the form locked for the actor causing the incident; agent2 checks it.
+            # The kind of road user the form locked for the actor causing the incident; agent checks it.
             "actor_type": selected.get("actor_type"),
             "save_to": save_to,
             "validator_bridge_uid": validator_bridge_uid,
-            # The user's own OpenAI key and model (Cài đặt AI); None: agent2 uses the system's.
+            # The user's own OpenAI key and model (Cài đặt AI); None: agent uses the system's.
             "llm": llm,
         }
         response = await self._post("/v1/scenarios/generate", payload)
         if not response.get("scenarios"):
-            raise GenerationRejected("Agent2 không sinh được kịch bản hợp lệ.", response, "NO_VALID_SCENARIO")
+            raise GenerationRejected("Agent không sinh được kịch bản hợp lệ.", response, "NO_VALID_SCENARIO")
         scenario = response["scenarios"][0]
         result = scenario_result(scenario, catalog, response.get("model_name"))
         result["usage"] = response.get("usage", {})
@@ -137,7 +137,7 @@ class HttpAgentClient:
         return result
 
     async def refine(self, *, spec: dict[str, Any], catalog: dict[str, Any], seed: int | None) -> dict[str, Any]:
-        raise GenerationRejected("Biểu mẫu refine cũ chưa có hợp đồng tương ứng cho tình huống tạt đầu của agent2.", {}, "UNSUPPORTED_FORM")
+        raise GenerationRejected("Biểu mẫu refine cũ chưa có hợp đồng tương ứng cho tình huống tạt đầu của agent.", {}, "UNSUPPORTED_FORM")
 
     async def profile(self, *, catalog: dict[str, Any]) -> dict[str, Any]:
         tags = {tag for site in catalog.get("cut_in_sites") or [] for tag in site.get("location_tags", [])}
@@ -148,9 +148,9 @@ class HttpAgentClient:
         return {"title": description.strip().splitlines()[0][:80] or "Xe máy tạt đầu ô tô"}
 
     async def builder_run(self, payload: dict[str, Any]) -> AsyncIterator[dict[str, Any]]:
-        """A Test Case Builder session run by agent2 (its planner, then every case): the NDJSON events as they come.
+        """A Test Case Builder session run by agent (its planner, then every case): the NDJSON events as they come.
 
-        agent2 sends a heartbeat at least every 15 s, so the read timeout only trips when it is really stuck."""
+        agent sends a heartbeat at least every 15 s, so the read timeout only trips when it is really stuck."""
         headers = {"X-API-Key": self.api_key} if self.api_key else {}
         timeout = httpx.Timeout(self.timeout_seconds, connect=10.0)
         try:
@@ -185,7 +185,7 @@ class HttpAgentClient:
         error = _agent_error(response)
         if response.status_code == 422:
             raise GenerationRejected(error.get("message") or "The Agent could not generate this scenario", error.get("details") or {}, error.get("code"))
-        # 401 means the Backend and Agent keys differ: a deployment problem, not the user's. A 503 carries agent2's
+        # 401 means the Backend and Agent keys differ: a deployment problem, not the user's. A 503 carries agent's
         # reason (e.g. the OpenAI account has no credit left), shown as is.
         reason = f": {error['message']}" if error.get("message") else ""
         raise AgentUnavailable(f"The scenario Agent failed ({response.status_code}: {error.get('code', 'UNKNOWN')}){reason}")

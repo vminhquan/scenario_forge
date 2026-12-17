@@ -1,6 +1,6 @@
 """Users' own OpenAI key and model (Cài đặt AI, docs/03-backend.md).
 
-The key is encrypted at rest (Fernet), checked against OpenAI when saved, decrypted only to be sent to agent2 with one
+The key is encrypted at rest (Fernet), checked against OpenAI when saved, decrypted only to be sent to agent with one
 generation request, and never returned to a client, logged or audited.
 """
 from __future__ import annotations
@@ -23,7 +23,7 @@ from app.shared.domain.errors import Conflict, DomainError, TooManyRequests, Val
 from app.shared.infrastructure.models import AccountStatus, AgentCall, User, UserLlmCredential
 
 OPENAI_MODELS_URL = "https://api.openai.com/v1/models"
-# Offered in the model field; any other id may be typed. agent2 needs tool calling with parallel calls.
+# Offered in the model field; any other id may be typed. agent needs tool calling with parallel calls.
 SUGGESTED_MODELS = ["gpt-4o-mini", "gpt-4o", "gpt-4.1-mini", "gpt-4.1", "gpt-4.1-nano"]
 # Models listed by /v1/models that cannot chat with tools (audio, images, embeddings...).
 NOT_CHAT = ("audio", "realtime", "transcribe", "tts", "image", "embedding", "moderation", "search", "instruct", "dall-e", "whisper", "davinci", "babbage")
@@ -136,7 +136,7 @@ def view(row: UserLlmCredential | None, guest_left: int | None = None) -> dict[s
         "model": row.model if row else None,
         "validated_at": row.validated_at if row else None,
         "source": source,
-        "effective_model": row.model if row else settings.agent2_model_name if system else None,
+        "effective_model": row.model if row else settings.agent_model_name if system else None,
         "suggested_models": SUGGESTED_MODELS,
         # Guests only: generations left on the system key (None for members).
         "guest_quota_left": guest_left,

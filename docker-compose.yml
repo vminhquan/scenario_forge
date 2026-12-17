@@ -47,23 +47,24 @@ services:
 
   agent:
     build: ./agent
-    # Agent2 receives selected CARLA snapshots from the Backend; no database access. Its tool calls read
+    # Agent receives selected CARLA snapshots from the Backend; no database access. Its tool calls read
     # the stored snapshots back through the Backend's internal catalog endpoints.
     environment:
       APP_ENV: ${APP_ENV:-development}
       AGENT_API_KEY: ${AGENT_API_KEY:-}
       BACKEND_URL: http://backend:8000
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
-      AGENT2_MODEL_NAME: ${AGENT2_MODEL_NAME:-gpt-4o-mini}
+      # AGENT2_*: the names before the agent2 → agent rename, read until every .env uses AGENT_*.
+      AGENT_MODEL_NAME: ${AGENT_MODEL_NAME:-${AGENT2_MODEL_NAME:-gpt-4o-mini}}
       # INFO: every LLM turn, tool call and result; DEBUG adds the system prompt and the XOSC.
-      AGENT2_LOG_LEVEL: ${AGENT2_LOG_LEVEL:-INFO}
-      AGENT2_LOG_MAX_CHARS: ${AGENT2_LOG_MAX_CHARS:-4000}
+      AGENT_LOG_LEVEL: ${AGENT_LOG_LEVEL:-${AGENT2_LOG_LEVEL:-INFO}}
+      AGENT_LOG_MAX_CHARS: ${AGENT_LOG_MAX_CHARS:-${AGENT2_LOG_MAX_CHARS:-4000}}
       # CARLA check of each valid scenario on the project's Bridge (no-brain ego must collide): off | optional | required.
       # Bridges dial ws://<this host>:8100/v1/bridge/ws with a token the Backend signs with the same secret
       # (Backend: AGENT_BRIDGE_WS_URL + BRIDGE_AGENT_SECRET in .env). Empty secret: no Bridge can connect.
       BRIDGE_AGENT_SECRET: ${BRIDGE_AGENT_SECRET:-}
-      AGENT2_CARLA_VALIDATION: ${AGENT2_CARLA_VALIDATION:-optional}
-      AGENT2_CARLA_VALIDATION_TIMEOUT_S: ${AGENT2_CARLA_VALIDATION_TIMEOUT_S:-120}
+      AGENT_CARLA_VALIDATION: ${AGENT_CARLA_VALIDATION:-${AGENT2_CARLA_VALIDATION:-optional}}
+      AGENT_CARLA_VALIDATION_TIMEOUT_S: ${AGENT_CARLA_VALIDATION_TIMEOUT_S:-${AGENT2_CARLA_VALIDATION_TIMEOUT_S:-120}}
     # Published (not only exposed): the Bridge runs on the CARLA machine and connects here directly.
     ports:
       - "8100:8100"

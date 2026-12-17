@@ -53,7 +53,7 @@ class GenerationRequest(BaseModel):
     save_to: SaveTarget | None = None
     # The project's Bridge: a valid scenario runs on its CARLA (no-brain ego) before the save. None: no CARLA check.
     validator_bridge_uid: str | None = Field(default=None, max_length=64)
-    # The user's own key and model; None: the service's OPENAI_API_KEY / AGENT2_MODEL_NAME.
+    # The user's own key and model; None: the service's OPENAI_API_KEY / AGENT_MODEL_NAME.
     llm: LLMOverride | None = None
     # What this case must be (the planner's output). None: the run plans its one case first.
     case_plan: CasePlan | None = None

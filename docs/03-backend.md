@@ -526,7 +526,7 @@ Khóa Fernet: HKDF-SHA256 (salt `scenario-forge`, info `user-llm-key`) từ `LLM
 
 Model gợi ý (`SUGGESTED_MODELS`): `gpt-4o-mini`, `gpt-4o`, `gpt-4.1-mini`, `gpt-4.1`, `gpt-4.1-nano`. `GET /me/llm/models` lọc model có tiền tố `gpt-`, `o1`, `o3`, `o4`, `chatgpt-` và bỏ model audio, image, embedding.
 
-`GET /me/llm` trả: `system_key`, `required`, `configured`, `key_hint`, `model`, `validated_at`, `source`, `effective_model` (key hệ thống dùng `AGENT2_MODEL_NAME`), `suggested_models`, `guest_quota_left` (chỉ khách).
+`GET /me/llm` trả: `system_key`, `required`, `configured`, `key_hint`, `model`, `validated_at`, `source`, `effective_model` (key hệ thống dùng `AGENT_MODEL_NAME`), `suggested_models`, `guest_quota_left` (chỉ khách).
 
 ## 12. Phiên sinh (builder)
 
@@ -717,7 +717,7 @@ Nguồn: [config.py](../backend/app/shared/config.py). Tên biến môi trườn
 | `GUEST_CREATIONS_PER_IP_PER_HOUR` | 3 | |
 | `SYSTEM_LLM_ENABLED` | không đặt | Mục 11.1 |
 | `LLM_KEY_ENCRYPTION_SECRET` | rỗng | Rỗng: dùng `JWT_SECRET` |
-| `AGENT2_MODEL_NAME` | `gpt-4o-mini` | Model hiển thị khi dùng key hệ thống |
+| `AGENT_MODEL_NAME` | `gpt-4o-mini` | Model hiển thị khi dùng key hệ thống |
 
 Biến cho script và [start.sh](../backend/start.sh):
 

@@ -61,7 +61,7 @@ def _ready(settings: Settings, x_api_key: str | None, override) -> None:
         raise HTTPException(status_code=503, detail={"code": exc.code, "message": str(exc)}) from exc
     if not settings.backend_url:
         # The save node stores the XOSC only through the Backend.
-        raise HTTPException(status_code=503, detail={"code": "BACKEND_NOT_CONFIGURED", "message": "Thiếu BACKEND_URL cho agent2."})
+        raise HTTPException(status_code=503, detail={"code": "BACKEND_NOT_CONFIGURED", "message": "Thiếu BACKEND_URL cho agent."})
 
 
 @app.post("/v1/builder/run")

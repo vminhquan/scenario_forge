@@ -1,4 +1,4 @@
-"""catalog.v1 / catalog.v2 shared with Bridge and agent2 catalog snapshots.
+"""catalog.v1 / catalog.v2 shared with Bridge and agent catalog snapshots.
 
 All poses use CARLA world coordinates: metres, left-handed (x forward, y right), yaw in degrees.
 catalog.v2 adds lane rules, corridor facts, road speeds, junctions, landmarks, traffic lights, crosswalks, topology,

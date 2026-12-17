@@ -1,10 +1,10 @@
 """Bridges dialled in over WebSocket, so the graph can run a valid XOSC on their CARLA with a no-brain ego.
 
 The Bridge sits next to CARLA behind NAT and cannot be called, so it opens this socket itself; the Backend hands
-it the URL and a signed token in bridge.welcome. XOSC and result then go agent2 ⇄ Bridge without the Backend.
+it the URL and a signed token in bridge.welcome. XOSC and result then go agent ⇄ Bridge without the Backend.
 
-  agent2 → Bridge  {"type": "validate.request", "request_id", "xosc", "xosc_sha256", "timeout_s"}
-  Bridge → agent2  {"type": "validate.result", "request_id", "status": "ok" | "error", "collision",
+  agent → Bridge  {"type": "validate.request", "request_id", "xosc", "xosc_sha256", "timeout_s"}
+  Bridge → agent  {"type": "validate.result", "request_id", "status": "ok" | "error", "collision",
                     "collision_count", "collision_with", "scenario_duration_s", "wall_time_ms", "error_code", "error_message",
                     "trace_gz_b64"}  (trace.v1 of the run, gzip + base64; Bridge >= 0.9.0)
 
@@ -25,9 +25,9 @@ from typing import Any, Literal, Protocol
 
 from fastapi import WebSocket, WebSocketDisconnect
 
-logger = logging.getLogger("agent2.bridges")
+logger = logging.getLogger("agent.bridges")
 
-# Seconds agent2 waits beyond the Bridge's own run limit: map load, and a test run already holding CARLA.
+# Seconds agent waits beyond the Bridge's own run limit: map load, and a test run already holding CARLA.
 WAIT_MARGIN_S = 60
 
 
@@ -148,7 +148,7 @@ class BridgeRegistry:
         """Blocking, from a worker thread (never from the event loop): run the XOSC on that Bridge's CARLA."""
         link = self._links.get(bridge_uid)
         if link is None:
-            return CarlaVerdict(ran=False, code="BRIDGE_NOT_CONNECTED", message=f"Bridge {bridge_uid} chưa kết nối agent2.")
+            return CarlaVerdict(ran=False, code="BRIDGE_NOT_CONNECTED", message=f"Bridge {bridge_uid} chưa kết nối agent.")
         payload = {"type": "validate.request", "request_id": uuid.uuid4().hex, "xosc": xosc, "xosc_sha256": xosc_sha256,
                    "timeout_s": int(timeout_s)}
         wait_s = timeout_s + WAIT_MARGIN_S

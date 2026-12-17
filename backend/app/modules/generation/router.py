@@ -117,7 +117,7 @@ async def call_agent(session: AsyncSession, actor: Principal, kind: str, request
 
 
 def require_car_ego(snapshot: CarlaCatalogSnapshot, ego_vehicle_code: str | None) -> str:
-    """The user fixes the ego on every generation: Agent2 only drives a car ego and no longer picks one itself."""
+    """The user fixes the ego on every generation: Agent only drives a car ego and no longer picks one itself."""
     if not ego_vehicle_code:
         raise ValidationFailed("Pick an ego vehicle: the Agent does not choose one", {"field": "ego_vehicle_code"})
     cars = {item.get("id") for item in snapshot.catalog.get("vehicles") or [] if (item.get("base_type") or "").lower() == "car"}
@@ -209,7 +209,7 @@ async def create_generation(
             prompt=body.prompt, catalog=snapshot.catalog, auto_repair=body.auto_repair, seed=body.seed, constraints=constraints,
             snapshot_id=snapshot.id, content_hash=snapshot.content_hash,
             environment_code=body.metadata.environment_code if body.metadata else None,
-            # agent2's save node stores the XOSC itself through /internal/agent/scenario-generations.
+            # agent's save node stores the XOSC itself through /internal/agent/scenario-generations.
             save_to={"project_id": actor.project_id, "user_id": actor.id, "prompt": body.prompt, "request_hash": key},
             validator_bridge_uid=bridge_uid, llm=llm,
         ), **context)

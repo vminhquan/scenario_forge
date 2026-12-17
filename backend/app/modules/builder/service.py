@@ -1,6 +1,6 @@
 """Test Case Builder sessions: one description + picked maps -> the pairwise test cases, each saved as PENDING.
 
-agent2 runs the whole session (POST /v1/builder/run): its planner LLM checks the description (it must name the actor
+agent runs the whole session (POST /v1/builder/run): its planner LLM checks the description (it must name the actor
 and the situation), code makes the pairwise cases over what the description leaves open (target_count is set from
 its plan event), and every family of cases is composed once and tuned for the others. The Backend only stores what the event stream reports: each case_done becomes a test case through the same
 save_generation_as_case as a single generation, so provenance, XOSC upload and audit stay identical. Nothing here
@@ -40,9 +40,9 @@ from app.shared.infrastructure.models import AgentCall, BuilderSession, BuilderS
 log = logging.getLogger("scenario_forge.builder")
 
 TITLE_MAX_WORDS = 12  # Vietnamese words are syllables
-# Difficulty levels in order (DangerLevel values); a session without any asks agent2 for its default.
+# Difficulty levels in order (DangerLevel values); a session without any asks agent for its default.
 LEVELS = ("LOW", "MEDIUM", "HIGH", "CRITICAL")
-# When agent2 gave no difficulty level (older agent): every kept case collides with the no-brain ego.
+# When agent gave no difficulty level (older agent): every kept case collides with the no-brain ego.
 BUILDER_DANGER_LEVEL = "CRITICAL"  # shown as "Vượt người lái"
 
 # Background runs kept referenced so they are not garbage-collected mid-flight.
@@ -109,7 +109,7 @@ async def create_session(session: AsyncSession, actor: Principal, body: BuilderS
         catalog_source=body.catalog_source,
         maps=[item.model_dump(mode="json") for item in body.maps],
         tag_names=[tag.strip() for tag in body.tag_names if tag.strip()],
-        target_count=0,  # agent2's plan event says how many
+        target_count=0,  # agent's plan event says how many
         status=BuilderSessionStatus.GENERATING,
         generated_maps=[],
     )
@@ -172,7 +172,7 @@ async def run_session(builder_id: int, actor: Principal, agent: AgentPort) -> No
 
 def run_payload(builder: BuilderSession, maps: list[BuilderMapOptions], snapshots: list, actor: Principal,
                 bridge_uid: str | None, llm: dict[str, str] | None) -> dict[str, Any]:
-    """agent2's BuilderRunRequest: the description, every picked map's CARLA data and what the user ticked on it."""
+    """agent's BuilderRunRequest: the description, every picked map's CARLA data and what the user ticked on it."""
     return {
         "session_id": f"builder-{builder.id}", "prompt": builder.prompt, "seed": builder.id, "max_proposal_attempts": 5,
         "difficulty_levels": [level for level in LEVELS if any(level in item.danger_levels for item in maps)],
@@ -180,7 +180,7 @@ def run_payload(builder: BuilderSession, maps: list[BuilderMapOptions], snapshot
         "ego_blueprint_id": next((code for item in maps for code in item.ego_vehicle_codes), None),
         "form": {item.map_code: {"actor_types": item.adversary_types, "environment_codes": item.environment_codes}
                  for item in maps if item.adversary_types or item.environment_codes},
-        # agent2's save node stores each XOSC through /internal/agent/scenario-generations for this user.
+        # agent's save node stores each XOSC through /internal/agent/scenario-generations for this user.
         "save_to": {"project_id": actor.project_id, "user_id": actor.id, "prompt": builder.prompt, "request_hash": None},
         "validator_bridge_uid": bridge_uid, "llm": llm,
     }
@@ -193,7 +193,7 @@ async def on_event(builder_id: int, builder: BuilderSession, actor: Principal, e
         async with SessionFactory() as session:
             status = {"plan": "COMPLETED", "rejected": "REJECTED", "failed": "FAILED"}[kind]
             await log_call(session, actor, kind="PLAN", status=status, error_code=event.get("code"), usage=event.get("usage"),
-                           generation_mode="agent2_planner", llm_source=llm_source)
+                           generation_mode="agent_planner", llm_source=llm_source)
             if kind == "plan":
                 count = len(event.get("cases") or [])
                 await session.execute(update(BuilderSession).where(BuilderSession.id == builder_id).values(target_count=count))
@@ -217,16 +217,16 @@ async def on_event(builder_id: int, builder: BuilderSession, actor: Principal, e
 
 async def save_case(builder_id: int, builder: BuilderSession, actor: Principal, event: dict[str, Any],
                     snapshot_ids: dict[str, int], llm_source: str) -> None:
-    """A case agent2 composed and stored: saved straight into PENDING (reviewers approve or reject, no draft step)."""
+    """A case agent composed and stored: saved straight into PENDING (reviewers approve or reject, no draft step)."""
     no, map_code = int(event["case_no"]), str(event["map_name"])
     async with SessionFactory() as session:
         try:
             generation_id = event.get("generation_id")
             if generation_id is None:
-                raise DomainError("agent2 did not store the scenario")
+                raise DomainError("agent did not store the scenario")
             generation = await get_generation(session, actor.project_id, int(generation_id))
             if generation.created_by != actor.id or generation.catalog_snapshot_id != snapshot_ids.get(map_code):
-                raise DomainError("agent2 stored the scenario for another user or CARLA snapshot")
+                raise DomainError("agent stored the scenario for another user or CARLA snapshot")
             suggested = suggested_metadata(generation.result)
             await save_generation_as_case(
                 generation.id,
@@ -237,7 +237,7 @@ async def save_case(builder_id: int, builder: BuilderSession, actor: Principal, 
                     ego_vehicle_code=suggested["ego_vehicle_code"],
                     adversary_type=suggested["adversary_type"],
                     environment_code=suggested["environment_code"],
-                    # agent2's LLM rates how hard each kept case is to avoid (from its measurements).
+                    # agent's LLM rates how hard each kept case is to avoid (from its measurements).
                     danger_level=(generation.result.get("danger") or {}).get("level") or BUILDER_DANGER_LEVEL,
                     tag_names=builder.tag_names or suggested["tag_names"],
                 ),

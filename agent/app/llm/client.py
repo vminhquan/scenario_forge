@@ -27,7 +27,7 @@ class OpenAILLM:
             self._client = sdk_client
         else:
             if not api_key:
-                raise LLMCallError("OPENAI_NOT_CONFIGURED", "Thiếu OPENAI_API_KEY cho agent2.")
+                raise LLMCallError("OPENAI_NOT_CONFIGURED", "Thiếu OPENAI_API_KEY cho agent.")
             from openai import OpenAI
 
             self._client = OpenAI(api_key=api_key, timeout=30.0, max_retries=2)

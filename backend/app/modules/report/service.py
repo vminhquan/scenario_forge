@@ -16,7 +16,7 @@ COVERAGE_DIMENSIONS = ("road_type", "weather", "lighting", "adversary_type")
 
 
 def schema_failed(result: dict[str, Any]) -> bool:
-    """The XOSC was checked against the OpenSCENARIO 1.0 schema and failed. agent2 does not run that check
+    """The XOSC was checked against the OpenSCENARIO 1.0 schema and failed. agent does not run that check
     (schema_checked False): its XOSC is rendered from a checked plan, so it never counts as failed."""
     xosc = result.get("xosc_validation") or {}
     return xosc.get("schema_checked") is not False and not xosc.get("schema_valid")

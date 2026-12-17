@@ -155,8 +155,8 @@ sequenceDiagram
 Quy tắc theo code:
 
 - agent gửi event `heartbeat` khi không có event nào trong `HEARTBEAT_S = 15.0` giây ([agent/app/service.py](../agent/app/service.py)). Backend đọc stream với timeout `AGENT_TIMEOUT_SECONDS` (mặc định 600 s).
-- Bước kiểm tra trên CARLA phụ thuộc `AGENT2_CARLA_VALIDATION`: `off` bỏ qua; `optional` bỏ qua khi không có kết quả (Bridge vắng, CARLA tắt); `required` thì case thất bại ([agent/app/config.py](../agent/app/config.py)).
-- agent chờ Bridge tối đa `AGENT2_CARLA_VALIDATION_TIMEOUT_S` (mặc định 120 s) cộng `WAIT_MARGIN_S = 60` giây ([agent/app/bridges.py](../agent/app/bridges.py)).
+- Bước kiểm tra trên CARLA phụ thuộc `AGENT_CARLA_VALIDATION`: `off` bỏ qua; `optional` bỏ qua khi không có kết quả (Bridge vắng, CARLA tắt); `required` thì case thất bại ([agent/app/config.py](../agent/app/config.py)).
+- agent chờ Bridge tối đa `AGENT_CARLA_VALIDATION_TIMEOUT_S` (mặc định 120 s) cộng `WAIT_MARGIN_S = 60` giây ([agent/app/bridges.py](../agent/app/bridges.py)).
 - Bridge kiểm tra là Bridge của project. Project SHARED dùng máy CARLA mặc định (`project_bridge_uid` trong [service.py](../backend/app/modules/bridge/service.py)).
 - Backend kiểm tra `generation_id` thuộc đúng người dùng và đúng snapshot trước khi tạo test case (`save_case` trong [builder/service.py](../backend/app/modules/builder/service.py)).
 - Chi tiết bên trong agent: [06](06-agent-sinh-kich-ban.md). Vòng đời test case: [08](08-vong-doi-test-case.md).
@@ -251,7 +251,7 @@ Mỗi quyết định chỉ ghi khi code hoặc comment có căn cứ.
 ### Kiểm tra kịch bản đi thẳng agent ⇄ Bridge
 
 - Decision: XOSC và kết quả kiểm tra đi qua socket riêng giữa agent và Bridge, không qua Backend.
-- Evidence: docstring [agent/app/bridges.py](../agent/app/bridges.py): "XOSC and result then go agent2 ⇄ Bridge without the Backend"; comment trong `bridge_socket` của [router.py](../backend/app/modules/bridge/router.py).
+- Evidence: docstring [agent/app/bridges.py](../agent/app/bridges.py): "XOSC and result then go agent ⇄ Bridge without the Backend"; comment trong `bridge_socket` của [router.py](../backend/app/modules/bridge/router.py).
 - Trade-off: Bridge giữ hai socket. Backend và agent PHẢI chia sẻ `BRIDGE_AGENT_SECRET`.
 
 ### agent không truy cập cơ sở dữ liệu

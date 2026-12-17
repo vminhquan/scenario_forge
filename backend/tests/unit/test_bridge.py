@@ -119,11 +119,11 @@ def test_agent_link_is_offered_only_when_configured(monkeypatch) -> None:
 
     monkeypatch.setattr(service, "get_settings", lambda: Settings(agent_bridge_ws_url="", bridge_agent_secret="s3cret"))
     assert service.agent_link("BRG-1") is None
-    monkeypatch.setattr(service, "get_settings", lambda: Settings(agent_bridge_ws_url="ws://agent2:8100/v1/bridge/ws",
+    monkeypatch.setattr(service, "get_settings", lambda: Settings(agent_bridge_ws_url="ws://agent:8100/v1/bridge/ws",
                                                                     bridge_agent_secret="s3cret"))
     link = service.agent_link("BRG-1")
-    assert link["ws_url"] == "ws://agent2:8100/v1/bridge/ws"
-    # The format agent2's verify_bridge_token checks: <bridge_uid>.<expires>.<hmac-sha256 of "<bridge_uid>.<expires>">.
+    assert link["ws_url"] == "ws://agent:8100/v1/bridge/ws"
+    # The format agent's verify_bridge_token checks: <bridge_uid>.<expires>.<hmac-sha256 of "<bridge_uid>.<expires>">.
     uid, expires, signature = link["token"].rsplit(".", 2)
     assert uid == "BRG-1" and int(expires) > 0
     assert signature == hmac.new(b"s3cret", f"{uid}.{expires}".encode(), hashlib.sha256).hexdigest()

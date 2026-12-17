@@ -10,7 +10,7 @@ const ACTOR_COLORS: Record<string, string> = {
 
 type Point = { x: number; y: number };
 
-/** Only the old Agent's grounding places every entity; agent2 sends {map_name, site_id, ego: {blueprint}}. */
+/** Only the old Agent's grounding places every entity; agent sends {map_name, site_id, ego: {blueprint}}. */
 export function hasPlacedEntities(grounding: Grounding | null | undefined): grounding is Grounding {
   const placed = (entity: unknown) =>
     !!entity && typeof (entity as PlacedEntity).x === "number" && typeof (entity as PlacedEntity).y === "number";

@@ -63,13 +63,13 @@ def hash_device_token(token: str) -> str:
 
 
 def sign_agent_token(secret: str, bridge_uid: str, expires: int) -> str:
-    """`<bridge_uid>.<expires>.<hmac>`, verified by agent2 (app.bridges.verify_bridge_token) with the same secret."""
+    """`<bridge_uid>.<expires>.<hmac>`, verified by agent (app.bridges.verify_bridge_token) with the same secret."""
     body = f"{bridge_uid}.{expires}"
     return f"{body}.{hmac.new(secret.encode(), body.encode(), hashlib.sha256).hexdigest()}"
 
 
 def agent_link(bridge_uid: str) -> dict[str, str] | None:
-    """bridge.welcome's `agent`: where and with what token the Bridge opens its socket to agent2; None when off."""
+    """bridge.welcome's `agent`: where and with what token the Bridge opens its socket to agent; None when off."""
     settings = get_settings()
     if not settings.agent_bridge_ws_url or not settings.bridge_agent_secret:
         return None

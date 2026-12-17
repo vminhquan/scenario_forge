@@ -185,7 +185,7 @@ def render_xosc(plan: ScenarioPlan, map_name: str) -> tuple[str, str]:
     root = ET.Element("OpenSCENARIO")
     ET.SubElement(root, "FileHeader", {
         "revMajor": "1", "revMinor": "0", "date": "2020-06-01T00:00:00",
-        "description": f"Scenario Forge: {plan.title}"[:200], "author": "Scenario Forge agent2",
+        "description": f"Scenario Forge: {plan.title}"[:200], "author": "Scenario Forge agent",
     })
     start = min((action.at_time_s for action in plan.actions if action.actor == plan.critical_actor),
                 default=0.0) + plan.lead_in_s
