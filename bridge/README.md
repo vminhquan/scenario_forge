@@ -98,7 +98,7 @@ Trên trang Start up bấm **Đồng bộ dữ liệu CARLA** ở Bridge đang O
 
 1. đọc phiên bản CARLA, danh sách map, blueprint phương tiện / người đi bộ và preset thời tiết;
 2. lần lượt **mở từng map** trong CARLA, đọc spawn point, waypoint làn đường (mỗi 2 m) và hash OpenDRIVE;
-3. gửi mỗi map thành một catalog `scenario-forge.catalog.v1` (snapshot nguồn `WORKER`) cho Project;
+3. gửi mỗi map thành một catalog `scenario-forge.catalog.v2` (snapshot nguồn `WORKER`) cho Project;
 4. mở lại map đang mở trước đó.
 
 Trong lúc đồng bộ, CARLA chuyển map liên tục: đừng chạy mô phỏng khác cùng lúc. Map lớn (Town12/13/15) có thể mất vài phút.
@@ -137,8 +137,12 @@ Mở CARLA **có cửa sổ** (`./CarlaUE4.sh`) rồi `scenario-forge-bridge run
    (gói `agents`); quá `timeout_s` → dừng tiến trình, `job.failed TIMEOUT`.
    ScenarioRunner đã in `No more scenarios .... Exiting` mà 15 giây sau chưa thoát (thường sau một exception) → dừng nó và
    báo `SCENARIO_RUNNER_ERROR` kèm traceback, không đợi tới `timeout_s`.
-4. Đọc báo cáo JSON: `success` → `PASS`/`FAIL`, `CollisionTest.actual` → `collision_count`. Exit code chỉ để tham khảo
+4. Đọc báo cáo JSON: `CollisionTest.actual` → `collision_count`. Exit code chỉ để tham khảo
    (ScenarioRunner có thể trả 120 dù chạy xong).
+5. Phán quyết theo va chạm đầu tiên của ego trong `trace.json` và tham số XOSC `critical_actor`: không va chạm → `PASS`
+   (Xử lý được); va tác nhân gây sự cố → `FAIL` (Không xử lý được); va vật khác trước, hoặc kịch bản kết thúc trước
+   `incident_start_s` → `INVALID` (Không hợp lệ). XOSC cũ hoặc không có trace: theo `CollisionTest`.
+   Chi tiết: `docs/07-bridge-va-chay-kich-ban.md`.
 
 Trước mỗi test case (và mỗi lần kiểm tra cho agent) Bridge dọn world CARLA: tắt synchronous mode, xoá mọi vehicle, walker,
 sensor còn sót (từ case bị huỷ / quá giờ). Dọn lỗi chỉ ghi log, case vẫn chạy.
@@ -246,7 +250,7 @@ pytest && ruff check .
 - Không bấm "Đồng bộ dữ liệu CARLA" khi đang chạy test: cả hai cùng đổi map.
 - Test case bị dừng vì quá thời gian có thể để lại xe trên map; Bridge dọn world trước case kế tiếp (cần `runner_python` có gói `carla`).
 
-- Backend giữ WebSocket trong bộ nhớ của **một** tiến trình. Chạy nhiều instance backend cần pub/sub chung (RabbitMQ fan-out hoặc Redis) sau `app/modules/bridge/hub.py`.
+- Mỗi socket Bridge nằm trong một tiến trình Backend. Các tiến trình chuyển message cho nhau qua Postgres LISTEN/NOTIFY (`app/modules/bridge/hub.py`); message từ 8000 byte trở lên chỉ tới socket trong cùng tiến trình.
 - Giới hạn nhập sai mã (10 lần / 10 phút theo IP) cũng nằm trong bộ nhớ. Sau reverse proxy cần bật proxy headers để lấy đúng IP người dùng.
-- `check-carla` và heartbeat chỉ thử TCP tới cổng RPC; riêng `sync` mới dùng `carla.Client`.
+- `check-carla` và lệnh `pair` chỉ thử TCP tới cổng RPC. Heartbeat, watchdog và mỗi test case thăm dò qua `carla.Client` khi runner đã cài.
 - Nếu CARLA đang ở synchronous mode mà không có client nào tick, `load_world` có thể treo: tắt chương trình đang điều khiển CARLA trước khi đồng bộ.

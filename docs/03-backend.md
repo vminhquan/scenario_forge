@@ -56,8 +56,8 @@ backend/app/
 | `builder` | Phiên sinh: nhận mô tả, gọi agent ở nền, lưu từng test case |
 | `generation` | Gọi agent sinh một kịch bản; lưu `ScenarioGeneration`; chuyển kết quả thành test case |
 | `testcase` | CRUD test case, XOSC, duyệt, bỏ, khôi phục, khóa, tài liệu tìm kiếm |
-| `testsuite` | Test suite, item, phiên chạy theo suite (luồng cũ), export |
-| `execution` | Đọc job, kết quả; hủy job |
+| `testsuite` | Test suite có tên, item, đọc phiên chạy theo suite cũ |
+| `execution` | Đọc job và kết quả |
 | `bridge` | Ghép nối Bridge, WebSocket, đồng bộ dữ liệu CARLA, phiên chạy trên Bridge (`/simulator-runs`), trace |
 | `runtime` | Chế độ chạy của project: `SHARED` (máy CARLA mặc định) hoặc `OWN` (CARLA của người dùng) |
 | `catalog` | Snapshot dữ liệu CARLA; import; endpoint nội bộ cho agent |

@@ -51,12 +51,12 @@ Nhóm kiểm thử mô phỏng ADAS / xe tự lái cần **rất nhiều corner-
 
 ### UC1 · Sinh bộ biến thể corner-case từ mô tả tiếng Việt
 
-> *Kỹ sư gõ một câu, chọn map và xe ego; Agent tự chọn tác nhân, thời tiết, mức nguy hiểm còn để trống.*
+> *Kỹ sư gõ một câu, chọn map, xe ego và mức độ khó; agent phủ các yếu tố mà mô tả không nêu.*
 
-- Một mô tả → **10 biến thể** trải trên nhiều map và preset thời tiết.
+- Một mô tả → **bảng case pairwise** theo hành vi, thời tiết, ánh sáng, dải tốc độ và mức độ khó. Số case do bảng pairwise quyết định.
 - Chọn nhiều map cùng lúc, áp cấu hình cho tất cả bằng một nút.
 - Danh mục xe, tác nhân, môi trường lấy **từ chính CARLA của khách hàng** (không phải danh sách cứng).
-- Gợi ý sẵn: *xe tải phanh gấp trên cao tốc*, *người đi bộ băng ngang ban đêm*, *xe máy tạt đầu ở ngã tư*; chọn số test case mỗi phiên.
+- Gợi ý sẵn: *xe tải phanh gấp trên cao tốc*, *người đi bộ băng ngang ban đêm*, *xe máy tạt đầu ở ngã tư*; chọn mức độ khó bằng checkbox (mặc định Rất khó).
 
 <div align="center">
 <img src="docs/readme-media/test-case-builder.jpg" alt="Test Case Builder" width="90%" />
@@ -66,7 +66,7 @@ Nhóm kiểm thử mô phỏng ADAS / xe tự lái cần **rất nhiều corner-
 
 > *Mọi vị trí xuất phát và quỹ đạo được chọn từ waypoint của map, rồi kiểm tra hình học, vật lý và schema trước khi xuất.*
 
-- Agent LangGraph: **prompt → ràng buộc → chọn vị trí → đề xuất thao tác → kiểm tra → XOSC**.
+- agent: **đọc mô tả → bảng case pairwise → LangGraph dựng kịch bản mỗi họ → kiểm tra mô phỏng và `t_avail` → XOSC**. Chi tiết: [docs/06](docs/06-agent-sinh-kich-ban.md).
 - File `.xosc` được kiểm tra bằng XSD OpenSCENARIO 1.0.
 - Ngay khi sinh, kịch bản được **chạy thử trên CARLA với ego vô tri** (giữ làn, giữ tốc độ): replay quỹ đạo, thời điểm va chạm, TTC nhỏ nhất, khoảng cách nhỏ nhất, biểu đồ tốc độ ego.
 - Bảng thực thể (mẫu xe, tốc độ đầu), sự kiện kích hoạt (`LaneChangeAction`, `SpeedAction`…), lý do mức nguy hiểm, nội dung `.xosc` và nút tải tệp.
@@ -77,10 +77,10 @@ Nhóm kiểm thử mô phỏng ADAS / xe tự lái cần **rất nhiều corner-
 
 ### UC3 · Duyệt có kiểm soát và thư viện có phiên bản
 
-> *Creator gửi duyệt, Reviewer chấp nhận hoặc từ chối từng case trước khi đưa vào test suite.*
+> *Test case mới ở trạng thái Chờ duyệt; người có trách nhiệm duyệt chấp nhận hoặc từ chối trước khi chạy.*
 
 - Tab **Chờ duyệt / Đã duyệt / Không phê duyệt / Đã loại bỏ**, duyệt hàng loạt.
-- Version đã gửi duyệt là bất biến; case đã đưa vào chạy mô phỏng bị **khoá chỉnh sửa**. Test suite và kết quả chạy luôn gắn đúng `test_case_version_id`.
+- Test case không có version: sửa là ghi đè, tăng `revision` và đưa về Chờ duyệt. Case đã đưa vào chạy mô phỏng bị **khoá chỉnh sửa** vĩnh viễn; kết quả chạy ghi `revision` đã chạy.
 - Phân quyền theo vai trò, nhật ký hoạt động, tìm kiếm test case (RAG khi bật embedding, từ khoá khi tắt).
 
 <div align="center">
@@ -99,11 +99,12 @@ Nhóm kiểm thử mô phỏng ADAS / xe tự lái cần **rất nhiều corner-
 <img src="docs/readme-media/startup-shared-carla.jpg" alt="Start up: máy CARLA mặc định và CARLA của bạn" width="85%" />
 </div>
 
-### UC5 · Kết quả PASS/FAIL có thể điều tra
+### UC5 · Kết quả ADS xử lý được hay không, có thể điều tra
 
 > *Simulator Runner gửi cả test suite xuống Bridge; ScenarioRunner chạy từng case và trả kết quả về web.*
 
-- Mỗi case: **Pass / Fail / Error**, số va chạm, TTC, thời lượng, map, môi trường.
+- Mỗi case: **Xử lý được / Không xử lý được / Không hợp lệ / Lỗi** theo va chạm đầu tiên của ego, TTC, thời lượng, map, môi trường.
+- Bảng tỉ lệ xử lý được theo mức độ khó, hành vi, thời tiết, ánh sáng và dải tốc độ.
 - Bridge ghi `trace.json` (vị trí mọi tác nhân 10 lần/giây) để **xem lại run**.
 - Lỗi hạ tầng (CARLA tắt, hết giờ, lệch hash XOSC) tách riêng với lỗi kịch bản.
 
@@ -156,7 +157,7 @@ Nhóm kiểm thử mô phỏng ADAS / xe tự lái cần **rất nhiều corner-
 | 03 | **Kiểm tra** | Hình học, vật lý, schema |
 | 04 | **OpenSCENARIO** | Xuất file `.xosc` |
 | 05 | **Duyệt** | Reviewer phê duyệt từng case |
-| 06 | **Chạy & kết quả** | ScenarioRunner → PASS / FAIL, va chạm, trace |
+| 06 | **Chạy & kết quả** | ScenarioRunner → Xử lý được / Không xử lý được / Không hợp lệ, va chạm, trace |
 
 ---
 
@@ -190,11 +191,11 @@ P-065/
 │   ├── app/modules/     identity, project, testcase, testsuite, execution, bridge, runtime, builder,
 │   │                    generation, catalog, search, audit, dashboard, llm, storage, odd, report
 │   ├── app/shared/      config, model SQLAlchemy, policy RBAC
-│   ├── migrations/      Alembic 0001–0017
+│   ├── migrations/      Alembic 0001–0020
 │   └── tests/
 ├── agent/               LangGraph: app/graph.py, app/llm (planner, client, tool), app/scenario (lane graph, check, XOSC)
 ├── bridge/              CLI scenario-forge-bridge: ghép OTP, sync catalog, chạy ScenarioRunner, trace
-├── docs/                tài liệu thiết kế 00–23, architecture_diagram.md, guide/ (Technical Book)
+├── docs/                tài liệu 01–11 và mục lục README.md
 ├── eval/results/        bằng chứng đánh giá (report.md)
 ├── presentation/        pitch deck
 ├── .github/workflows/   ci.yml (lint + test + build), deploy.yml (VPS), openai-switch.yml
