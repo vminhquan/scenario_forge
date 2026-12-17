@@ -110,7 +110,7 @@ INITIAL_ADMIN_PASSWORD='<mat-khau-manh>' \
 ## Các API chính
 
 - `POST /api/v1/auth/register|login|refresh|logout`, `GET /api/v1/auth/me`
-- `/api/v1/projects/{id}/users...` — Admin quản lý role và responsibility của thành viên (xem `docs/06-auth-rbac-approval.md`)
+- `/api/v1/projects/{id}/users...` — Admin quản lý role và responsibility của thành viên (xem `docs/03-backend.md`)
 - `POST/GET/PATCH /api/v1/test-cases`, tạo/sửa/clone version, upload/download XOSC
 - `POST /api/v1/test-cases/search` — filter authoritative + keyword fallback nếu embedding tắt
 - submit/comment/approve/request-edit/reject review

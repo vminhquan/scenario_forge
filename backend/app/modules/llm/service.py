@@ -1,4 +1,4 @@
-"""Users' own OpenAI key and model (Cài đặt AI, docs/23-user-llm-key.md).
+"""Users' own OpenAI key and model (Cài đặt AI, docs/03-backend.md).
 
 The key is encrypted at rest (Fernet), checked against OpenAI when saved, decrypted only to be sent to agent2 with one
 generation request, and never returned to a client, logged or audited.

@@ -1,4 +1,4 @@
-"""Runtime-mode filters (docs/22-shared-runtime.md) compile to the SQL the lists rely on."""
+"""Runtime-mode filters (docs/07-bridge-va-chay-kich-ban.md) compile to the SQL the lists rely on."""
 from __future__ import annotations
 
 from sqlalchemy import select

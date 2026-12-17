@@ -8,7 +8,7 @@ import { Icon } from "@/shared/ui/icons";
 import { parseXosc } from "@/features/console/xosc-preview";
 
 /**
- * Top-down replay of one test case of a simulator run, from the trace.v1 the Bridge recorded (docs/22-shared-runtime.md).
+ * Top-down replay of one test case of a simulator run, from the trace.v1 the Bridge recorded (docs/07-bridge-va-chay-kich-ban.md).
  *
  * Coordinates: trace and lanes are CARLA world coordinates (x forward, y to the right — left-handed). Drawing CARLA y
  * downwards on the canvas gives the same, un-mirrored top view as the CARLA spectator, and CARLA yaw (degrees, clockwise

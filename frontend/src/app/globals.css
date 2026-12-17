@@ -4862,7 +4862,7 @@ a.case-key {
 .guest-button {
   margin-top: 10px;
 }
-/* Guest account (docs/24-guest-accounts.md): above every app page until the guest registers. */
+/* Guest account (docs/03-backend.md): above every app page until the guest registers. */
 .guest-banner {
   display: flex;
   flex-wrap: wrap;
@@ -4923,7 +4923,7 @@ button.rail-avatar.active {
   margin: 0;
 }
 
-/* Shared runtime: default CARLA machine card, runner menu (docs/22-shared-runtime.md) */
+/* Shared runtime: default CARLA machine card, runner menu (docs/07-bridge-va-chay-kich-ban.md) */
 .shared-machine-status {
   display: grid;
   gap: 6px;
@@ -5276,7 +5276,7 @@ button.rail-avatar.active {
   }
 }
 
-/* Cài đặt AI (docs/23-user-llm-key.md): rail button, dialog, generation gate */
+/* Cài đặt AI (docs/03-backend.md): rail button, dialog, generation gate */
 button.rail-item {
   border: 0;
   background: transparent;

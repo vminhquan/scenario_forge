@@ -36,7 +36,7 @@ jobs:
           chmod 600 .env
           # OpenAI switch: the agent only gets the key while the repo variable OPENAI_ENABLED is "true" (see openai-switch.yml).
           # SYSTEM_LLM_ENABLED tells the backend whether users must bring their own OpenAI key (Cài đặt AI,
-          # docs/23-user-llm-key.md) and whether RAG search may embed with the system key.
+          # docs/03-backend.md) and whether RAG search may embed with the system key.
           sed -i '/^[[:space:]]*SYSTEM_LLM_ENABLED=/d' .env
           if [ "$OPENAI_ENABLED" = "true" ]; then echo "SYSTEM_LLM_ENABLED=true" >> .env; else echo "SYSTEM_LLM_ENABLED=false" >> .env; fi
           if [ "$OPENAI_ENABLED" != "true" ]; then

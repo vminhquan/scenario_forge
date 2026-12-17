@@ -1,4 +1,4 @@
-"""Guest accounts (docs/24-guest-accounts.md): try the app without signing up.
+"""Guest accounts (docs/03-backend.md): try the app without signing up.
 
 A guest is a real `users` row (status GUEST, an undeliverable placeholder email, no password) that owns one sandbox
 project on the shared CARLA machine, so every project-scoped route works unchanged. Registering (email code or Google)

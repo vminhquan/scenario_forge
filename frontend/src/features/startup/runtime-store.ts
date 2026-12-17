@@ -8,7 +8,7 @@ import { useSession } from "@/shared/auth/session-context";
 import { useProjectEvents } from "./project-events";
 
 /**
- * Runtime mode of the project (docs/22-shared-runtime.md): SHARED = the system's default CARLA machine, OWN = the
+ * Runtime mode of the project (docs/07-bridge-va-chay-kich-ban.md): SHARED = the system's default CARLA machine, OWN = the
  * user's CARLA through a paired Bridge, null = not chosen yet (lists behave like OWN). Kept live from the project socket
  * (`runtime.changed`, `shared.status`).
  */

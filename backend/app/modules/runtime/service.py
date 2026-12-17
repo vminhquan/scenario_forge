@@ -1,4 +1,4 @@
-"""Project runtime mode and the shared CARLA machine (docs/22-shared-runtime.md)."""
+"""Project runtime mode and the shared CARLA machine (docs/07-bridge-va-chay-kich-ban.md)."""
 from __future__ import annotations
 
 from dataclasses import dataclass, field

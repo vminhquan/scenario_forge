@@ -1,4 +1,4 @@
-"""Flat test cases: no versions, no review requests (docs/20-kich-ban-khong-version.md).
+"""Flat test cases: no versions, no review requests (docs/08-vong-doi-test-case.md).
 
 Every test_case_versions row becomes a test case: the table is renamed to test_cases, so ids and the
 id sequence are kept and every foreign key that pointed at a version (suite items, run jobs/results,

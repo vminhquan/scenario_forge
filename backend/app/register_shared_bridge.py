@@ -1,4 +1,4 @@
-"""Register the shared CARLA machine (docs/22-shared-runtime.md) and print its device token once.
+"""Register the shared CARLA machine (docs/07-bridge-va-chay-kich-ban.md) and print its device token once.
 
     python -m app.register_shared_bridge --name "Máy CARLA mặc định"      # first time
     python -m app.register_shared_bridge --rotate                          # new token, the old one stops working

@@ -1,4 +1,4 @@
-"""Start up page: which runtime the project uses — the shared CARLA machine or the user's own (docs/22-shared-runtime.md)."""
+"""Start up page: which runtime the project uses — the shared CARLA machine or the user's own (docs/07-bridge-va-chay-kich-ban.md)."""
 from __future__ import annotations
 
 from typing import Any, Literal

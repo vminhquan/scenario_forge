@@ -1,6 +1,6 @@
 """Simulator Runner: run the test cases of a run.assign on this machine's CARLA with ScenarioRunner.
 
-Contract: docs/21-simulator-runner-bridge.md. Every test case runs in its own child process
+Contract: docs/07-bridge-va-chay-kich-ban.md. Every test case runs in its own child process
 (`<runner_python> scenario_runner.py --openscenario …`): the packaged Bridge has no `carla` package, and
 ScenarioRunner calls sys.exit and keeps py_trees state, so it must not share the Bridge process.
 """
@@ -136,7 +136,7 @@ if left:
 print(f"removed={len(left)} was_sync={was_sync}")
 """
 
-# Runs in the runner Python next to ScenarioRunner during a test run and writes trace.v1 (docs/22-shared-runtime.md)
+# Runs in the runner Python next to ScenarioRunner during a test run and writes trace.v1 (docs/07-bridge-va-chay-kich-ban.md)
 # to argv[3]: waits for the ego (role_name hero / ego), samples every vehicle and walker on world.on_tick every
 # round(1 / (hz * fixed_delta)) ticks, records ego collisions with its own sensor.other.collision, and writes the file
 # when the ego disappears (ScenarioRunner cleans up) or on SIGTERM (the Bridge stops it), then exits.

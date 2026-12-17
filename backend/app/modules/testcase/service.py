@@ -1,4 +1,4 @@
-"""Flat test cases (docs/20-kich-ban-khong-version.md): edited in place, decided, discarded, locked by runs."""
+"""Flat test cases (docs/08-vong-doi-test-case.md): edited in place, decided, discarded, locked by runs."""
 from __future__ import annotations
 
 import hashlib

@@ -42,7 +42,7 @@ Nhóm kiểm thử mô phỏng ADAS / xe tự lái cần **rất nhiều corner-
 **Scenario Forge gom toàn bộ chuỗi này vào một quy trình:** mô tả → sinh trên đường thật → kiểm tra → duyệt → chạy CARLA → kết quả có truy vết.
 
 <div align="center">
-<img src="docs/product/ui/workflow.png" alt="Quy trình nghiệp vụ" width="90%" />
+<img src="docs/readme-media/workflow.png" alt="Quy trình nghiệp vụ" width="90%" />
 </div>
 
 ---
@@ -125,7 +125,7 @@ Nhóm kiểm thử mô phỏng ADAS / xe tự lái cần **rất nhiều corner-
 
 ### UC7 · Tự kiểm soát chi phí LLM
 
-- Mỗi người dùng lưu **API key và model OpenAI riêng** (mã hoá Fernet, không bao giờ trả về client). Xem [docs/23-user-llm-key.md](docs/23-user-llm-key.md).
+- Mỗi người dùng lưu **API key và model OpenAI riêng** (mã hoá Fernet, không bao giờ trả về client). Xem [docs/03-backend.md](docs/03-backend.md).
 
 ---
 
@@ -141,7 +141,7 @@ Nhóm kiểm thử mô phỏng ADAS / xe tự lái cần **rất nhiều corner-
 <summary><b>Định vị so với công cụ hiện có</b> (mục tiêu cần kiểm chứng, không phải năng lực đã đo)</summary>
 <br/>
 <div align="center">
-<img src="docs/product/research/Scenario_Forge_RAV03_Positioning_Chart_v0.1_VI.png" alt="Bản đồ định vị cạnh tranh" width="80%" />
+<img src="docs/readme-media/positioning-chart.png" alt="Bản đồ định vị cạnh tranh" width="80%" />
 </div>
 </details>
 
@@ -179,7 +179,7 @@ flowchart LR
     BR --> C[CARLA +<br/>ScenarioRunner]
 ```
 
-Frontend, Backend, Agent và Postgres chạy bằng Docker Compose. Bridge không chạy trong Compose; xem [bridge/README.md](bridge/README.md). Sơ đồ đầy đủ, dịch vụ ngoài (OpenAI, Google Sign-In, Resend) và lý do thiết kế: [docs/architecture_diagram.md](docs/architecture_diagram.md).
+Frontend, Backend, Agent và Postgres chạy bằng Docker Compose. Bridge không chạy trong Compose; xem [bridge/README.md](bridge/README.md). Sơ đồ đầy đủ, dịch vụ ngoài (OpenAI, Google Sign-In, Resend) và lý do thiết kế: [docs/02-kien-truc.md](docs/02-kien-truc.md).
 
 ### Cấu trúc thư mục
 
@@ -321,7 +321,7 @@ Chi tiết, map test → tính năng, kết quả chạy CARLA và hiệu năng 
 
 ## ☁️ Triển khai
 
-Production chạy Docker Compose trên VPS của team. Push vào `main` → GitHub Actions [`deploy.yml`](.github/workflows/deploy.yml) chạy trên self-hosted runner: ghi `.env` từ secret `ENV_FILE`, `docker compose -f docker-compose.yml up -d --build`, rồi health check Backend, Agent, Frontend. Bật/tắt key OpenAI hệ thống bằng [`openai-switch.yml`](.github/workflows/openai-switch.yml). Hướng dẫn: [docs/17-deploy-vps.md](docs/17-deploy-vps.md).
+Production chạy Docker Compose trên VPS của team. Push vào `main` → GitHub Actions [`deploy.yml`](.github/workflows/deploy.yml) chạy trên self-hosted runner: ghi `.env` từ secret `ENV_FILE`, `docker compose -f docker-compose.yml up -d --build`, rồi health check Backend, Agent, Frontend. Bật/tắt key OpenAI hệ thống bằng [`openai-switch.yml`](.github/workflows/openai-switch.yml). Hướng dẫn: [docs/09-van-hanh.md](docs/09-van-hanh.md).
 
 ---
 
@@ -331,8 +331,8 @@ Production chạy Docker Compose trên VPS của team. Push vào `main` → GitH
 |---|---|---|
 | 1 | Source code | Repo này: `frontend/`, `backend/`, `agent/`, `bridge/` |
 | 2 | README | File này |
-| 3 | Architecture diagram | [docs/architecture_diagram.md](docs/architecture_diagram.md) |
-| 4 | AI logs | Agent ghi từng lượt LLM, tool call, kiểm tra và lưu theo session id ([`agent/app/logs.py`](agent/app/logs.py); xem bằng `docker compose logs -f agent`). Prompt dùng AI coding tool: hook ghi vào `.ai-log/`, `pre-push` gửi lên máy chủ chấm điểm ([AI_LOG_SETUP](docs/project-management/AI_LOG_SETUP.md)) |
+| 3 | Architecture diagram | [docs/02-kien-truc.md](docs/02-kien-truc.md) |
+| 4 | AI logs | Agent ghi từng lượt LLM, tool call, kiểm tra và lưu theo session id ([`agent/app/logs.py`](agent/app/logs.py); xem bằng `docker compose logs -f agent`). Prompt dùng AI coding tool: hook ghi vào `.ai-log/`, `pre-push` gửi lên máy chủ chấm điểm |
 | 5 | Live URL | https://c4-app-065.io.vn · API https://api.c4-app-065.io.vn/docs |
 | 6 | Video demo | Chưa có link |
 | 7 | Pitch deck | [presentation/Scenario_Forge_RAV-03.pptx](presentation/Scenario_Forge_RAV-03.pptx) |
@@ -344,12 +344,9 @@ Production chạy Docker Compose trên VPS của team. Push vào `main` → GitH
 
 ## 📚 Tài liệu
 
-- [Technical Book](docs/guide/) — kiến trúc ([chương 3](docs/guide/chapter-03.md)), agent LangGraph ([chương 4](docs/guide/chapter-04.md)), backend, frontend, triển khai, kiểm thử.
-- [Product Brief](docs/product/PRODUCT_BRIEF.md) · [PRD](docs/product/PRD.md) · [User Guide](docs/product/USER_GUIDE.md).
-- [agent/docs/](agent/docs/) — nhật ký thiết kế agent theo từng bước.
+- [docs/](docs/README.md) — mục lục tài liệu và bảng thuật ngữ.
+- [Tổng quan](docs/01-tong-quan.md) · [Kiến trúc](docs/02-kien-truc.md) · [agent sinh kịch bản](docs/06-agent-sinh-kich-ban.md) · [Bridge và chạy kịch bản](docs/07-bridge-va-chay-kich-ban.md) · [Hướng dẫn sử dụng](docs/11-huong-dan-su-dung.md).
 - [bridge/README.md](bridge/README.md) — cài đặt và lệnh của Bridge.
-- [docs/21-simulator-runner-bridge.md](docs/21-simulator-runner-bridge.md) · [docs/22-shared-runtime.md](docs/22-shared-runtime.md) — hợp đồng chạy test và máy CARLA mặc định.
-- [docs/](docs/README.md) — mục lục tài liệu thiết kế, vận hành và sản phẩm.
 
 ---
 

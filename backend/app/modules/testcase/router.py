@@ -101,7 +101,7 @@ def library_conditions(
 ) -> list:
     """SQL filters of the case list. Values of one filter are OR-ed, filters are AND-ed.
 
-    Only cases of the project's runtime mode are listed (docs/22-shared-runtime.md)."""
+    Only cases of the project's runtime mode are listed (docs/07-bridge-va-chay-kich-ban.md)."""
     conditions = [TestCase.project_id == actor.project_id, TestCase.archived_at.is_(None), case_in_mode(mode)]
     if statuses:
         conditions.append(TestCase.status.in_(statuses))

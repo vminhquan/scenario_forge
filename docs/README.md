@@ -1,49 +1,54 @@
 # Tài liệu Scenario Forge
 
-Tài liệu kỹ thuật và sản phẩm của Scenario Forge. Giới thiệu và cách chạy local: [README gốc](../README.md). Cài và dùng Bridge: [bridge/README.md](../bridge/README.md).
+Mục lục tài liệu kỹ thuật và bảng thuật ngữ dùng chung. Giới thiệu và cách chạy nhanh: [README gốc](../README.md). Cài Bridge: [bridge/README.md](../bridge/README.md).
 
-Stack: Next.js 16 · FastAPI · LangGraph · PostgreSQL 17 + pgvector · Bridge CLI (CARLA 0.9.15 / 0.9.16). Không dùng MinIO, Redis hay worker riêng: artifact lưu trong Postgres, CARLA chạy qua Bridge.
+## Mục lục
 
-## Thiết kế hệ thống
-
-| # | Tài liệu | Nội dung |
+| # | Tài liệu | Trả lời câu hỏi |
 |---|---|---|
-| 00 | [Phạm vi sản phẩm](00-scope-flow-b.md) | Làm gì, không làm gì, ranh giới giữa các service |
-| 01 | [Kiến trúc hệ thống](01-system-architecture.md) | Service, luồng dữ liệu, Bridge, chế độ SHARED / OWN |
-| 02 | [Backend FastAPI](02-backend-clean-architecture.md) | Module, cấu trúc, quy tắc phụ thuộc |
-| 03 | [Frontend Next.js](03-frontend-architecture.md) | Route, feature, gọi API, xác thực |
-| 04 | [Cơ sở dữ liệu](04-database-design.md) | Bảng, quan hệ, pgvector, danh sách migration |
-| 05 | [API contract](05-api-contract.md) | Endpoint REST, WebSocket, định dạng lỗi |
-| 06 | [Xác thực, RBAC, duyệt](06-auth-rbac-approval.md) | Đăng nhập, token, ma trận quyền, luồng duyệt |
-| 07 | [Test Suite và phiên chạy](07-test-suite-and-run.md) | Tạo run, trạng thái job, kết quả, giới hạn |
-| 08 | [Search, Audit, lưu trữ](08-search-audit-storage.md) | Bộ lọc, semantic ranking, nhật ký, artifact |
-| 13 | [RAG / Semantic Search](13-rag-search-filter.md) | Các endpoint tìm kiếm và embedding |
-| 16 | [Phân quyền và màn hình](16-phan-quyen-va-man-hinh.md) | Ai thấy màn nào, làm được gì |
-| 19 | [Agent sinh kịch bản](19-agent-sinh-kich-ban.md) | Nguồn catalog, planner → LangGraph, kiểm tra CARLA |
-| 20 | [Kịch bản không version](20-kich-ban-khong-version.md) | Sinh một lần, sửa ghi đè, khoá khi chạy |
-| 21 | [Simulator Runner qua Bridge](21-simulator-runner-bridge.md) | Giao thức `run.assign` → `job.*` → `run.completed` |
-| 22 | [Shared runtime và Run Replay](22-shared-runtime.md) | Máy CARLA mặc định, trace, xem lại run |
-| 23 | [API key LLM của người dùng](23-user-llm-key.md) | Key và model OpenAI riêng, chế độ hệ thống |
-| 24 | [Tài khoản khách](24-guest-accounts.md) | Dùng thử không cần đăng nhập, quota, dọn dữ liệu |
+| 01 | [Tổng quan](01-tong-quan.md) | Hệ thống dùng để làm gì, ai làm gì |
+| 02 | [Kiến trúc](02-kien-truc.md) | Thành phần nào gọi thành phần nào, qua giao thức gì |
+| 03 | [Backend](03-backend.md) | Module, API, xác thực, phân quyền, duyệt |
+| 04 | [Cơ sở dữ liệu](04-co-so-du-lieu.md) | Bảng, enum, migration, tìm kiếm, audit |
+| 05 | [Frontend](05-frontend.md) | Route, feature, màn hình theo vai trò |
+| 06 | [agent sinh kịch bản](06-agent-sinh-kich-ban.md) | Từ mô tả tới kịch bản `.xosc` đã kiểm tra |
+| 07 | [Bridge và chạy kịch bản](07-bridge-va-chay-kich-ban.md) | Chạy trên CARLA, phán quyết, trace, Preview |
+| 08 | [Vòng đời test case](08-vong-doi-test-case.md) | Trạng thái, duyệt, sửa, test suite, lịch sử chạy |
+| 09 | [Vận hành](09-van-hanh.md) | Docker Compose, biến môi trường, deploy, script quản trị |
+| 10 | [Kiểm thử](10-kiem-thu.md) | Bộ test, lệnh chạy, bản giả |
+| 11 | [Hướng dẫn sử dụng](11-huong-dan-su-dung.md) | Thao tác từng bước trên giao diện |
 
-Số thứ tự giữ nguyên theo lịch sử nên có khoảng trống (11, 12, 15, 18 đã bỏ vì thiết kế cũ không còn dùng).
+Ảnh dùng trong README gốc nằm ở [readme-media/](readme-media/).
 
-## Vận hành
+## Bảng thuật ngữ
 
-| # | Tài liệu | Nội dung |
-|---|---|---|
-| 09 | [Docker Compose](09-docker-deployment.md) | Service, profile `local-db`, file dev override, biến môi trường |
-| 10 | [Kiểm thử và nghiệm thu](10-testing-and-acceptance.md) | Bộ test từng thành phần, bản giả, tiêu chí nghiệm thu |
-| 14 | [Dữ liệu mẫu](14-mock-test-case-data.md) | `seed.py`, `seed_test_suite.py` |
-| 17 | [Deploy lên VPS](17-deploy-vps.md) | GitHub Actions self-hosted runner, secret, health check, rollback |
+Mọi tài liệu dùng đúng một thuật ngữ cho một khái niệm.
 
-## Sản phẩm và quản lý dự án
-
-| Thư mục | Nội dung |
+| Thuật ngữ | Nghĩa |
 |---|---|
-| [product/](product/) | Product Brief, PRD, scope, User Guide, UI flow, proposal |
-| [research/](research/) | Đối thủ, niche, dữ liệu, tính khả thi |
-| [project-management/](project-management/) | Phân vai, gate deliverables, checklist MVP, AI log |
-| [meeting-notes/](meeting-notes/) | Biên bản họp, bộ câu hỏi phỏng vấn |
-| [guide/](guide/) | Technical Book (đồng bộ lên trang sách của chương trình, do book-maintainers duyệt) |
-| [readme-media/](readme-media/) | Ảnh dùng trong README gốc |
+| kịch bản | File OpenSCENARIO 1.0 (`.xosc`) agent sinh ra |
+| test case | Bản ghi `TestCase` trong Backend: XOSC + đặc tả, có trạng thái duyệt |
+| phiên sinh | Một lần người dùng nhập mô tả và form để sinh test case (builder session) |
+| case kế hoạch | Một dòng của bảng pairwise (`CasePlan`) |
+| họ kịch bản | Các case kế hoạch cùng map, hành vi và loại xe gây sự cố (`Family`) |
+| biến thể | Case kế hoạch còn lại của một họ, sinh bằng code từ kịch bản gốc của họ |
+| tác nhân gây sự cố | Xe gây ra sự cố (critical actor) |
+| ego | Xe được kiểm thử |
+| ego không phản ứng | Ego giữ làn và giữ tốc độ (no-brain, `NpcVehicleControl`) |
+| ADS | Hệ thống lái tự động hoặc ADAS điều khiển ego khi chạy test |
+| mức độ khó | `DangerLevel`: `LOW` Trung bình, `MEDIUM` Khó, `HIGH` Rất khó, `CRITICAL` Vượt người lái; tính từ `t_avail` |
+| `t_avail` | Thời gian còn lại để ego tránh va chạm (giây) |
+| dải tốc độ | Speed band của ego: `slow`, `legal`, `over`, `stated` |
+| phiên chạy | Simulator run (`TestSuiteRun`), gồm nhiều job |
+| job | Một test case trong một phiên chạy (`RunJob`) |
+| phán quyết | `RunVerdict`: `PASS` Xử lý được, `FAIL` Không xử lý được, `INVALID` Không hợp lệ, `ERROR` Lỗi |
+| trace | File `trace.json` (schema `trace.v1`) Bridge ghi khi chạy; màn hình Preview (code: `run-replay.tsx`) phát lại file này |
+| máy CARLA mặc định | Runtime `SHARED` |
+| CARLA của người dùng | Runtime `OWN`, qua Bridge của người dùng |
+
+## Quy ước viết
+
+- Tài liệu viết theo FIS Simplified Technical: một ý mỗi câu, một thuật ngữ cho một khái niệm, không bịa số liệu.
+- `UNKNOWN:` đánh dấu thông tin chưa có căn cứ trong code. `INFERENCE:` đánh dấu suy luận.
+- Code là nguồn sự thật. Khi code đổi, sửa tài liệu trong cùng commit.
+- Tài liệu cũ (PRD, brief, biên bản họp, guide, nghiên cứu) đã bị xóa ngày 2026-12-17; bản cũ còn trong lịch sử git trước commit xóa.

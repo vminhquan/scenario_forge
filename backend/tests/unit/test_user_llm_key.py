@@ -1,4 +1,4 @@
-"""Cài đặt AI: users' own OpenAI key and model (docs/23-user-llm-key.md)."""
+"""Cài đặt AI: users' own OpenAI key and model (docs/03-backend.md)."""
 from __future__ import annotations
 
 import asyncio

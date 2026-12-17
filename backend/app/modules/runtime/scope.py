@@ -1,4 +1,4 @@
-"""Which rows belong to a project's runtime mode (docs/22-shared-runtime.md).
+"""Which rows belong to a project's runtime mode (docs/07-bridge-va-chay-kich-ban.md).
 
 SHARED data is what the shared CARLA machine synced (DEFAULT snapshots uploaded by a Bridge with is_shared) and the
 test cases generated against it; everything else belongs to OWN. A project that has not chosen yet filters like OWN.

@@ -201,7 +201,7 @@ def from_current_server(project_id: int):
 
 
 async def in_project_mode(session: AsyncSession, project_id: int):
-    """Filter on CarlaCatalogSnapshot: the data of the project's runtime mode (docs/22-shared-runtime.md) —
+    """Filter on CarlaCatalogSnapshot: the data of the project's runtime mode (docs/07-bridge-va-chay-kich-ban.md) —
     the shared machine's maps for SHARED, the project's own data otherwise. Lists and generation use it."""
     return snapshot_in_mode(project_id, await project_mode(session, project_id))
 

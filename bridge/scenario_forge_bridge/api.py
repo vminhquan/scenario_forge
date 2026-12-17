@@ -125,7 +125,7 @@ def upload_catalog(
 
 
 # POST /bridge/runs/{run_id}/cases/{test_case_id}/trace answers 409 RESULT_NOT_READY until the backend has stored the
-# job.completed sent just before: retried TRACE_RETRIES times, TRACE_RETRY_DELAY_S apart (docs/22-shared-runtime.md).
+# job.completed sent just before: retried TRACE_RETRIES times, TRACE_RETRY_DELAY_S apart (docs/07-bridge-va-chay-kich-ban.md).
 TRACE_RETRIES = 5
 TRACE_RETRY_DELAY_S = 3
 

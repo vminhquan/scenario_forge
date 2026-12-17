@@ -114,7 +114,7 @@ Bridge ─▶ WS catalog.sync.progress / catalog.sync.done ─▶ Backend ─▶
 
 Web chọn test case → Simulator Runner → chọn Bridge. Backend gửi `run.assign` (XOSC của mọi test case) qua WebSocket; Bridge chạy lần lượt
 từng test case bằng ScenarioRunner trong một tiến trình con rồi trả `job.started` → `job.completed | job.failed` → `run.completed`
-(hợp đồng: `docs/21-simulator-runner-bridge.md`).
+(hợp đồng: `docs/07-bridge-va-chay-kich-ban.md`).
 
 ### Chuẩn bị máy
 
@@ -152,7 +152,7 @@ Thiếu cấu hình runner → cả phiên bị từ chối `RUNNER_NOT_READY` k
 
 ## Máy CARLA mặc định (shared)
 
-Một máy Linux có GPU chạy CARLA cho mọi project ở chế độ `SHARED` (hợp đồng: `docs/22-shared-runtime.md`). Người dùng không
+Một máy Linux có GPU chạy CARLA cho mọi project ở chế độ `SHARED` (hợp đồng: `docs/07-bridge-va-chay-kich-ban.md`). Người dùng không
 pair, không sync: máy này dùng device token do quản trị viên cấp và nhận run của mọi project, lần lượt từng run.
 
 1. Trên backend, đăng ký shared bridge (in device token **một lần**; `--rotate` cấp token mới):

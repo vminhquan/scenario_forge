@@ -15,7 +15,7 @@ import { Bridge, bridgeStatus, isPairExpired, PendingPair, useBridges } from "./
 import { SHARED_ADS, sharedStatus, useRuntime } from "./runtime-store";
 
 /* /start-up — first step of a project: pick where test cases run (the shared default CARLA machine, or the user's own
- * CARLA through Scenario Forge Bridge). The two modes exclude each other (docs/22-shared-runtime.md). */
+ * CARLA through Scenario Forge Bridge). The two modes exclude each other (docs/07-bridge-va-chay-kich-ban.md). */
 export function StartUpScreen() {
   const p = useProjectPath();
   const { session } = useSession();

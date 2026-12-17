@@ -1,4 +1,4 @@
-"""Guest accounts: try Scenario Forge without signing up (docs/24-guest-accounts.md).
+"""Guest accounts: try Scenario Forge without signing up (docs/03-backend.md).
 
 Revision ID: 0018_guest_accounts
 Revises: 0017_user_llm_credentials

@@ -1,4 +1,4 @@
-"""Guest accounts: try the app without signing up (docs/24-guest-accounts.md)."""
+"""Guest accounts: try the app without signing up (docs/03-backend.md)."""
 from __future__ import annotations
 
 import asyncio

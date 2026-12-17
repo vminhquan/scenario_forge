@@ -6,7 +6,7 @@ import { api, ApiError, LlmSettings } from "@/lib/api";
 import { useSession } from "@/shared/auth/session-context";
 
 /**
- * Cài đặt AI of the signed-in user (docs/23-user-llm-key.md), loaded once per session and shared by every component
+ * Cài đặt AI of the signed-in user (docs/03-backend.md), loaded once per session and shared by every component
  * (navbar dot, dialog, generation screens) through a module-level cache with subscribers.
  */
 

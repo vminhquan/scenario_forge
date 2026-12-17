@@ -145,7 +145,7 @@ class ResultArtifactRole(str, enum.Enum):
 
 
 class RuntimeMode(str, enum.Enum):
-    """Where a project's test cases run (docs/22-shared-runtime.md); a project uses one at a time."""
+    """Where a project's test cases run (docs/07-bridge-va-chay-kich-ban.md); a project uses one at a time."""
 
     SHARED = "SHARED"  # the system's shared CARLA machine: no pairing, maps synced by the admin
     OWN = "OWN"  # the CARLA on the user's machine, paired through the Bridge
@@ -824,7 +824,7 @@ class TestCaseSearchDocument(Base):
 
 
 class UserLlmCredential(IdTimestampMixin, TimestampMixin, Base):
-    """A user's own OpenAI key and model (Cài đặt AI, docs/23-user-llm-key.md). The key is Fernet-encrypted and never
+    """A user's own OpenAI key and model (Cài đặt AI, docs/03-backend.md). The key is Fernet-encrypted and never
     sent back to a client; `key_hint` is what the UI shows."""
 
     __tablename__ = "user_llm_credentials"

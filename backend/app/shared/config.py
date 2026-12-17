@@ -47,20 +47,20 @@ class Settings(BaseSettings):
     # Simulator Runner over the Bridge: per test case limit sent in run.assign; a RUNNING case with no result
     # after timeout + 60 s is failed with TIMEOUT.
     bridge_job_timeout_seconds: int = 300
-    # Shared CARLA machine (docs/22-shared-runtime.md): one machine serves every SHARED project, so each run and
+    # Shared CARLA machine (docs/07-bridge-va-chay-kich-ban.md): one machine serves every SHARED project, so each run and
     # each user is capped. Runs per user count every run requested in the last hour.
     # CARLA version of the shared machine: the platform of test cases built on the DEFAULT data.
     shared_carla_version: str = "0.9.15"
     shared_run_max_cases: int = 10
     shared_runs_per_user_per_hour: int = 5
     max_trace_bytes: int = 20 * 1024 * 1024
-    # Guest accounts (docs/24-guest-accounts.md): "Dùng thử" without signing up. A guest gets one SHARED sandbox
+    # Guest accounts (docs/03-backend.md): "Dùng thử" without signing up. A guest gets one SHARED sandbox
     # project, a few generations on the system's OpenAI key, and is suspended after this many days without a session.
     guest_enabled: bool = True
     guest_llm_quota: int = 5
     guest_retention_days: int = 7
     guest_creations_per_ip_per_hour: int = 3
-    # GitHub Actions' OPENAI_ENABLED (docs/23-user-llm-key.md): whether the system lends its OpenAI key to generation
+    # GitHub Actions' OPENAI_ENABLED (docs/03-backend.md): whether the system lends its OpenAI key to generation
     # and RAG embeddings. Unset: on when OPENAI_API_KEY is set. Off: every user must save their own key (Cài đặt AI).
     system_llm_enabled: bool | None = None
     # Encrypts users' OpenAI keys at rest; empty = a key derived from JWT_SECRET.

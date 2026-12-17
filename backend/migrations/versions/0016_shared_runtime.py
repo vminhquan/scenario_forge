@@ -1,6 +1,6 @@
 """Shared runtime: a project runs either on the system's shared CARLA machine or on its own paired Bridge.
 
-Also stores the replay trace a Bridge records while a test case runs (docs/22-shared-runtime.md).
+Also stores the replay trace a Bridge records while a test case runs (docs/07-bridge-va-chay-kich-ban.md).
 
 Revision ID: 0016_shared_runtime
 Revises: 0015_email_codes

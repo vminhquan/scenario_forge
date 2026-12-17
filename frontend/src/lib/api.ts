@@ -2,7 +2,7 @@ export const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhos
 
 export type Role = "ADMIN" | "MEMBER";
 export type Responsibility = "TESTCASE_CREATE" | "TESTCASE_REVIEW" | "TESTCASE_SELF_REVIEW";
-/** GUEST: "Dùng thử" account with one sandbox project, until it registers (docs/24-guest-accounts.md). */
+/** GUEST: "Dùng thử" account with one sandbox project, until it registers (docs/03-backend.md). */
 export type AccountStatus = "PENDING_REGISTRATION" | "ACTIVE" | "SUSPENDED" | "GUEST";
 export type ProjectStatus = "ACTIVE" | "SUSPENDED" | "ARCHIVED";
 /** PENDING: waiting for a reviewer · REJECTED: a reviewer declined it · DISCARDED: its creator removed it before review. */
@@ -302,7 +302,7 @@ export type ScenarioGeneration = {
 };
 export type AuditLog = { id: number; actor_user_id: number | null; actor_name: string | null; actor_email: string | null; entity_label: string | null; action: string; entity_type: string; entity_id: number | null; entity_version_id: number | null; request_id: string | null; before_data: Record<string, unknown> | null; after_data: Record<string, unknown> | null; created_at: string };
 
-/** Cài đặt AI of the signed-in user (docs/23-user-llm-key.md). The API key itself is never sent back. */
+/** Cài đặt AI of the signed-in user (docs/03-backend.md). The API key itself is never sent back. */
 export type LlmSettings = {
   /** The system supplies an OpenAI key (SYSTEM_LLM_ENABLED). */
   system_key: boolean;

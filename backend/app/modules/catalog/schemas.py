@@ -45,7 +45,7 @@ class CatalogSnapshotResponse(BaseModel):
 
 
 class CatalogImportRequest(BaseModel):
-    # A full catalog.v1 document (see docs/19-agent-sinh-kich-ban.md).
+    # A full catalog.v1 document (see docs/06-agent-sinh-kich-ban.md).
     catalog: dict[str, Any]
     label: str | None = Field(default=None, max_length=200)
 
