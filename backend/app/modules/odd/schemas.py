@@ -107,7 +107,7 @@ class PlannedCase(BaseModel):
     catalog_snapshot_id: int
     map_name: str
     cell: dict[str, str]
-    # Legacy ScenarioSpec for POST /scenario-generations/refine; agent currently rejects it.
+    # Legacy ScenarioSpec of the case; no endpoint consumes it any more.
     spec: dict[str, Any]
 
 

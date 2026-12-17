@@ -17,7 +17,7 @@ class GenerationCreate(BaseModel):
     map_name: str | None = Field(default=None, max_length=120)
     auto_repair: bool = True
     seed: int | None = Field(default=None, ge=0)
-    # Structured form: the form as submitted and the constraints returned by POST /scenario-generations/refine.
+    # Structured form: the form as submitted and the constraints it sets.
     spec: dict[str, Any] | None = None
     constraints: dict[str, Any] | None = None
     # The 5 metadata from /test-cases/new: picks the CARLA data of `map_code` and constrains the result.
@@ -37,31 +37,6 @@ class GenerationMetadata(BaseModel):
 
 
 GenerationCreate.model_rebuild()
-
-
-class GenerationRefine(BaseModel):
-    """Legacy structured form; agent reports UNSUPPORTED_FORM until a cut-in form is defined."""
-
-    spec: dict[str, Any]
-    catalog_source: Literal["DEFAULT", "PROJECT"] = "DEFAULT"
-    catalog_snapshot_id: int | None = None
-    seed: int | None = Field(default=None, ge=0)
-
-
-class RefineResponse(BaseModel):
-    catalog: CatalogSnapshotResponse
-    refined_prompt: str
-    values: dict[str, float]
-    rationale: str
-    refine_mode: str
-    model: str | None
-    spec: dict[str, Any]
-    constraints: dict[str, Any]
-    adjustments: list[dict[str, str]]
-    road_type: str
-    weather: str
-    warnings: list[str]
-    usage: dict[str, int] = Field(default_factory=dict)
 
 
 class SuggestedMetadata(BaseModel):

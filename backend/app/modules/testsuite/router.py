@@ -17,13 +17,11 @@ from app.modules.testsuite.schemas import (
     SuiteUpdate,
 )
 from app.shared.domain.errors import Conflict, NotFound
-from app.modules.testcase.service import lock_for_run
 from app.shared.domain.policies import ensure_suite_eligible
 from app.shared.infrastructure.audit import record_audit
 from app.shared.infrastructure.db import get_session
 from app.shared.infrastructure.models import (
     RunJob,
-    SuiteRunStatus,
     TestCase,
     TestSuite,
     TestSuiteItem,
@@ -286,49 +284,6 @@ async def reorder_items(
     return serialize_suite(suite)
 
 
-@router.post("/{suite_id}/runs", response_model=SuiteRunResponse, status_code=status.HTTP_202_ACCEPTED)
-async def run_suite(
-    suite_id: int,
-    actor: Principal = Depends(require("suite:run")),
-    session: AsyncSession = Depends(get_session),
-) -> SuiteRunResponse:
-    suite = await get_suite(session, actor.project_id, suite_id, locked=True)
-    ordered = [item.test_case_id for item in sorted(suite.items, key=lambda value: value.position)]
-    # Putting cases into a run locks them for good; cases edited back to PENDING are skipped.
-    runnable, skipped = await lock_for_run(session, actor.project_id, ordered, actor.id)
-    if not runnable:
-        raise Conflict("A suite run needs at least one APPROVED test case", {"skipped": [case_id for case_id, _ in skipped]})
-    run = TestSuiteRun(
-        project_id=actor.project_id,
-        suite_id=suite.id,
-        requested_by=actor.id,
-        status=SuiteRunStatus.QUEUED,
-        total_jobs=len(runnable),
-    )
-    session.add(run)
-    await session.flush()
-    for case in runnable:
-        session.add(
-            RunJob(
-                project_id=actor.project_id,
-                suite_run_id=run.id,
-                test_case_id=case.id,
-                idempotency_key=f"suite:{run.id}:case:{case.id}",
-            )
-        )
-    await record_audit(
-        session,
-        project_id=actor.project_id,
-        actor_user_id=actor.id,
-        action="SUITE_RUN_REQUESTED",
-        entity_type="TEST_SUITE_RUN",
-        entity_id=run.id,
-        after_data={"total_jobs": run.total_jobs, "skipped": [case_id for case_id, _ in skipped]},
-    )
-    await session.commit()
-    return serialize_run(run)
-
-
 @router.get("/{suite_id}/runs", response_model=list[SuiteRunResponse])
 async def list_suite_runs(
     suite_id: int,
@@ -347,32 +302,6 @@ async def list_suite_runs(
         )
     ).all()
     return [serialize_run(run) for run in runs]
-
-
-@router.post("/{suite_id}/export")
-async def export_suite(
-    suite_id: int,
-    actor: Principal = Depends(require("suite:read")),
-    session: AsyncSession = Depends(get_session),
-) -> dict:
-    suite = await get_suite(session, actor.project_id, suite_id)
-    case_ids = [item.test_case_id for item in sorted(suite.items, key=lambda value: value.position)]
-    await record_audit(
-        session,
-        project_id=actor.project_id,
-        actor_user_id=actor.id,
-        action="SUITE_EXPORT_REQUESTED",
-        entity_type="TEST_SUITE",
-        entity_id=suite.id,
-        after_data={"test_case_ids": case_ids},
-    )
-    await session.commit()
-    return {
-        "suite_id": suite.id,
-        "suite_name": suite.name,
-        "test_case_ids": case_ids,
-        "state": "EXPORT_QUEUED",
-    }
 
 
 @suite_runs_router.get("/{suite_run_id}", response_model=SuiteRunResponse)

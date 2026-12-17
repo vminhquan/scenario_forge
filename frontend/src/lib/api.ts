@@ -281,13 +281,6 @@ export type GenerationReport = {
   };
   daily: { day: string; attempts: number; completed: number; valid: number }[];
 };
-export type SpecAdjustment = { field: string; before: string; after: string; reason: string };
-export type RefinedSpec = {
-  catalog: CatalogSnapshot; refined_prompt: string;
-  values: { ego_speed_kmh: number; actor_speed_kmh: number; initial_gap_m: number; trigger_distance_m: number };
-  rationale: string; refine_mode: "llm" | "deterministic"; model: string | null; spec: ScenarioSpec; constraints: Record<string, unknown>;
-  adjustments: SpecAdjustment[]; road_type: string; weather: string; warnings: string[];
-};
 export type ScenarioActorIR = { actor_type: string; relative_position: string; initial_distance_m: number; initial_speed_kmh: number; trigger: string | null; trigger_distance_m: number | null };
 export type ScenarioIR = { name: string; description: string; ego: { initial_speed_kmh: number; road_type: string }; actors: ScenarioActorIR[]; weather: string; time_of_day_hour: number; map_name: string; occlusions: string[]; expected_outcome: { expected_verdict: string; expected_min_ttc_range: [number, number] | null; rationale: string | null } | null };
 export type PreviewPoint = { step: number; x: number; y: number };
@@ -474,20 +467,16 @@ export const api = {
   addSuiteItem: (token: string, id: Id, caseId: Id) => request<TestSuite>(`/test-suites/${id}/items`, { method: "POST", body: JSON.stringify({ test_case_id: Number(caseId) }) }, token),
   removeSuiteItem: (token: string, id: Id, caseId: Id) => request<TestSuite>(`/test-suites/${id}/items/${caseId}`, { method: "DELETE" }, token),
   reorderSuiteItems: (token: string, id: Id, caseIds: number[]) => request<TestSuite>(`/test-suites/${id}/items/reorder`, { method: "PATCH", body: JSON.stringify({ test_case_ids: caseIds }) }, token),
-  runSuite: (token: string, id: Id) => request<SuiteRun>(`/test-suites/${id}/runs`, { method: "POST" }, token),
   listSuiteRuns: (token: string, id: Id) => request<SuiteRun[]>(`/test-suites/${id}/runs`, {}, token),
-  exportSuite: (token: string, id: Id) => request<{ state: string; test_case_ids: number[] }>(`/test-suites/${id}/export`, { method: "POST" }, token),
   getSuiteRun: (token: string, id: Id) => request<SuiteRun>(`/suite-runs/${id}`, {}, token),
   listRunJobs: (token: string, id: Id) => request<RunJobSummary[]>(`/suite-runs/${id}/jobs`, {}, token),
   getRunJob: (token: string, id: Id) => request<RunJob>(`/run-jobs/${id}`, {}, token),
   listRunResults: (token: string, query: URLSearchParams) => request<RunResultPage>(`/run-results?${query.toString()}`, {}, token),
-  cancelRunJob: (token: string, id: Id) => request<RunJob>(`/run-jobs/${id}/cancel`, { method: "POST" }, token),
   getSnapshotLanes: (token: string, snapshotId: Id) => request<SnapshotLanes>(`/carla-catalog/snapshots/${snapshotId}/lanes`, {}, token),
   listCatalogSnapshots: (token: string, source?: "DEFAULT" | "PROJECT") => request<CatalogSnapshot[]>(`/carla-catalog/snapshots${source ? `?source=${source}` : ""}`, {}, token),
   importCatalogSnapshot: (token: string, catalog: unknown, label: string) => request<{ snapshot: CatalogSnapshot; created: boolean }>("/carla-catalog/snapshots/import", { method: "POST", body: JSON.stringify({ catalog, label: label || null }) }, token),
   getMetadataOptions: (token: string) => request<MetadataOptions>("/carla-catalog/metadata-options", {}, token),
   uploadCatalogFile: (token: string, file: File, label: string) => { const body = new FormData(); body.set("file", file); if (label) body.set("label", label); return request<{ snapshot: CatalogSnapshot; created: boolean }>("/carla-catalog/snapshots/upload", { method: "POST", body }, token); },
-  refineScenarioSpec: (token: string, body: { spec: ScenarioSpec; catalog_source: "DEFAULT" | "PROJECT"; catalog_snapshot_id: number | null; seed?: number | null }) => request<RefinedSpec>("/scenario-generations/refine", { method: "POST", body: JSON.stringify(body) }, token),
   getOdd: (token: string) => request<OddProfile>("/odd-profile", {}, token),
   checkOdd: (token: string, body: OddDeclaration) => request<{ gaps: OddGap[] }>("/odd-profile/check", { method: "POST", body: JSON.stringify(body) }, token),
   saveOdd: (token: string, body: OddDeclaration) => request<OddProfile>("/odd-profile", { method: "PUT", body: JSON.stringify(body) }, token),

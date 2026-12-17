@@ -20,8 +20,6 @@ class AgentPort(Protocol):
         validator_bridge_uid: str | None = None, llm: dict[str, str] | None = None,
     ) -> dict[str, Any]: ...
 
-    async def refine(self, *, spec: dict[str, Any], catalog: dict[str, Any], seed: int | None) -> dict[str, Any]: ...
-
     async def profile(self, *, catalog: dict[str, Any]) -> dict[str, Any]: ...
 
     async def title(self, *, description: str) -> dict[str, Any]: ...
@@ -136,15 +134,13 @@ class HttpAgentClient:
             result["generation_id"] = scenario["generation_id"]
         return result
 
-    async def refine(self, *, spec: dict[str, Any], catalog: dict[str, Any], seed: int | None) -> dict[str, Any]:
-        raise GenerationRejected("Biểu mẫu refine cũ chưa có hợp đồng tương ứng cho tình huống tạt đầu của agent.", {}, "UNSUPPORTED_FORM")
-
     async def profile(self, *, catalog: dict[str, Any]) -> dict[str, Any]:
         tags = {tag for site in catalog.get("cut_in_sites") or [] for tag in site.get("location_tags", [])}
         return {"road_types": [name for tag, name in (("straight", "urban_straight"), ("curve", "urban_curve")) if tag in tags],
                 "has_oncoming_lane": False}
 
     async def title(self, *, description: str) -> dict[str, Any]:
+        """The description's first line, at most 80 characters: the agent has no title endpoint."""
         return {"title": description.strip().splitlines()[0][:80] or "Xe máy tạt đầu ô tô"}
 
     async def builder_run(self, payload: dict[str, Any]) -> AsyncIterator[dict[str, Any]]:

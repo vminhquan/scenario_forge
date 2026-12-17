@@ -170,7 +170,7 @@ Muốn đổi nội dung một test case đã khóa: tạo test case mới bằn
 
 Màn hình "Test Suite" (`/projects/{id}/test-suite`) là danh sách mọi test case `APPROVED` của project trong chế độ chạy hiện tại (`GET /test-cases?approved_only=true`). Người dùng không tạo, không đặt tên Test Suite trên giao diện. Người dùng tích chọn test case rồi chạy.
 
-Backend còn module bộ test có tên ([testsuite/router.py](../backend/app/modules/testsuite/router.py): `/test-suites`, `/test-suites/{id}/items`, `/test-suites/{id}/runs`). Thêm test case vào bộ này PHẢI có `status = APPROVED` (`ensure_suite_eligible`). Frontend không gọi các endpoint này ([05](05-frontend.md)).
+Backend còn module bộ test có tên ([testsuite/router.py](../backend/app/modules/testsuite/router.py): `/test-suites`, `/test-suites/{id}/items`). Thêm test case vào bộ này PHẢI có `status = APPROVED` (`ensure_suite_eligible`). Frontend không gọi các endpoint này ([05](05-frontend.md)).
 
 ### 6.2. Phạm vi theo chế độ chạy
 

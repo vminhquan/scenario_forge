@@ -25,9 +25,7 @@ from app.modules.generation.test_spec import build_test_spec, opendrive_info, pl
 from app.modules.generation.schemas import (
     GenerationAccept,
     GenerationCreate,
-    GenerationRefine,
     GenerationResponse,
-    RefineResponse,
     SuggestedMetadata,
 )
 from app.modules.identity.dependencies import Principal, require
@@ -145,23 +143,6 @@ async def snapshot_for_map(session: AsyncSession, project_id: int, snapshot_id: 
         f"No CARLA lane data for map {map_code}: the Agent can only generate on a map with lane data. "
         "Choose a map from the 'lane data' group or import that map's CARLA export"
     )
-
-
-@router.post("/refine", response_model=RefineResponse)
-async def refine_prompt(
-    body: GenerationRefine,
-    actor: Principal = Depends(require("testcase:create")),
-    session: AsyncSession = Depends(get_session),
-    agent: AgentPort = Depends(get_agent),
-) -> RefineResponse:
-    """Structured form -> concrete prompt + constraints (nothing stored until the user generates)."""
-    snapshot = await resolve_for_generation(session, actor.project_id, snapshot_id=body.catalog_snapshot_id, source=body.catalog_source, map_name=None)
-    await session.commit()
-    context = {"catalog_snapshot_id": snapshot.id, "from_form": True}
-    result = await call_agent(session, actor, "REFINE", agent.refine(spec=body.spec, catalog=snapshot.catalog, seed=body.seed), **context)
-    await log_call(session, actor, kind="REFINE", status="COMPLETED", usage=result.get("usage"),
-                   generation_mode=result.get("refine_mode"), **context)
-    return RefineResponse(catalog=CatalogSnapshotResponse.from_model(snapshot), **result)
 
 
 @router.post("", response_model=GenerationResponse, status_code=status.HTTP_201_CREATED)

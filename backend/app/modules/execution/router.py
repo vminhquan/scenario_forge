@@ -14,8 +14,7 @@ from sqlalchemy.orm import selectinload
 
 from app.modules.execution.schemas import RunJobResponse, RunResultListItem, RunResultPage, RunResultResponse
 from app.modules.identity.dependencies import Principal, require
-from app.shared.domain.errors import Conflict, NotFound
-from app.shared.infrastructure.audit import record_audit
+from app.shared.domain.errors import NotFound
 from app.shared.infrastructure.db import get_session
 from app.shared.infrastructure.models import RunJob, RunJobStatus, RunResult, RunVerdict, SuiteRunStatus, TestCase, TestSuiteRun
 
@@ -118,14 +117,3 @@ async def list_results(
         page_size=page_size,
         total=len(rows),
     )
-
-
-@router.post("/run-jobs/{job_id}/cancel", response_model=RunJobResponse)
-async def cancel_job(job_id: int, actor: Principal = Depends(require("suite:run")), session: AsyncSession = Depends(get_session)) -> RunJobResponse:
-    job = await get_job(session, job_id, project_id=actor.project_id, locked=True)
-    if job.status not in {RunJobStatus.QUEUED, RunJobStatus.CLAIMED}: raise Conflict("Only queued or claimed jobs can be cancelled")
-    job.status, job.finished_at = RunJobStatus.CANCELLED, datetime.now(UTC)
-    await refresh_suite_status(session, job)
-    await record_audit(session, project_id=actor.project_id, actor_user_id=actor.id, action="RUN_JOB_CANCELLED", entity_type="RUN_JOB", entity_id=job.id)
-    await session.commit()
-    return serialize_job(job)

@@ -128,7 +128,7 @@ Giá trị chuỗi của `agent_calls`:
 |---|---|
 | `SHARED` | Chạy trên máy CARLA mặc định; `bridge_id` = Bridge `is_shared`; `bridge_connection_id` NULL |
 | `OWN` | Chạy trên CARLA của người dùng; `bridge_connection_id` và `bridge_id` có giá trị |
-| NULL | Phiên chạy theo suite (`POST /test-suites/{id}/runs`) hoặc dòng cũ |
+| NULL | Dòng cũ (phiên chạy theo suite trước khi endpoint bị gỡ) |
 
 `idempotency_key`: `sim:<run_id>:case:<case_id>` (phiên chạy trên Bridge) hoặc `suite:<run_id>:case:<case_id>` (phiên chạy theo suite).
 
@@ -260,8 +260,8 @@ Giá trị `action` trong code:
 | Project | `PROJECT_CREATED`, `PROJECT_UPDATED`, `PROJECT_DELETED`, `PROJECT_RUNTIME_MODE_CHANGED`, `PROJECT_USER_ADDED`, `PROJECT_USER_LEFT`, `PROJECT_USER_REMOVED`, `PROJECT_USER_ROLE_CHANGED`, `PROJECT_USER_RESPONSIBILITIES_CHANGED`, `ODD_UPDATED` |
 | Sinh kịch bản | `BUILDER_SESSION_CREATED`, `SCENARIO_GENERATED`, `SCENARIO_GENERATION_SAVED`, `CATALOG_SNAPSHOT_INGESTED` |
 | Test case | `TEST_CASE_CREATED`, `TEST_CASE_EDITED`, `TEST_CASE_XOSC_REPLACED`, `TEST_CASE_APPROVED`, `TEST_CASE_REJECTED`, `TEST_CASE_DECISION_UNDONE`, `TEST_CASE_DISCARDED`, `TEST_CASE_RESTORED`, `TEST_CASES_LOCKED` |
-| Test suite | `SUITE_CREATED`, `SUITE_UPDATED`, `SUITE_DELETED`, `SUITE_ITEM_ADDED`, `SUITE_ITEM_REMOVED`, `SUITE_ITEMS_REORDERED`, `SUITE_RUN_REQUESTED`, `SUITE_EXPORT_REQUESTED` |
-| Phiên chạy | `SIMULATOR_RUN_REQUESTED`, `SIMULATOR_RUN_ACCEPTED`, `RUN_JOB_COMPLETED`, `RUN_JOB_FAILED`, `RUN_JOB_CANCELLED` |
+| Test suite | `SUITE_CREATED`, `SUITE_UPDATED`, `SUITE_DELETED`, `SUITE_ITEM_ADDED`, `SUITE_ITEM_REMOVED`, `SUITE_ITEMS_REORDERED`; dòng cũ còn `SUITE_RUN_REQUESTED`, `SUITE_EXPORT_REQUESTED` |
+| Phiên chạy | `SIMULATOR_RUN_REQUESTED`, `SIMULATOR_RUN_ACCEPTED`, `RUN_JOB_COMPLETED`, `RUN_JOB_FAILED`; dòng cũ còn `RUN_JOB_CANCELLED` |
 | Bridge | `bridge.pair`, `bridge.unpair`, `bridge.shared.register`, `bridge.shared.rotate` |
 
 Nhóm Bridge dùng chữ thường và `entity_type` `bridge_connection` hoặc `bridge`. Nhóm khác dùng chữ hoa.

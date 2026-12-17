@@ -50,7 +50,7 @@ _running: set[asyncio.Task[None]] = set()
 
 
 def fallback_title(description: str) -> str:
-    """First clause of the description, a few words long (used until/unless the Agent summarises it)."""
+    """First clause of the description, a few words long: the title until run_session sets the AUTO title."""
     clause = re.split(r"[.\n;:,!?]", description.strip(), maxsplit=1)[0].strip() or description.strip()
     title = " ".join(clause.split()[:TITLE_MAX_WORDS])
     return (title[:1].upper() + title[1:])[:80] or "Kịch bản mới"
@@ -142,7 +142,8 @@ async def run_session(builder_id: int, actor: Principal, agent: AgentPort) -> No
             if builder is None:
                 return
             if builder.title_source == "AUTO":
-                # Like a chat app naming a new conversation; keep the fallback title if the Agent cannot answer.
+                # AUTO title: AgentPort.title (HttpAgentClient: the description's first line, no LLM call);
+                # the fallback title stays when it fails.
                 try:
                     reply = await agent.title(description=builder.prompt)
                     if str(reply.get("title") or "").strip():

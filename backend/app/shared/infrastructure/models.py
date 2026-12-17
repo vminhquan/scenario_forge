@@ -564,7 +564,7 @@ class BuilderSession(IdTimestampMixin, Base):
 
 
 class AgentCall(IdTimestampMixin, Base):
-    """Every Agent request (refine or generate), including failures and cache hits: valid-rate and cost reports."""
+    """Every Agent request (PLAN, GENERATE; REFINE in older rows), including failures and cache hits: valid-rate and cost reports."""
 
     __tablename__ = "agent_calls"
     __table_args__ = (Index("idx_agent_call_project_created", "project_id", "created_at"),)

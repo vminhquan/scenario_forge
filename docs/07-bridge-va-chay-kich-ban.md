@@ -381,7 +381,7 @@ Bridge xếp các phiên đã nhận vào một hàng đợi (`asyncio.Queue`). 
 | `RUNNING` | `job.started`. Backend ghi `started_at`. | `COMPLETED`, `FAILED`, `CANCELLED` |
 | `COMPLETED` | `job.completed` khớp revision và hash | Cuối |
 | `FAILED` | `job.failed`, `run.rejected`, `run.completed` thiếu kết quả, `RESULT_MISMATCH`, hoặc quá hạn (`TIMEOUT`) | Cuối |
-| `CANCELLED` | Project đổi chế độ chạy (`MODE_SWITCHED`), hoặc `POST /run-jobs/{id}/cancel` khi job ở `QUEUED`/`CLAIMED` | Cuối |
+| `CANCELLED` | Project đổi chế độ chạy (`MODE_SWITCHED`) | Cuối |
 
 Trạng thái job khác phán quyết. Job `COMPLETED` có phán quyết `PASS`, `FAIL` hoặc `INVALID` (mục 10).
 
@@ -411,7 +411,7 @@ Khi Bridge kết nối lại, `dispatch_pending` gửi lại mọi phiên của 
 
 - `run.cancel` chỉ được gửi khi project đổi chế độ chạy (`announce_switch` trong [runtime/service.py](../backend/app/modules/runtime/service.py)).
 - Bridge nhận `run.cancel`: dừng ScenarioRunner của phiên đó trong khoảng `CANCEL_POLL_S = 0.5` giây, bỏ test case còn lại, xóa report chưa `ack` của phiên, và không gửi `run.completed`.
-- `POST /projects/{pid}/run-jobs/{job_id}/cancel` chỉ đổi job `QUEUED`/`CLAIMED` sang `CANCELLED` trong DB. INFERENCE: endpoint này không gửi `run.cancel`, nên Bridge đã nhận `run.assign` vẫn CÓ THỂ chạy job đó; Backend khi đó trả `ack` với `duplicate: true`.
+- Không có endpoint hủy một job: Bridge chỉ hủy được cả phiên (`run.cancel`).
 
 ## 8. ADS điều khiển ego
 

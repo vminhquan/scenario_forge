@@ -147,7 +147,7 @@ Mã lỗi Frontend đọc riêng:
 | `LLM_KEY_INVALID`, `LLM_MODEL_UNAVAILABLE`, `LLM_UNAVAILABLE` | `llmErrorText()` ([llm-settings-dialog.tsx](../frontend/src/features/llm-settings/llm-settings-dialog.tsx)) | Hiện câu tiếng Việt tương ứng. |
 | `NOT_PENDING`, `NOT_FOUND`, `FORBIDDEN`, `TEST_CASE_LOCKED` | `batchSummary()` ([session-screens.tsx](../frontend/src/features/agent-sessions/session-screens.tsx)) | Gộp lý do bỏ qua trong toast của thao tác hàng loạt. |
 
-Các hàm trong `api` mà không screen nào gọi: `searchCases`, `ragSearch`, `lockCases`, `cancelBridgePairCode`, `workSummary`, `listDecisions`, mọi hàm `*Suite*` (`listSuites`, `createSuite`, `runSuite`...), `getSuiteRun`, `listRunJobs`, `getRunJob`, `listRunResults`, `cancelRunJob`, `importCatalogSnapshot`, `refineScenarioSpec`, `getOdd`, `checkOdd`, `saveOdd`, `planCases`, `createGeneration`, `getGeneration`, `listAudit`. `uploadCatalogFile` chỉ được gọi trong `catalog-source-picker.tsx`, file này không được import.
+Các hàm trong `api` mà không screen nào gọi: `searchCases`, `ragSearch`, `lockCases`, `cancelBridgePairCode`, `workSummary`, `listDecisions`, mọi hàm `*Suite*` (`listSuites`, `createSuite`...), `getSuiteRun`, `listRunJobs`, `getRunJob`, `listRunResults`, `importCatalogSnapshot`, `getOdd`, `checkOdd`, `saveOdd`, `planCases`, `createGeneration`, `getGeneration`, `listAudit`. `uploadCatalogFile` chỉ được gọi trong `catalog-source-picker.tsx`, file này không được import.
 
 ## 7. Giữ phiên đăng nhập
 

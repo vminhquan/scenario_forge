@@ -218,7 +218,6 @@ Router `/internal/agent` có `include_in_schema=False`: không hiện trong Open
 | GET | `/builder-sessions` | `testcase:read` | Danh sách phiên sinh; lọc `q`, `status`, `created_by`, `map_code`, `created_from`, `created_to` |
 | GET | `/builder-sessions/facets` | `testcase:read` | Giá trị cho bộ lọc (người tạo, map) |
 | GET | `/builder-sessions/{builder_id}` | `testcase:read` | Chi tiết phiên sinh, lỗi, test case |
-| POST | `/scenario-generations/refine` | `testcase:create` | Luôn trả 422 `UNSUPPORTED_FORM` với client hiện tại (mục 13) |
 | POST | `/scenario-generations` | `testcase:create` | Sinh một kịch bản (201) |
 | GET | `/scenario-generations/{generation_id}` | `testcase:read` | Đọc một lần sinh |
 | POST | `/test-cases` | `testcase:create` | Tạo test case viết tay (`PENDING`) |
@@ -248,13 +247,10 @@ Router `/internal/agent` có `include_in_schema=False`: không hiện trong Open
 | POST | `/test-suites/{suite_id}/items` | `suite:manage` | Thêm test case `APPROVED` |
 | DELETE | `/test-suites/{suite_id}/items/{test_case_id}` | `suite:manage` | Bỏ item |
 | PATCH | `/test-suites/{suite_id}/items/reorder` | `suite:manage` | Sắp xếp lại (phải gửi đủ mọi item) |
-| POST | `/test-suites/{suite_id}/runs` | `suite:run` | Tạo phiên chạy không gắn Bridge (luồng cũ, xem mục 14) (202) |
 | GET | `/test-suites/{suite_id}/runs` | `suite:read` | Phiên chạy của suite |
-| POST | `/test-suites/{suite_id}/export` | `suite:read` | Ghi audit, trả `state = "EXPORT_QUEUED"`; không tạo file |
 | GET | `/suite-runs/{suite_run_id}` | `suite:read` | Đọc phiên chạy |
 | GET | `/suite-runs/{suite_run_id}/jobs` | `suite:read` | Job của phiên chạy |
 | GET | `/run-jobs/{job_id}` | `suite:read` | Đọc job |
-| POST | `/run-jobs/{job_id}/cancel` | `suite:run` | Hủy job `QUEUED` hoặc `CLAIMED` |
 | GET | `/run-results` | `suite:read` | Danh sách kết quả, lọc `verdict` |
 | GET | `/run-results/{result_id}` | `suite:read` | Đọc kết quả |
 | GET | `/simulator-runs/ads` | `suite:read` | Danh sách ADS (`ADS_OPTIONS`) |
@@ -625,7 +621,6 @@ Nguồn: [generation/router.py](../backend/app/modules/generation/router.py).
 6. Backend ghi `agent_calls` và audit `SCENARIO_GENERATED`, trả `GenerationResponse` (có XOSC).
 
 - Agent trả 422: Backend trả 422 với mã lỗi của agent (`GenerationRejected`). Agent trả mã khác hoặc không trả lời: 503 `AGENT_UNAVAILABLE`.
-- `POST /scenario-generations/refine` luôn trả 422 `UNSUPPORTED_FORM`: `HttpAgentClient.refine` không gọi agent.
 - `save_generation_as_case` không có endpoint HTTP. Phiên sinh gọi hàm này để tạo test case `PENDING` với `scenario_input` (nguồn gốc, `scenario_ir`, `validation`, `danger`, `test_spec`) và đặt `scenario_generations.status = ACCEPTED`.
 
 ## 14. Test suite và phiên chạy
@@ -633,7 +628,6 @@ Nguồn: [generation/router.py](../backend/app/modules/generation/router.py).
 | Luồng | Endpoint | Gắn Bridge | Ghi chú |
 |---|---|---|---|
 | Phiên chạy trên Bridge | `POST /simulator-runs` | Có | Luồng Frontend dùng. Chi tiết: [07](07-bridge-va-chay-kich-ban.md) |
-| Phiên chạy theo suite | `POST /test-suites/{id}/runs` | Không | Tạo `test_suite_runs` và `run_jobs` `QUEUED` không có Bridge |
 
 `POST /simulator-runs`:
 
@@ -731,7 +725,5 @@ Script quản trị (`seed`, `seed_test_suite`, `register_shared_bridge`, `purge
 
 ## 18. UNKNOWN
 
-- UNKNOWN: Không có worker nào lấy job của `POST /test-suites/{id}/runs` (mục 14).
-- UNKNOWN: `POST /test-suites/{id}/export` trả `EXPORT_QUEUED` nhưng không có code tạo file export.
 - UNKNOWN: `WORKER_SERVICE_TOKEN` chỉ được kiểm tra khi khởi động; không endpoint nào dùng giá trị này.
 - UNKNOWN: `StorageUnavailable` được khai báo nhưng không có code nào raise.
