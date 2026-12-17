@@ -238,7 +238,7 @@ async def save_case(builder_id: int, builder: BuilderSession, actor: Principal, 
                     ego_vehicle_code=suggested["ego_vehicle_code"],
                     adversary_type=suggested["adversary_type"],
                     environment_code=suggested["environment_code"],
-                    # agent's LLM rates how hard each kept case is to avoid (from its measurements).
+                    # How hard each kept case is to avoid: the level agent measured from t_avail.
                     danger_level=(generation.result.get("danger") or {}).get("level") or BUILDER_DANGER_LEVEL,
                     tag_names=builder.tag_names or suggested["tag_names"],
                 ),

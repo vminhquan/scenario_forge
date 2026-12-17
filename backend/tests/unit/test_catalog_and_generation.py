@@ -322,6 +322,21 @@ def test_the_agents_danger_rating_is_the_suggested_danger_level() -> None:
     assert unrated["danger"] is None and suggested_metadata(unrated)["danger_level"] == "LOW"
 
 
+def test_a_collision_on_carla_is_the_expected_outcome() -> None:
+    from app.modules.generation.agent_client import scenario_result
+
+    plan = {"title": "t", "critical_actor": "m", "ego": {"blueprint_id": "vehicle.audi.a2", "speed_kmh": 50},
+            "actors": [{"id": "m", "kind": "motorcycle", "blueprint_id": "vehicle.yamaha.yzf", "speed_kmh": 40}], "actions": [],
+            "environment": {"weather_preset": "ClearNoon", "weather_conditions": ["sunny"], "time_of_day_hour": 12}}
+    scenario = {"scenario_id": "x", "snapshot": {"map_name": "Town04"}, "site_id": "1:-1:0", "plan": plan,
+                "xosc": "<x/>", "xosc_sha256": "a" * 64}
+    expected = lambda carla: scenario_result({**scenario, "carla_validation": carla}, {}, "m")["scenario_ir"][  # noqa: E731
+        "expected_outcome"]["expected_verdict"]
+    assert expected({"ran": True, "collision": True}) == "COLLISION_EXPECTED"
+    assert expected({"ran": True, "collision": False}) == "UNKNOWN"
+    assert expected(None) == "UNKNOWN"
+
+
 @pytest.mark.parametrize(
     ("code", "expected"),
     [("heavy_rain", ("heavy_rain", 14)), ("night", ("night", 22)), ("HardRainNight", ("heavy_rain", 22)),

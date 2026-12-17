@@ -46,7 +46,7 @@ const emptyLoad = <T,>(): LoadState<T> => ({
 function errorText(reason: unknown, fallback: string) {
   return reason instanceof ApiError ? reason.message : fallback;
 }
-/** Why agent's LLM gave this danger level (from its measurements), when the case came from the Agent. */
+/** Why agent measured this difficulty level (from t_avail), when the case came from the Agent. */
 function dangerReason(input: Record<string, unknown>): string | null {
   const danger = input?.danger as { reason?: unknown } | null | undefined;
   return typeof danger?.reason === "string" && danger.reason ? danger.reason : null;

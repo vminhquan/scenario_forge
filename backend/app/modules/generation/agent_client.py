@@ -45,6 +45,7 @@ def scenario_result(scenario: dict[str, Any], catalog: dict[str, Any], model_nam
     for action in plan.get("actions") or []:
         first_action.setdefault(action["actor"], action["type"])
     metrics = plan.get("metrics") or {}
+    carla = scenario.get("carla_validation") or {}
     weather_name = environment.get("weather_preset") or ""
     base_name = environment.get("base_preset") or weather_name
     conditions = environment["weather_conditions"]
@@ -61,7 +62,8 @@ def scenario_result(scenario: dict[str, Any], catalog: dict[str, Any], model_nam
                     "critical": actor["id"] == plan.get("critical_actor")} for actor in actors],
         "weather": weather_label, "time_of_day_hour": environment["time_of_day_hour"],
         "weather_preset": environment.get("weather_preset"),
-        "expected_outcome": {"expected_verdict": "COLLISION_EXPECTED" if plan.get("expected") == "collision" else "UNKNOWN"},
+        # The no-brain ego hit the critical actor on CARLA. The simulation alone also accepts a near miss: UNKNOWN then.
+        "expected_outcome": {"expected_verdict": "COLLISION_EXPECTED" if carla.get("ran") and carla.get("collision") else "UNKNOWN"},
     }
     return {
         "generation_mode": "agent_llm_scenario", "model": model_name,
@@ -70,7 +72,7 @@ def scenario_result(scenario: dict[str, Any], catalog: dict[str, Any], model_nam
         "validation": {"is_valid": True, "verdict": "VALID", "issues": [], "incident": metrics,
                        "carla": scenario.get("carla_validation")},
         "threat_score": {},
-        # How hard the incident is to avoid, judged by agent's LLM from the measurements (None when it gave no rating).
+        # How hard the incident is to avoid: the level agent measured from t_avail, with its reason (None from older agents).
         "danger": {"level": plan.get("danger_level"), "reason": plan.get("danger_reason")} if plan.get("danger_level") else None,
         # The planner's frame of the case (test scenario + test objective); None from callers without a plan.
         "case_plan": scenario.get("case_plan"),

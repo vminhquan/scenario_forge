@@ -625,9 +625,7 @@ Nguồn: [generation/router.py](../backend/app/modules/generation/router.py).
 
 ## 14. Test suite và phiên chạy
 
-| Luồng | Endpoint | Gắn Bridge | Ghi chú |
-|---|---|---|---|
-| Phiên chạy trên Bridge | `POST /simulator-runs` | Có | Luồng Frontend dùng. Chi tiết: [07](07-bridge-va-chay-kich-ban.md) |
+Frontend tạo phiên chạy bằng `POST /simulator-runs`. Bridge chạy phiên đó. Chi tiết: [07](07-bridge-va-chay-kich-ban.md).
 
 `POST /simulator-runs`:
 
@@ -636,8 +634,6 @@ Nguồn: [generation/router.py](../backend/app/modules/generation/router.py).
 - Test case PHẢI thuộc chế độ chạy hiện tại (nếu không: 422 `CASE_NOT_IN_RUNTIME_MODE`), `APPROVED` và có XOSC. Test case khác được bỏ qua và trả trong `skipped`.
 - Backend khóa test case chạy được, tạo một job mỗi test case (sắp theo map), ghi audit `SIMULATOR_RUN_REQUESTED`, rồi gửi `run.assign` qua WebSocket.
 - Job `RUNNING` quá `BRIDGE_JOB_TIMEOUT_SECONDS + 60` s (mặc định 360 s) bị đặt `FAILED`, `error_code = TIMEOUT`.
-
-UNKNOWN: Không có code nào trong `backend/` lấy job của phiên chạy theo suite (không có endpoint worker). Job của luồng này ở `QUEUED` cho đến khi bị hủy.
 
 ## 15. Tìm kiếm
 

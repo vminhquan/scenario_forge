@@ -68,7 +68,7 @@ def suggested_metadata(result: dict[str, Any]) -> dict[str, Any]:
         "adversary_type": adversary_type(ir),
         # The CARLA preset actually used (also a selectable environment code), else the coarse weather label.
         "environment_code": ir.get("weather_preset") or environment_code(ir),
-        # agent's LLM rating when there is one, else the threat-score estimate.
+        # The level agent measured from t_avail when there is one, else the threat-score estimate.
         "danger_level": ((result.get("danger") or {}).get("level")
                          or danger_level(result.get("threat_score") or {}, ir).value),
         "tag_names": [tag for tag in tags if tag],
