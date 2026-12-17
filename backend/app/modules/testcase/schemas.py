@@ -23,7 +23,8 @@ class TestCaseContent(BaseModel):
 
 
 class TestCaseUpdate(BaseModel):
-    """In-place edit; omitted fields keep their value. Any change sends the case back to PENDING."""
+    """In-place edit; omitted (or null) fields keep their value, an empty description clears it.
+    Any change sends the case back to PENDING."""
 
     # Revision the editor loaded; a different current revision means someone else saved first (409).
     expected_revision: int = Field(ge=1)

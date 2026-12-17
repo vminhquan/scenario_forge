@@ -144,7 +144,7 @@ Sửa là ghi đè tại chỗ. Sửa KHÔNG gọi lại agent và KHÔNG tạo 
 | Quy tắc | Chi tiết | Nguồn |
 |---|---|---|
 | Trường sửa được | `title`, `description`, `map_code`, `ego_vehicle_code`, `adversary_type`, `environment_code`, `danger_level`, `scenario_input`, `tag_names`, file `.xosc` | `EDITABLE_FIELDS` |
-| Trường bỏ trống | Trường gửi `null` hoặc không gửi thì giữ giá trị cũ | `edit_test_case()` |
+| Trường bỏ trống | Trường gửi `null` hoặc không gửi thì giữ giá trị cũ. `description` rỗng thì xóa mô tả | `edit_test_case()` |
 | Khóa lạc quan | Request PHẢI gửi `expected_revision`. Khác `revision` hiện tại → `409`, `error.code = CONFLICT`, `error.details.code = REVISION_CONFLICT`, kèm `error.details.current_revision`. | `_check_edit()` |
 | Không có thay đổi | Dữ liệu sau bằng dữ liệu trước → không đổi `status`, không tăng `revision`. Frontend báo "Không có thay đổi nào." | `edit_test_case()` |
 | Có thay đổi | `status = PENDING`, `revision + 1`, `last_edited_by/at` = người sửa, xóa `decided_by/at`, tính lại `config_sha256`, cập nhật tài liệu tìm kiếm. | `_back_to_pending()` |

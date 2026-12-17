@@ -154,7 +154,8 @@ function CaseEditForm({ testCase, onSaved, onCancel }: { testCase: TestCase; onS
       const updated = await api.updateCase(session.access_token, testCase.id, {
         expected_revision: testCase.revision,
         title: title.trim(),
-        description: description.trim() || null,
+        // Empty clears the description (null would keep it).
+        description: description.trim(),
         ...metadata,
         tag_names: parseTags(tagsText),
       });

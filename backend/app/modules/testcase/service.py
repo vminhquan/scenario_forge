@@ -377,7 +377,8 @@ async def edit_test_case(session: AsyncSession, case: TestCase, body: TestCaseUp
     for field in EDITABLE_FIELDS:
         value = getattr(body, field)
         if value is not None:
-            setattr(case, field, value)
+            # None keeps a field; an empty description clears it.
+            setattr(case, field, None if field == "description" and not value.strip() else value)
     if body.tag_names is not None:
         case.tags = await resolve_tags(session, actor.project_id, body.tag_names)
     after = _snapshot(case)
