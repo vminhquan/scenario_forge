@@ -99,7 +99,7 @@ export function parseXosc(text: string): ParsedXosc {
   };
 }
 
-/** Top-down plot of the initial positions in OpenSCENARIO coordinates (x right, y up). */
+/** Hình nhìn từ trên xuống các vị trí ban đầu, theo toạ độ OpenSCENARIO (x sang phải, y lên trên). */
 function XoscPlot({ parsed }: { parsed: ParsedXosc }) {
   const placed = parsed.entities.filter((item) => item.x !== null && item.y !== null);
   if (!placed.length) return <div className="inline-note">Tệp không có vị trí WorldPosition để vẽ sơ đồ.</div>;
@@ -139,7 +139,7 @@ function XoscPlot({ parsed }: { parsed: ParsedXosc }) {
   );
 }
 
-/** Preview of the .xosc attached to a test case: scene sketch, entities, storyboard events, environment and raw XML. */
+/** Xem trước file .xosc gắn với test case: phác hoạ cảnh, entity, sự kiện storyboard, môi trường và XML gốc. */
 export function XoscPreview({ caseId, fileName, grounding }: { caseId: number; fileName: string; grounding?: Grounding | null }) {
   const { session } = useSession();
   const token = session?.access_token;

@@ -3,11 +3,11 @@
 import { BuilderMapOptions, MetadataOptions } from "@/lib/api";
 import { Icon } from "@/shared/ui/icons";
 
-/** Values ticked for one map (the map code is the key they are stored under). */
+/** Các giá trị được tick cho một bản đồ (lưu dưới khoá là mã bản đồ). */
 export type MapOptions = Omit<BuilderMapOptions, "map_code" | "catalog_snapshot_id">;
 
 const EGO_GROUPS: Record<string, string> = { car: "Ô tô", van: "Xe van", truck: "Xe tải", bus: "Xe buýt" };
-// Agent only drives a car ego (the Backend rejects any other pick).
+// Agent chỉ lái ego là ô tô (Backend từ chối mọi lựa chọn khác).
 const EGO_BASE_TYPES = ["car"];
 
 export const emptyMapOptions = (): MapOptions => ({
@@ -18,10 +18,10 @@ export const emptyMapOptions = (): MapOptions => ({
 });
 
 type Choice = { value: string; label: string; hint?: string };
-// Braking the difficulty assumes when CARLA has not measured the ego (agent app/scenario/check.py MAX_BRAKE_MPS2).
+// Mức phanh dùng để tính độ khó khi CARLA chưa đo ego (agent app/scenario/check.py MAX_BRAKE_MPS2).
 const MAX_BRAKE_MPS2 = 8.8;
 
-/** Values of one map's CARLA data (options carry the snapshot ids they come from). */
+/** Các giá trị trong dữ liệu CARLA của một bản đồ (mỗi lựa chọn mang theo id các snapshot chứa nó). */
 export function choicesFor(options: MetadataOptions | null, snapshotIds: number[]) {
   const inMap = (item: { snapshot_ids: number[] }) => item.snapshot_ids.some((id) => snapshotIds.includes(id));
   if (!options) return null;
@@ -34,7 +34,7 @@ export function choicesFor(options: MetadataOptions | null, snapshotIds: number[
 export type MapChoices = NonNullable<ReturnType<typeof choicesFor>>;
 export type EgoChoice = Choice & { group: string; brake: number | null; maps: string[] };
 
-/** Every car ego in the CARLA data of the listed maps, with the maps whose data has it. */
+/** Mọi ego ô tô trong dữ liệu CARLA của các bản đồ đã liệt kê, kèm các bản đồ có xe đó. */
 export function egoChoicesFor(maps: string[] | null, choices: Record<string, MapChoices | null>): EgoChoice[] | null {
   if (maps === null || maps.some((map) => !choices[map])) return null;
   const byCode = new Map<string, EgoChoice>();
@@ -45,7 +45,7 @@ export function egoChoicesFor(maps: string[] | null, choices: Record<string, Map
   return [...byCode.values()].sort((a, b) => a.group.localeCompare(b.group) || a.label.localeCompare(b.label));
 }
 
-/* ---------------------------------------------------------------- ego picker (required, exactly one) */
+/* ---------------------------------------------------------------- chọn ego (bắt buộc, đúng một xe) */
 
 export function EgoPicker({
   choices, value, mapCount, busy, note, onChange,
@@ -99,7 +99,7 @@ export function EgoPicker({
   );
 }
 
-/* ---------------------------------------------------------------- map picker (required) */
+/* ---------------------------------------------------------------- chọn bản đồ (bắt buộc) */
 
 export function MapPicker({
   available, selected, busy, unavailable, onToggle,
@@ -107,7 +107,7 @@ export function MapPicker({
   available: string[] | null;
   selected: string[];
   busy: boolean;
-  /** Why a map cannot be picked (e.g. its CARLA data lacks the chosen ego), else null. */
+  /** Lý do không chọn được bản đồ (ví dụ dữ liệu CARLA của nó không có ego đã chọn), nếu không thì null. */
   unavailable: (map: string) => string | null;
   onToggle: (map: string) => void;
 }) {
@@ -149,7 +149,7 @@ export function MapPicker({
   );
 }
 
-/* ---------------------------------------------------------------- per-map tabs */
+/* ---------------------------------------------------------------- tab theo từng bản đồ */
 
 function CheckGroup({
   title, help, choices, values, disabled, onChange,
@@ -215,18 +215,16 @@ export function MapOptionTabs({
   return (
     <div className="map-tabs">
       <div className="map-tab-list" role="tablist" aria-label="Tùy chọn theo bản đồ">
-        {maps.map((map) => {
-          return (
-            <div key={map} className={`map-tab ${map === active ? "active" : ""}`}>
-              <button type="button" role="tab" aria-selected={map === active} onClick={() => onActive(map)}>
-                {map}
-              </button>
-              <button type="button" className="map-tab-remove" title={`Bỏ bản đồ ${map}`} aria-label={`Bỏ bản đồ ${map}`} disabled={busy} onClick={() => onRemove(map)}>
-                <Icon name="x" size={11} />
-              </button>
-            </div>
-          );
-        })}
+        {maps.map((map) => (
+          <div key={map} className={`map-tab ${map === active ? "active" : ""}`}>
+            <button type="button" role="tab" aria-selected={map === active} onClick={() => onActive(map)}>
+              {map}
+            </button>
+            <button type="button" className="map-tab-remove" title={`Bỏ bản đồ ${map}`} aria-label={`Bỏ bản đồ ${map}`} disabled={busy} onClick={() => onRemove(map)}>
+              <Icon name="x" size={11} />
+            </button>
+          </div>
+        ))}
       </div>
 
       <div className="map-tab-panel" role="tabpanel">

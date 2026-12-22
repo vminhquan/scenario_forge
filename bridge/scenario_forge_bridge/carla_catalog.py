@@ -1,9 +1,8 @@
-"""Reads the user's CARLA through the `carla` Python API and builds one catalog.v2 document per map.
+"""Đọc CARLA của user qua `carla` Python API và tạo một tài liệu catalog.v2 cho mỗi map.
 
-Same shape as backend/app/modules/catalog/contract.py. Blueprints, vehicle sizes and weather presets are global;
-spawn points, lane waypoints, the OpenDRIVE and the map facts (map_facts.py) need the map loaded, so every map is
-loaded in turn and the map the user had open is restored at the end. Parts an older CARLA cannot provide are
-listed in `extraction_errors` and left out.
+Cấu trúc giống backend/app/modules/catalog/contract.py. Blueprint, kích thước xe và weather preset là dữ liệu chung.
+Spawn point, waypoint của làn, OpenDRIVE và các map fact (map_facts.py) cần map đã tải. Vì vậy lần lượt tải từng
+map, cuối cùng mở lại map user đang mở. Phần nào CARLA cũ không cung cấp được thì ghi vào `extraction_errors` và bỏ qua.
 """
 from __future__ import annotations
 
@@ -18,19 +17,19 @@ if __package__:
     from . import map_facts
     from .cut_in_sites import extract_cut_in_sites
 else:
-    # runtime.collect executes this file directly with ScenarioRunner's Python.
+    # runtime.collect chạy thẳng file này bằng Python của ScenarioRunner.
     import map_facts
     from cut_in_sites import extract_cut_in_sites
 
 CATALOG_FORMAT = "scenario-forge.catalog.v2"
 WAYPOINT_SPACING_M = 2.0
 RPC_TIMEOUT_S = 30.0
-# Large maps (Town12/13, Town15) can take minutes to load.
+# Map lớn (Town12/13, Town15) có thể mất vài phút để tải.
 LOAD_TIMEOUT_S = 300.0
 
 
 class CarlaUnavailable(Exception):
-    """The `carla` package is missing or the simulator cannot be reached."""
+    """Thiếu gói `carla` hoặc không kết nối được simulator."""
 
 
 @dataclass(frozen=True)
@@ -82,8 +81,11 @@ _ATTRIBUTE_VALUE = re.compile(r"value=([^()]*)\(")
 
 
 def _attribute(blueprint: Any, key: str) -> str | None:
-    """Attribute value as text. CARLA attributes are typed (number_of_wheels is Int): `as_str()` on a non-string
-    attribute raises "bad attribute cast", so read it with the getter of its own type."""
+    """Giá trị attribute dạng chuỗi.
+
+    Attribute của CARLA có kiểu (number_of_wheels là Int). Gọi `as_str()` trên attribute không phải chuỗi sẽ ném
+    "bad attribute cast", nên đọc bằng getter đúng kiểu của nó.
+    """
     if not blueprint.has_attribute(key):
         return None
     value = blueprint.get_attribute(key)
@@ -98,7 +100,7 @@ def _attribute(blueprint: Any, key: str) -> str | None:
                 return str(getattr(value, getter)())
             except RuntimeError:
                 continue
-    # Last resort: "ActorAttribute(id=number_of_wheels, type=int, value=4(const))"
+    # Cách cuối cùng: "ActorAttribute(id=number_of_wheels, type=int, value=4(const))"
     match = _ATTRIBUTE_VALUE.search(str(value))
     return match.group(1) if match else None
 
@@ -110,7 +112,7 @@ def blueprints(world: Any) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
             try:
                 wheels = _attribute(blueprint, "number_of_wheels")
                 base_type = (_attribute(blueprint, "base_type") or "").lower() or None
-            except Exception:  # noqa: BLE001 - one odd blueprint must not stop the sync; the backend infers the type
+            except Exception:  # noqa: BLE001 - một blueprint lạ không được làm dừng sync; backend tự suy ra kiểu
                 wheels, base_type = None, None
             vehicles.append({"id": blueprint.id, "base_type": base_type, "number_of_wheels": int(wheels) if wheels and wheels.isdigit() else None})
         elif blueprint.id.startswith("walker.pedestrian"):
@@ -125,7 +127,7 @@ def weather_presets(carla: Any) -> list[str]:
             continue
         try:
             value = getattr(carla.WeatherParameters, name)
-        except Exception:  # noqa: BLE001 - some attributes are descriptors
+        except Exception:  # noqa: BLE001 - một số attribute là descriptor
             continue
         if isinstance(value, carla.WeatherParameters):
             names.append(name)
@@ -136,7 +138,7 @@ def map_catalog(
     world: Any, *, carla_version: str, available_maps: list[str], vehicles: list, walkers: list, presets: list[str], spacing: float,
     carla: Any = None, weather: dict | None = None, errors: list | None = None,
 ) -> dict[str, Any]:
-    """`errors` holds what the map-independent readers already reported; this map's failures are added to a copy."""
+    """`errors` chứa lỗi mà các bước đọc không phụ thuộc map đã báo. Lỗi của map này được thêm vào một bản sao."""
     errors = list(errors or [])
     carla_map = world.get_map()
     opendrive = carla_map.to_opendrive()
@@ -158,7 +160,7 @@ def map_catalog(
         "map_name": short_map_name(carla_map.name),
         "available_maps": available_maps,
         "opendrive_hash": hashlib.sha256(opendrive.encode("utf-8")).hexdigest() if opendrive else None,
-        # The Backend stores the OpenDRIVE apart from the JSON document (it is not sent to the Agent).
+        # Backend lưu OpenDRIVE tách khỏi tài liệu JSON (không gửi cho Agent).
         "opendrive_xml": opendrive or None,
         "vehicles": vehicles,
         "walkers": walkers,
@@ -178,11 +180,11 @@ def map_catalog(
     return catalog
 
 
-# Utility levels CARLA ships next to the towns: no OpenDRIVE road network, loading them fails ("failed to generate map").
+# Các level tiện ích CARLA đi kèm các town: không có mạng đường OpenDRIVE, tải sẽ lỗi ("failed to generate map").
 NON_ROAD_PREFIXES = ("Annotation",)
 OPT_SUFFIX = "_Opt"
 ALIVE_ATTEMPTS = 6
-ALIVE_WAIT_S = 10.0  # x ALIVE_ATTEMPTS = up to a minute of patience after a failed load
+ALIVE_WAIT_S = 10.0  # x ALIVE_ATTEMPTS = chờ tối đa một phút sau khi tải lỗi
 
 
 def is_road_map(name: str) -> bool:
@@ -190,15 +192,15 @@ def is_road_map(name: str) -> bool:
 
 
 def road_network(name: str) -> str:
-    """Town01 and Town01_Opt are the same town (the _Opt build only splits the art into layers)."""
+    """Town01 và Town01_Opt là cùng một town (bản _Opt chỉ tách phần đồ hoạ thành nhiều layer)."""
     return name[: -len(OPT_SUFFIX)] if name.endswith(OPT_SUFFIX) else name
 
 
 def plan_loads(targets: list[str], current: str, *, load_opt: bool) -> list[list[str]]:
-    """Groups map names that share one road network, so each network is loaded once.
+    """Gom các tên map dùng chung một mạng đường, để mỗi mạng chỉ tải một lần.
 
-    Each group is [map to load, *other names that reuse its data]. The open map is read first (no load);
-    otherwise the plain build is preferred over _Opt (lighter, and the one that loaded reliably on 0.9.16).
+    Mỗi nhóm là [map cần tải, *các tên khác dùng lại dữ liệu của nó]. Map đang mở được đọc trước (không cần tải).
+    Ngoài ra ưu tiên bản thường hơn bản _Opt (nhẹ hơn, và là bản tải ổn định trên 0.9.16).
     """
     if load_opt:
         groups = [[name] for name in targets]
@@ -214,7 +216,7 @@ def plan_loads(targets: list[str], current: str, *, load_opt: bool) -> list[list
 
 
 def _server_alive(client: Any) -> bool:
-    """After a failed load the server may still be busy (or have crashed): wait a bit before giving up."""
+    """Sau khi tải lỗi, server có thể vẫn bận (hoặc đã crash): chờ một lúc rồi mới bỏ cuộc."""
     client.set_timeout(ALIVE_WAIT_S)
     for _ in range(ALIVE_ATTEMPTS):
         try:
@@ -235,8 +237,11 @@ def collect(
     load_timeout: float = LOAD_TIMEOUT_S,
     on_loading: Callable[[int, int, str], None] | None = None,
 ) -> Iterator[MapResult]:
-    """Yields one MapResult per map name (catalog, or error / skip reason). A failing map does not stop the others,
-    but a simulator that stops answering ends the run instead of waiting `load_timeout` for every remaining map."""
+    """Trả về một MapResult cho mỗi tên map (catalog, hoặc lỗi / lý do bỏ qua).
+
+    Một map lỗi không làm dừng các map khác. Nhưng nếu simulator ngừng phản hồi thì kết thúc luôn, thay vì chờ
+    `load_timeout` cho từng map còn lại.
+    """
     carla = import_carla()
     try:
         client = carla.Client(host, port)
@@ -249,18 +254,18 @@ def collect(
     original = short_map_name(world.get_map().name)
     available = sorted(short_map_name(item) for item in client.get_available_maps())
     wanted = {short_map_name(item) for item in maps} if maps else None
-    # Utility levels are skipped unless asked for by name.
+    # Bỏ qua level tiện ích, trừ khi được yêu cầu đích danh.
     targets = [name for name in available if (name in wanted if wanted is not None else is_road_map(name))]
     groups = plan_loads(targets, original, load_opt=load_opt)
     total = len(targets)
-    # Blueprint library, vehicle sizes and weather presets do not depend on the map.
+    # Blueprint library, kích thước xe và weather preset không phụ thuộc map.
     vehicles, walkers = blueprints(world)
     presets = weather_presets(carla)
     global_errors: list[dict[str, str]] = []
     sizes = map_facts.guarded(global_errors, "vehicle_sizes", lambda: map_facts.vehicle_sizes(world), {})
     for vehicle in vehicles:
         vehicle.update(sizes.get(vehicle["id"], {}))
-    # Full braking of every car (the ego is always a car), measured on the map that is open.
+    # Phanh hết cỡ của mọi xe con (ego luôn là xe con), đo trên map đang mở.
     cars = [item["id"] for item in vehicles if item["base_type"] == "car" or (not item["base_type"] and item["number_of_wheels"] == 4)]
     brakes = map_facts.guarded(global_errors, "brake_tests", lambda: map_facts.braking(carla, world, cars), {})
     for vehicle in vehicles:
@@ -284,7 +289,7 @@ def collect(
                 catalog = map_catalog(world, carla_version=carla_version, available_maps=available, vehicles=vehicles,
                                       walkers=walkers, presets=presets, spacing=spacing, carla=carla, weather=weather,
                                       errors=global_errors)
-            except Exception as exc:  # noqa: BLE001 - report per map, keep going
+            except Exception as exc:  # noqa: BLE001 - báo lỗi theo từng map, chạy tiếp
                 message = str(exc) or exc.__class__.__name__
                 if "failed to generate map" in message:
                     message = "Map không có mạng đường OpenDRIVE (map tiện ích), bỏ qua"
@@ -301,7 +306,7 @@ def collect(
                         f"CARLA không phản hồi sau khi mở {name} (có thể đã treo hoặc crash). "
                         "Khởi động lại CARLA rồi chạy lại; các map đã gửi vẫn được giữ, có thể dùng --maps để chỉ đồng bộ map còn thiếu."
                     ) from exc
-                # The server answers again: re-read which map it actually has open.
+                # Server đã phản hồi lại: đọc lại map nó thực sự đang mở.
                 client.set_timeout(RPC_TIMEOUT_S)
                 world = client.get_world()
                 current = short_map_name(world.get_map().name)
@@ -313,21 +318,24 @@ def collect(
                 continue
             for member in group:
                 index += 1
-                # [Inference] _Opt and plain builds share the OpenDRIVE: reuse the roads, keep the requested name.
+                # [Inference] Bản _Opt và bản thường dùng chung OpenDRIVE: dùng lại đường, giữ tên được yêu cầu.
                 yield MapResult(index, total, member, catalog={**catalog, "map_name": member})
     finally:
-        # A dead server would block load_world for the whole timeout.
+        # Server đã chết sẽ chặn load_world suốt thời gian timeout.
         if alive and current != original:
             try:
                 client.set_timeout(load_timeout)
                 client.load_world(original)
-            except Exception:  # noqa: BLE001 - best effort: the user can reopen their map
+            except Exception:  # noqa: BLE001 - cố gắng hết mức: user có thể tự mở lại map
                 pass
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Runs in the Simulator Runner's Python (which has `carla`): one JSON object per line on stdout,
-    {"event": "loading" | "result" | "fatal", ...}. The Bridge itself never imports `carla`."""
+    """Chạy trong Python của Simulator Runner (có `carla`).
+
+    In ra stdout mỗi dòng một object JSON: {"event": "loading" | "result" | "fatal", ...}.
+    Bản thân Bridge không bao giờ import `carla`.
+    """
     import argparse
     import json
     from dataclasses import asdict

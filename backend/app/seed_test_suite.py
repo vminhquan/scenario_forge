@@ -1,19 +1,14 @@
-"""Development-only mock data: approved test cases so the Test Suite page has content.
+"""Dữ liệu giả chỉ dùng khi dev: các test case đã duyệt để trang Test Suite có nội dung.
 
-Run: docker compose exec backend python -m app.seed_test_suite [PROJECT_CODE]
-Without a project code every active project gets the data. Re-running skips titles that already exist.
+Chạy: docker compose exec backend python -m app.seed_test_suite [PROJECT_CODE]
+Không có project code thì mọi project đang hoạt động đều nhận dữ liệu. Chạy lại sẽ bỏ qua các title đã có.
 """
 from __future__ import annotations
 
 import asyncio
 import secrets
 import sys
-from datetime import datetime, timedelta, timezone
-
-try:
-    from datetime import UTC
-except ImportError:  # Python 3.10
-    UTC = timezone.utc
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import select
 

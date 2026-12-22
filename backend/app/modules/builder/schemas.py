@@ -10,11 +10,11 @@ from app.shared.infrastructure.models import BuilderSessionStatus, DangerLevel
 
 
 class BuilderMapOptions(BaseModel):
-    """One picked map and the values the user ticked for it. A new session needs an ego (BuilderSessionCreate);
-    any other empty list leaves that category to the Agent."""
+    """Một map đã chọn và các giá trị người dùng tick cho map đó. Session mới cần một ego (BuilderSessionCreate);
+    danh sách nào khác để trống thì nhóm đó do Agent quyết định."""
 
     map_code: str = Field(min_length=1, max_length=120)
-    # The CARLA data the screen listed the choices from, so generation uses that exact data (None on older sessions).
+    # Dữ liệu CARLA mà màn hình dùng để liệt kê lựa chọn, để việc sinh dùng đúng dữ liệu đó (None ở session cũ).
     catalog_snapshot_id: int | None = None
     ego_vehicle_codes: list[str] = Field(default_factory=list, max_length=50)
     adversary_types: list[str] = Field(default_factory=list, max_length=50)
@@ -26,13 +26,13 @@ class BuilderSessionCreate(BaseModel):
     title: str | None = Field(default=None, max_length=290)
     description: str = Field(min_length=3, max_length=3800)
     catalog_source: Literal["DEFAULT", "PROJECT"] = "DEFAULT"
-    # The one ego of the session, picked above the maps; it is copied onto every map (BuilderMapOptions keeps a list
-    # so older sessions with several egos still load).
+    # Ego duy nhất của session, chọn ở phía trên các map; nó được chép sang mọi map (BuilderMapOptions giữ dạng danh sách
+    # để session cũ có nhiều ego vẫn tải được).
     ego_vehicle_code: str | None = Field(default=None, min_length=1, max_length=255)
     maps: list[BuilderMapOptions] = Field(min_length=1, max_length=20)
     tag_names: list[str] = Field(default_factory=list, max_length=20)
-    # Difficulty levels the cases spread over (agent reaches each by t_avail); copied onto every map like the ego.
-    # How many cases there are is agent's: the pairwise table of what the description leaves open.
+    # Các mức độ khó mà các case được phân bổ (agent đạt từng mức theo t_avail); chép sang mọi map như ego.
+    # Số lượng case do agent quyết định: bảng pairwise của những gì mô tả để ngỏ.
     difficulty_levels: list[DangerLevel] = Field(default_factory=lambda: [DangerLevel.HIGH], min_length=1, max_length=4)
 
     @field_validator("maps")
@@ -45,7 +45,7 @@ class BuilderSessionCreate(BaseModel):
 
     @model_validator(mode="after")
     def single_ego(self) -> BuilderSessionCreate:
-        # Ego is fixed by the user, never sampled by the Agent: exactly one vehicle, the same on every map.
+        # Ego do người dùng cố định, Agent không bao giờ chọn ngẫu nhiên: đúng một xe, giống nhau trên mọi map.
         if self.ego_vehicle_code:
             for item in self.maps:
                 item.ego_vehicle_codes = [self.ego_vehicle_code]
@@ -77,14 +77,14 @@ class BuilderSessionSummary(BaseModel):
     prompt: str
     catalog_source: str
     maps: list[BuilderMapOptions]
-    # Maps the cases landed on, frozen when generation ends (empty while GENERATING).
+    # Các map mà case đã rơi vào, được chốt khi sinh xong (rỗng khi đang GENERATING).
     generated_maps: list[GeneratedMap] = []
     tag_names: list[str]
     target_count: int
     status: BuilderSessionStatus
     succeeded_count: int
     failed_count: int
-    # Saved test cases still waiting for a reviewer (status PENDING).
+    # Các test case đã lưu còn chờ reviewer (status PENDING).
     pending_count: int = 0
     created_by: int
     created_by_name: str | None = None

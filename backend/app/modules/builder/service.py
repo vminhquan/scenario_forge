@@ -1,23 +1,18 @@
-"""Test Case Builder sessions: one description + picked maps -> the pairwise test cases, each saved as PENDING.
+"""Session của Test Case Builder: một mô tả + các map đã chọn -> các test case pairwise, mỗi case lưu ở PENDING.
 
-agent runs the whole session (POST /v1/builder/run): its planner LLM checks the description (it must name the actor
-and the situation), code makes the pairwise cases over what the description leaves open (target_count is set from
-its plan event), and every family of cases is composed once and tuned for the others. The Backend only stores what the event stream reports: each case_done becomes a test case through the same
-save_generation_as_case as a single generation, so provenance, XOSC upload and audit stay identical. Nothing here
-picks a map, a weather or an actor for a case: the planner decides from the description and the ticked values.
-The run happens in the background; the session row tracks progress and errors.
+agent chạy cả session (POST /v1/builder/run): planner LLM của nó kiểm tra mô tả (phải nêu actor và tình huống),
+code tạo các case pairwise trên những gì mô tả để ngỏ (target_count lấy từ sự kiện plan), và mỗi họ case được
+soạn một lần rồi tinh chỉnh cho các case còn lại. Backend chỉ lưu những gì luồng sự kiện báo về: mỗi case_done
+thành một test case qua cùng save_generation_as_case như một lần sinh đơn lẻ, nên provenance, upload XOSC và audit
+giống hệt. Ở đây không chọn map, thời tiết hay actor cho case nào: planner quyết định từ mô tả và các giá trị đã tick.
+Việc chạy diễn ra ở nền; dòng session theo dõi tiến độ và lỗi.
 """
 from __future__ import annotations
 
 import asyncio
 import logging
 import re
-from datetime import datetime, timezone
-
-try:
-    from datetime import UTC
-except ImportError:  # Python 3.10
-    UTC = timezone.utc
+from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import func, select, update
@@ -39,25 +34,25 @@ from app.shared.infrastructure.models import AgentCall, BuilderSession, BuilderS
 
 log = logging.getLogger("scenario_forge.builder")
 
-TITLE_MAX_WORDS = 12  # Vietnamese words are syllables
-# Difficulty levels in order (DangerLevel values); a session without any asks agent for its default.
+TITLE_MAX_WORDS = 12  # từ tiếng Việt tính theo âm tiết
+# Các mức độ khó theo thứ tự (giá trị DangerLevel); session không có mức nào thì nhờ agent dùng mặc định.
 LEVELS = ("LOW", "MEDIUM", "HIGH", "CRITICAL")
-# When agent gave no difficulty level (older agent): every kept case collides with the no-brain ego.
-BUILDER_DANGER_LEVEL = "CRITICAL"  # shown as "Vượt người lái"
+# Khi agent không trả mức độ khó (agent cũ): mọi case được giữ đều va chạm với ego không phản ứng.
+BUILDER_DANGER_LEVEL = "CRITICAL"  # hiển thị là "Vượt người lái"
 
-# Background runs kept referenced so they are not garbage-collected mid-flight.
+# Giữ tham chiếu tới các lần chạy nền để chúng không bị garbage-collect giữa chừng.
 _running: set[asyncio.Task[None]] = set()
 
 
 def fallback_title(description: str) -> str:
-    """First clause of the description, a few words long: the title until run_session sets the AUTO title."""
+    """Vế đầu của mô tả, dài vài từ: dùng làm title cho đến khi run_session đặt title AUTO."""
     clause = re.split(r"[.\n;:,!?]", description.strip(), maxsplit=1)[0].strip() or description.strip()
     title = " ".join(clause.split()[:TITLE_MAX_WORDS])
     return (title[:1].upper() + title[1:])[:80] or "Kịch bản mới"
 
 
 def session_search_text(builder_id: int, title: str, prompt: str, maps: list[dict[str, Any]], tag_names: list[str]) -> str:
-    """What the session list search matches: code, title, description, generated maps and tags, without diacritics."""
+    """Nội dung mà tìm kiếm danh sách session so khớp: mã, title, mô tả, map đã sinh và tag, không dấu."""
     map_codes = [str(item.get("map_code", "")) for item in maps]
     return normalize(" ".join([f"#{builder_id}", title, prompt, *map_codes, *tag_names]))
 
@@ -69,7 +64,7 @@ def index_session(builder: BuilderSession) -> None:
 
 
 async def freeze_generated_maps(session: AsyncSession, builder: BuilderSession) -> None:
-    """Record which maps the saved cases ended up on; the list shows and filters on this once generation ends."""
+    """Ghi lại các map mà case đã lưu rơi vào; danh sách hiển thị và lọc theo dữ liệu này khi sinh xong."""
     count = func.count()
     rows = await session.execute(
         select(TestCase.map_code, count)
@@ -82,15 +77,15 @@ async def freeze_generated_maps(session: AsyncSession, builder: BuilderSession) 
 
 
 def case_title(builder: BuilderSession, no: int, map_code: str, planned: str | None = None) -> str:
-    """The session title, or the planner's title of this case, numbered (and the map when several were picked)."""
+    """Title của session, hoặc title planner đặt cho case này, kèm số thứ tự (và map khi chọn nhiều map)."""
     suffix = f" (#{no})" + (f" · {map_code}" if len(builder.maps) > 1 else "")
     base = (planned or "").strip() or builder.title
     return f"{base[: 300 - len(suffix)]}{suffix}"
 
 
 async def check_ego_vehicles(session: AsyncSession, project_id: int, maps: list[BuilderMapOptions]) -> None:
-    """Check every picked ego up front, against the CARLA data each case will use: otherwise a bad pick would
-    fail every case in the background instead of here."""
+    """Kiểm tra trước mọi ego đã chọn với dữ liệu CARLA mà từng case sẽ dùng: nếu không, một lựa chọn sai sẽ
+    làm hỏng mọi case ở nền thay vì báo lỗi tại đây."""
     for item in maps:
         snapshot = await snapshot_for_map(session, project_id, item.catalog_snapshot_id, item.map_code)
         for code in item.ego_vehicle_codes:
@@ -109,7 +104,7 @@ async def create_session(session: AsyncSession, actor: Principal, body: BuilderS
         catalog_source=body.catalog_source,
         maps=[item.model_dump(mode="json") for item in body.maps],
         tag_names=[tag.strip() for tag in body.tag_names if tag.strip()],
-        target_count=0,  # agent's plan event says how many
+        target_count=0,  # sự kiện plan của agent cho biết số lượng
         status=BuilderSessionStatus.GENERATING,
         generated_maps=[],
     )
@@ -142,8 +137,8 @@ async def run_session(builder_id: int, actor: Principal, agent: AgentPort) -> No
             if builder is None:
                 return
             if builder.title_source == "AUTO":
-                # AUTO title: AgentPort.title (HttpAgentClient: the description's first line, no LLM call);
-                # the fallback title stays when it fails.
+                # Title AUTO: AgentPort.title (HttpAgentClient: dòng đầu của mô tả, không gọi LLM);
+                # nếu lỗi thì giữ title dự phòng.
                 try:
                     reply = await agent.title(description=builder.prompt)
                     if str(reply.get("title") or "").strip():
@@ -157,7 +152,7 @@ async def run_session(builder_id: int, actor: Principal, agent: AgentPort) -> No
             llm, llm_source = await resolve_llm(session, actor.id)
             payload = run_payload(builder, maps, snapshots, actor, await project_bridge_uid(session, actor.project_id), llm)
             await session.refresh(builder)
-            # Release the read transaction while the Agent works (minutes for a whole session).
+            # Nhả transaction đọc trong lúc Agent làm việc (vài phút cho cả session).
             await session.commit()
         snapshot_ids = {item.map_name: item.id for item in snapshots}
         async for event in agent.builder_run(payload):
@@ -165,7 +160,7 @@ async def run_session(builder_id: int, actor: Principal, agent: AgentPort) -> No
     except DomainError as exc:
         await record_error(builder_id, {"variant_no": 0, "map_code": "", "code": str(exc.code or "GENERATION_FAILED"),
                                         "message": exc.message[:2000]})
-    except Exception:  # noqa: BLE001 - the session must never stay GENERATING forever
+    except Exception:  # noqa: BLE001 - session không bao giờ được kẹt ở GENERATING mãi
         log.exception("Builder session %s crashed", builder_id)
     finally:
         await finish_session(builder_id)
@@ -173,7 +168,7 @@ async def run_session(builder_id: int, actor: Principal, agent: AgentPort) -> No
 
 def run_payload(builder: BuilderSession, maps: list[BuilderMapOptions], snapshots: list, actor: Principal,
                 bridge_uid: str | None, llm: dict[str, str] | None) -> dict[str, Any]:
-    """agent's BuilderRunRequest: the description, every picked map's CARLA data and what the user ticked on it."""
+    """BuilderRunRequest của agent: mô tả, dữ liệu CARLA của mọi map đã chọn và những gì người dùng tick trên đó."""
     return {
         "session_id": f"builder-{builder.id}", "prompt": builder.prompt, "seed": builder.id, "max_proposal_attempts": 5,
         "difficulty_levels": [level for level in LEVELS if any(level in item.danger_levels for item in maps)],
@@ -181,7 +176,7 @@ def run_payload(builder: BuilderSession, maps: list[BuilderMapOptions], snapshot
         "ego_blueprint_id": next((code for item in maps for code in item.ego_vehicle_codes), None),
         "form": {item.map_code: {"actor_types": item.adversary_types, "environment_codes": item.environment_codes}
                  for item in maps if item.adversary_types or item.environment_codes},
-        # agent's save node stores each XOSC through /internal/agent/scenario-generations for this user.
+        # Node save của agent lưu từng XOSC qua /internal/agent/scenario-generations cho người dùng này.
         "save_to": {"project_id": actor.project_id, "user_id": actor.id, "prompt": builder.prompt, "request_hash": None},
         "validator_bridge_uid": bridge_uid, "llm": llm,
     }
@@ -218,7 +213,7 @@ async def on_event(builder_id: int, builder: BuilderSession, actor: Principal, e
 
 async def save_case(builder_id: int, builder: BuilderSession, actor: Principal, event: dict[str, Any],
                     snapshot_ids: dict[str, int], llm_source: str) -> None:
-    """A case agent composed and stored: saved straight into PENDING (reviewers approve or reject, no draft step)."""
+    """Một case agent đã soạn và lưu: lưu thẳng vào PENDING (reviewer duyệt hoặc từ chối, không có bước nháp)."""
     no, map_code = int(event["case_no"]), str(event["map_name"])
     async with SessionFactory() as session:
         try:
@@ -238,7 +233,7 @@ async def save_case(builder_id: int, builder: BuilderSession, actor: Principal, 
                     ego_vehicle_code=suggested["ego_vehicle_code"],
                     adversary_type=suggested["adversary_type"],
                     environment_code=suggested["environment_code"],
-                    # How hard each kept case is to avoid: the level agent measured from t_avail.
+                    # Mức khó tránh của từng case được giữ: mức agent đo từ t_avail.
                     danger_level=(generation.result.get("danger") or {}).get("level") or BUILDER_DANGER_LEVEL,
                     tag_names=builder.tag_names or suggested["tag_names"],
                 ),
@@ -265,7 +260,7 @@ async def save_case(builder_id: int, builder: BuilderSession, actor: Principal, 
                 .values(succeeded_count=BuilderSession.succeeded_count + 1)
             )
             await session.commit()
-        except Exception as exc:  # noqa: BLE001 - one case that cannot be saved must not stop the others
+        except Exception as exc:  # noqa: BLE001 - một case không lưu được không được chặn các case khác
             await session.rollback()
             if not isinstance(exc, DomainError):
                 log.exception("Builder session %s case %s could not be saved", builder_id, no)
@@ -277,7 +272,7 @@ async def save_case(builder_id: int, builder: BuilderSession, actor: Principal, 
 
 async def record_error(builder_id: int, error: dict[str, Any]) -> None:
     async with SessionFactory() as session:
-        # Row lock: parallel variants append to the same JSON list.
+        # Khóa dòng: các variant chạy song song cùng nối vào một danh sách JSON.
         builder = await session.scalar(select(BuilderSession).where(BuilderSession.id == builder_id).with_for_update())
         if builder is None:
             return
@@ -303,7 +298,7 @@ async def finish_session(builder_id: int) -> None:
 
 
 async def fail_interrupted_sessions() -> None:
-    """Runs live in the API process; after a restart, sessions still GENERATING can never finish."""
+    """Các lần chạy nằm trong process API; sau khi khởi động lại, session còn GENERATING không bao giờ xong được."""
     async with SessionFactory() as session:
         interrupted = (await session.scalars(
             select(BuilderSession).where(BuilderSession.status == BuilderSessionStatus.GENERATING).with_for_update()
@@ -311,7 +306,7 @@ async def fail_interrupted_sessions() -> None:
         for builder in interrupted:
             builder.status = BuilderSessionStatus.FAILED
             builder.finished_at = datetime.now(UTC)
-            # Variants saved before the restart still count as generated.
+            # Các variant đã lưu trước khi khởi động lại vẫn được tính là đã sinh.
             await freeze_generated_maps(session, builder)
         await session.commit()
 

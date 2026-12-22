@@ -1,5 +1,8 @@
-"""Long-lived WebSocket channel to the backend: welcome, heartbeats with the CARLA probe, catalog sync,
-simulator runs (run.assign), reconnect with backoff. The welcome may also start the agent channel (agent_link)."""
+"""Kênh WebSocket lâu dài tới backend.
+
+Kênh xử lý welcome, heartbeat kèm kết quả probe CARLA, đồng bộ catalog, chạy mô phỏng (run.assign) và kết nối lại có
+backoff. Welcome cũng có thể khởi động kênh agent (agent_link).
+"""
 from __future__ import annotations
 
 import asyncio
@@ -24,20 +27,22 @@ Log = Callable[[str], None]
 
 
 class ChannelRejected(Exception):
-    """The backend refused the device token (revoked / unknown): reconnecting cannot help."""
+    """Backend từ chối device token (đã thu hồi hoặc không biết): kết nối lại cũng vô ích."""
 
 
 class CarlaDown(Exception):
-    """`run --exit-when-carla-down`: CARLA stayed unreachable too long; exiting lets systemd restart the Bridge."""
+    """`run --exit-when-carla-down`: CARLA không kết nối được quá lâu. Thoát để systemd khởi động lại Bridge."""
 
 
-# How often the --exit-when-carla-down watchdog probes CARLA (a CARLA client call, see runner.probe_carla_rpc).
+# Chu kỳ watchdog của --exit-when-carla-down probe CARLA (một lệnh gọi CARLA client, xem runner.probe_carla_rpc).
 WATCHDOG_SECONDS = 30
 
 
 async def _carla_watchdog(cfg: BridgeConfig, limit_s: float, log: Log) -> None:
-    """Raises CarlaDown once CARLA has been unreachable for `limit_s` seconds in a row. Probes on its own (same probe
-    as the heartbeats), so it also works while the backend cannot be reached."""
+    """Ném CarlaDown khi CARLA không kết nối được liên tục `limit_s` giây.
+
+    Watchdog tự probe (cùng kiểu probe với heartbeat), nên vẫn chạy khi không kết nối được backend.
+    """
     down_since: float | None = None
     while True:
         probe = await asyncio.to_thread(probe_carla_rpc, cfg)
@@ -64,7 +69,7 @@ async def _heartbeats(ws: ClientConnection, cfg: BridgeConfig, log: Log) -> None
 
 
 async def _sync_catalog(ws: ClientConnection, cfg: BridgeConfig, token: str, message: dict, log: Log) -> None:
-    """Web asked for this machine's CARLA data: read every map and upload it to the requesting project."""
+    """Web yêu cầu dữ liệu CARLA của máy này: đọc mọi map và gửi lên project đã yêu cầu."""
     request_id, connection_uid = message.get("request_id"), message["connection_uid"]
     loop = asyncio.get_running_loop()
     events: asyncio.Queue = asyncio.Queue()
@@ -73,7 +78,7 @@ async def _sync_catalog(ws: ClientConnection, cfg: BridgeConfig, token: str, mes
         await ws.send(json.dumps({"type": kind, "request_id": request_id, "connection_uid": connection_uid, **fields}))
 
     def worker() -> None:
-        # Runs in a thread: CARLA calls block (loading a map takes seconds to minutes).
+        # Chạy trong thread: các lệnh gọi CARLA chặn (tải một map mất vài giây tới vài phút).
         try:
             for result in runtime.collect(cfg, maps=message.get("maps"),
                                   on_loading=lambda i, n, name: loop.call_soon_threadsafe(events.put_nowait, ("loading", i, n, name))):
@@ -88,6 +93,12 @@ async def _sync_catalog(ws: ClientConnection, cfg: BridgeConfig, token: str, mes
     log(f"Nhận yêu cầu đồng bộ dữ liệu CARLA ({connection_uid}).")
     thread = asyncio.create_task(asyncio.to_thread(worker))
     synced, failed = [], []
+
+    async def fail(result, error: str) -> None:
+        failed.append({"map_name": result.map_name, "error": error})
+        log(f"  ✗ {result.map_name}: {error}")
+        await send("catalog.sync.progress", index=result.index, total=result.total, map_name=result.map_name, status="failed", error=error)
+
     while True:
         event = await events.get()
         if event[0] == "loading":
@@ -97,9 +108,7 @@ async def _sync_catalog(ws: ClientConnection, cfg: BridgeConfig, token: str, mes
         elif event[0] == "result":
             result = event[1]
             if result.error:
-                failed.append({"map_name": result.map_name, "error": result.error})
-                log(f"  ✗ {result.map_name}: {result.error}")
-                await send("catalog.sync.progress", index=result.index, total=result.total, map_name=result.map_name, status="failed", error=result.error)
+                await fail(result, result.error)
                 continue
             try:
                 stored = await asyncio.to_thread(
@@ -107,9 +116,7 @@ async def _sync_catalog(ws: ClientConnection, cfg: BridgeConfig, token: str, mes
                     on_retry=lambda n, wait, why, name=result.map_name: log(f"  ↻ Gửi lại {name} (lần {n}) sau {wait} giây: {why}"),
                 )
             except api.BridgeApiError as exc:
-                failed.append({"map_name": result.map_name, "error": str(exc)})
-                log(f"  ✗ {result.map_name}: {exc}")
-                await send("catalog.sync.progress", index=result.index, total=result.total, map_name=result.map_name, status="failed", error=str(exc))
+                await fail(result, str(exc))
                 continue
             synced.append(result.map_name)
             log(f"  ✓ {result.map_name}: {len(result.catalog['spawn_points'])} spawn point, {len(result.catalog['waypoints'])} waypoint")
@@ -126,7 +133,7 @@ async def _sync_catalog(ws: ClientConnection, cfg: BridgeConfig, token: str, mes
 
 
 def _close_detail(exc: ConnectionClosed, opened_at: float | None) -> str:
-    """Who closed and how: 1006 = dropped without a close frame (network / proxy), 1011 = keepalive ping timeout."""
+    """Bên nào đóng và đóng thế nào: 1006 = rớt kết nối không có close frame (mạng / proxy), 1011 = hết thời gian ping keepalive."""
     frame = exc.rcvd or exc.sent
     side = "máy chủ" if exc.rcvd else "Bridge" if exc.sent else "mạng"
     code = f"mã {frame.code}{' ' + frame.reason if frame.reason else ''}" if frame else "mã 1006, không có frame đóng"
@@ -135,7 +142,7 @@ def _close_detail(exc: ConnectionClosed, opened_at: float | None) -> str:
 
 
 def _apply_agent(state: dict, info: dict | None, executor: RunExecutor, log: Log) -> None:
-    """bridge.welcome's `agent` ({"ws_url", "token"}): keep the agent channel running with the latest token."""
+    """Trường `agent` của bridge.welcome ({"ws_url", "token"}): giữ kênh agent chạy với token mới nhất."""
     state["agent"] = info if info and info.get("ws_url") and info.get("token") else None
     task = state.get("agent_task")
     if state["agent"] is None:
@@ -146,27 +153,31 @@ def _apply_agent(state: dict, info: dict | None, executor: RunExecutor, log: Log
         state["agent_task"] = asyncio.create_task(agent_link.run(lambda: state.get("agent"), executor, log))
 
 
+def _connection(item: dict) -> Connection:
+    return Connection(**{key: item[key] for key in Connection.__dataclass_fields__})
+
+
 def _apply_connections(cfg: BridgeConfig, items: list[dict], shared: bool, bridge_uid: str | None) -> None:
-    cfg.connections = [Connection(**{key: item[key] for key in Connection.__dataclass_fields__}) for item in items]
+    cfg.connections = [_connection(item) for item in items]
     cfg.shared = shared
     cfg.bridge_uid = bridge_uid or cfg.bridge_uid
     config_store.save(cfg)
 
 
 def _should_stop(cfg: BridgeConfig, stop_when_unlinked: bool) -> bool:
-    # The shared bridge (default CARLA machine) has no connections and serves every project: it never stops for that.
+    # Bridge shared (máy CARLA mặc định) không có connection và phục vụ mọi project: không bao giờ dừng vì lý do này.
     return stop_when_unlinked and not cfg.shared and not cfg.connections
 
 
 async def _session(cfg: BridgeConfig, token: str, log: Log, stop_when_unlinked: bool, state: dict, executor: RunExecutor) -> bool:
-    """One connected session. Returns True when the Bridge should stop (no project left)."""
+    """Một phiên đã kết nối. Trả về True khi Bridge nên dừng (không còn project nào)."""
     async with connect(
         cfg.ws_url,
         additional_headers={"Authorization": f"Bearer {token}"},
         open_timeout=10,
         ping_interval=20,
         ping_timeout=20,
-        # run.assign carries the XOSC of every test case: far above the 1 MiB default.
+        # run.assign chứa XOSC của mọi test case: vượt xa mức mặc định 1 MiB.
         max_size=None,
     ) as ws:
         state["ws"] = ws
@@ -192,7 +203,7 @@ async def _session(cfg: BridgeConfig, token: str, log: Log, stop_when_unlinked: 
                     await executor.resend_unacked()
                 elif kind == "connection.added":
                     item = message["connection"]
-                    cfg.upsert_connection(Connection(**{key: item[key] for key in Connection.__dataclass_fields__}))
+                    cfg.upsert_connection(_connection(item))
                     config_store.save(cfg)
                     log(f"Đã thêm project {item['project_name']} · mã kết nối {item['connection_uid']}")
                 elif kind == "connection.revoked":
@@ -208,7 +219,7 @@ async def _session(cfg: BridgeConfig, token: str, log: Log, stop_when_unlinked: 
                                                   "connection_uid": message.get("connection_uid"), "synced": [],
                                                   "failed": [{"map_name": None, "error": "Bridge đang đồng bộ một yêu cầu khác"}]}))
                     else:
-                        # Heartbeats and other messages keep flowing while the maps load.
+                        # Heartbeat và các message khác vẫn chạy trong lúc tải map.
                         sync_task = asyncio.create_task(_sync_catalog(ws, cfg, token, message, log))
                 elif kind == "run.assign":
                     await executor.accept(message)
@@ -218,7 +229,7 @@ async def _session(cfg: BridgeConfig, token: str, log: Log, stop_when_unlinked: 
                     executor.acknowledged(message)
                 elif kind == "error":
                     if message.get("code") in ("RUN_NOT_FOUND", "TEST_CASE_NOT_IN_RUN", "INVALID_MESSAGE"):
-                        executor.acknowledged(message)  # the backend will never take it: stop re-sending
+                        executor.acknowledged(message)  # backend sẽ không bao giờ nhận: ngừng gửi lại
                     ref = f" ({message['ref']})" if message.get("ref") else ""
                     log(f"Máy chủ báo lỗi{ref}: {message.get('code')} {message.get('message') or ''}".rstrip())
         finally:
@@ -230,7 +241,7 @@ async def _session(cfg: BridgeConfig, token: str, log: Log, stop_when_unlinked: 
 
 
 async def run(cfg: BridgeConfig, token: str, log: Log, *, stop_when_unlinked: bool = True, exit_when_carla_down: float = 0) -> None:
-    """Raises ChannelRejected (token refused) or CarlaDown (`exit_when_carla_down` > 0 seconds without CARLA)."""
+    """Ném ChannelRejected (token bị từ chối) hoặc CarlaDown (`exit_when_carla_down` > 0 giây không có CARLA)."""
     state: dict = {"ws": None}
 
     async def send(message: dict) -> None:
@@ -245,7 +256,7 @@ async def run(cfg: BridgeConfig, token: str, log: Log, *, stop_when_unlinked: bo
 
     problems = runner_problems(cfg)
     log("Simulator Runner sẵn sàng." if not problems else "Simulator Runner chưa sẵn sàng: " + "; ".join(problems))
-    # The executor outlives socket sessions so a reconnect never interrupts a running scenario.
+    # Executor sống lâu hơn các phiên socket, để kết nối lại không làm gián đoạn kịch bản đang chạy.
     executor = RunExecutor(cfg, send, log, token)
     serving = asyncio.create_task(executor.serve())
     channel = asyncio.create_task(_reconnect_loop(cfg, token, log, stop_when_unlinked, state, executor))
@@ -253,9 +264,9 @@ async def run(cfg: BridgeConfig, token: str, log: Log, *, stop_when_unlinked: bo
     try:
         done, _ = await asyncio.wait([task for task in (channel, watchdog) if task is not None], return_when=asyncio.FIRST_COMPLETED)
         for task in done:
-            task.result()  # re-raises ChannelRejected / CarlaDown
+            task.result()  # ném lại ChannelRejected / CarlaDown
     finally:
-        # A scenario still running would keep the process alive in its worker thread until it ends.
+        # Kịch bản còn chạy sẽ giữ tiến trình sống trong worker thread cho tới khi xong.
         executor.stop_all()
         channel.cancel()
         if watchdog is not None:
@@ -294,7 +305,7 @@ async def _reconnect_loop(cfg: BridgeConfig, token: str, log: Log, stop_when_unl
             backoff = 1.0
             continue
         if state["connected"]:
-            backoff = 1.0  # the last session worked: retry quickly
+            backoff = 1.0  # phiên trước đã chạy được: thử lại nhanh
         wait = min(backoff, MAX_BACKOFF_SECONDS) + random.uniform(0, 0.5)
         log(f"Thử kết nối lại sau {wait:.0f} giây…")
         await asyncio.sleep(wait)

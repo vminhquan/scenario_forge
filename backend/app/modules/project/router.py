@@ -1,12 +1,7 @@
 from __future__ import annotations
 
 import secrets
-from datetime import datetime, timezone
-
-try:
-    from datetime import UTC
-except ImportError:  # Python 3.10
-    UTC = timezone.utc
+from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends, Response, status
 from sqlalchemy import select
@@ -125,7 +120,7 @@ async def get_member(
 
 
 def require_project_permission(project: Project, membership: ProjectUser, permission: str) -> None:
-    """Checks the caller's permission in this project, which need not be their active one."""
+    """Kiểm tra quyền của bên gọi trong project này, không nhất thiết là project đang active của họ."""
     require_permission(
         permissions_of(
             membership.role,
@@ -210,7 +205,7 @@ async def update_project(
     actor: AuthenticatedUser = Depends(current_user),
     session: AsyncSession = Depends(get_session),
 ) -> ProjectResponse:
-    # Not tied to the active project: the project list offers edit on every card.
+    # Không gắn với project đang active: danh sách project cho sửa trên mọi thẻ.
     project, membership = await get_project_for_user(session, project_id, actor.id, locked=True)
     require_project_permission(project, membership, "project:update")
     if body.name is not None:
@@ -258,7 +253,7 @@ async def leave_project(
     actor: AuthenticatedUser = Depends(current_user),
     session: AsyncSession = Depends(get_session),
 ) -> Response:
-    # Not tied to the active project: a user can leave any project from the project list.
+    # Không gắn với project đang active: user có thể rời bất kỳ project nào từ danh sách project.
     project, membership = await get_project_for_user(session, project_id, actor.id, locked=True)
     ensure_can_leave(actor.id, project.created_by)
     await record_audit(

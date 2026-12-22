@@ -1,10 +1,10 @@
 """Register the shared CARLA machine (docs/07-bridge-va-chay-kich-ban.md) and print its device token once.
 
-    python -m app.register_shared_bridge --name "Máy CARLA mặc định"      # first time
-    python -m app.register_shared_bridge --rotate                          # new token, the old one stops working
+    python -m app.register_shared_bridge --name "Máy CARLA mặc định"      # lần đầu
+    python -m app.register_shared_bridge --rotate                          # token mới, token cũ hết hiệu lực
 
-On the CARLA machine: `scenario-forge-bridge login --token <token> --server <api>`, then `sync --shared` and `run`.
-The shared Bridge is never paired to a project; its maps become DEFAULT snapshots for every SHARED project.
+Trên máy CARLA: `scenario-forge-bridge login --token <token> --server <api>`, sau đó `sync --shared` và `run`.
+Bridge dùng chung không bao giờ được ghép với một project; map của nó trở thành snapshot DEFAULT cho mọi project SHARED.
 """
 from __future__ import annotations
 
@@ -36,7 +36,7 @@ async def register(name: str, rotate: bool) -> None:
             bridge.name = name or bridge.name
             action = "bridge.shared.rotate"
         await session.flush()
-        # A machine that used to be someone's own Bridge leaves those projects.
+        # Máy từng là Bridge riêng của ai đó sẽ rời khỏi các project đó.
         for connection in (await session.scalars(
             select(BridgeConnection).where(BridgeConnection.bridge_id == bridge.id, BridgeConnection.revoked_at.is_(None))
         )).all():

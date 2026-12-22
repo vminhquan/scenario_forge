@@ -11,24 +11,24 @@ from app.shared.infrastructure.models import DangerLevel, GenerationStatus
 
 class GenerationCreate(BaseModel):
     prompt: str = Field(min_length=3, max_length=4000)
-    # DEFAULT = shipped CARLA data; PROJECT = data synced from the user's CARLA (Worker) or imported by an admin.
+    # DEFAULT = dữ liệu CARLA có sẵn; PROJECT = dữ liệu đồng bộ từ CARLA của người dùng (Worker) hoặc do admin import.
     catalog_source: Literal["DEFAULT", "PROJECT"] = "DEFAULT"
     catalog_snapshot_id: int | None = None
     map_name: str | None = Field(default=None, max_length=120)
     auto_repair: bool = True
     seed: int | None = Field(default=None, ge=0)
-    # Structured form: the form as submitted and the constraints it sets.
+    # Form có cấu trúc: form như đã gửi và các ràng buộc nó đặt ra.
     spec: dict[str, Any] | None = None
     constraints: dict[str, Any] | None = None
-    # The 5 metadata from /test-cases/new: picks the CARLA data of `map_code` and constrains the result.
+    # 5 metadata từ /test-cases/new: chọn dữ liệu CARLA của `map_code` và ràng buộc kết quả.
     metadata: "GenerationMetadata | None" = None
-    # Reuse the result of an identical earlier request instead of calling the LLM again.
+    # Dùng lại kết quả của một request giống hệt trước đó thay vì gọi lại LLM.
     use_cache: bool = True
 
 
 class GenerationMetadata(BaseModel):
-    """The map is required; the ego is required by create_generation (the Agent never picks it); the other values
-    are optional and, when left out, chosen by the Agent."""
+    """Map là bắt buộc; ego bắt buộc theo create_generation (Agent không bao giờ chọn ego); các giá trị khác
+    là tùy chọn và nếu bỏ trống thì do Agent chọn."""
 
     map_code: str = Field(min_length=1, max_length=120)
     ego_vehicle_code: str | None = Field(default=None, min_length=1, max_length=255)
@@ -56,7 +56,7 @@ class GenerationResponse(BaseModel):
     generation_mode: str
     model: str | None
     scenario_ir: dict[str, Any]
-    # {"spec", "constraints"} when generated from the structured form.
+    # {"spec", "constraints"} khi sinh từ form có cấu trúc.
     form: dict[str, Any] | None = None
     cache_hit: bool = False
     usage: dict[str, int] = Field(default_factory=dict)
@@ -76,7 +76,7 @@ class GenerationResponse(BaseModel):
 
 
 class GenerationAccept(BaseModel):
-    """Metadata of the PENDING test case a generation is saved as (no versions, no draft step)."""
+    """Metadata của test case PENDING mà một generation được lưu thành (không version, không bước nháp)."""
 
     title: str = Field(min_length=1, max_length=300)
     description: str | None = None

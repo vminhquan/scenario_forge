@@ -1,6 +1,6 @@
 "use client";
 
-// Every page of a project lives under /projects/{projectId}/…; these helpers build and read those URLs.
+// Mọi trang của project nằm dưới /projects/{projectId}/…; các helper này tạo và đọc các URL đó.
 
 import { useParams } from "next/navigation";
 import { useCallback } from "react";
@@ -14,23 +14,23 @@ export function projectPath(projectId: number | string, path: string) {
   return `/projects/${projectId}${path.startsWith("/") ? path : `/${path}`}`;
 }
 
-/** Where a signed-in user starts: the active project's dashboard, else the project list. */
+/** Trang bắt đầu của người đã đăng nhập: dashboard của project đang hoạt động, nếu không có thì danh sách project. */
 export function appHomePath(activeProjectId: number | null | undefined) {
   return activeProjectId ? projectPath(activeProjectId, "/dashboard") : "/projects";
 }
 
-/** Project id in a pathname ("/projects/12/test-suite" -> 12), or null outside a project. */
+/** Id project trong pathname ("/projects/12/test-suite" -> 12), hoặc null khi ở ngoài project. */
 export function projectIdOf(pathname: string): number | null {
   const match = PROJECT_PREFIX.exec(pathname);
   return match ? Number(match[1]) : null;
 }
 
-/** The path inside the project ("/projects/12/test-suite?x=1" -> "/test-suite?x=1"). */
+/** Đường dẫn bên trong project ("/projects/12/test-suite?x=1" -> "/test-suite?x=1"). */
 export function innerPath(pathname: string) {
   return pathname.replace(PROJECT_PREFIX, "") || "/";
 }
 
-/** Builds links of the project in the URL (or the active project outside project pages). */
+/** Tạo link theo project trên URL (hoặc project đang hoạt động khi ở ngoài trang project). */
 export function useProjectPath() {
   const { session } = useSession();
   const params = useParams<{ projectId?: string }>();

@@ -20,60 +20,60 @@ class Settings(BaseSettings):
     openai_api_key: str | None = None
     embedding_request_timeout_seconds: float = 15.0
     rag_data_source: str = "postgres"
-    # Transactional email (sign-up verification, password reset) through Resend. Without a key, development
-    # writes the email to the backend log instead; other environments refuse with 503.
+    # Email giao dịch (xác minh đăng ký, đặt lại mật khẩu) gửi qua Resend. Không có key thì môi trường development
+    # ghi email vào log của backend; các môi trường khác từ chối với 503.
     resend_api_key: str | None = None
-    # Resend only sends from a verified domain; onboarding@resend.dev reaches the Resend account owner only.
+    # Resend chỉ gửi từ domain đã xác minh; onboarding@resend.dev chỉ tới được chủ tài khoản Resend.
     mail_from: str = "Scenario Forge <onboarding@resend.dev>"
-    # "Sign in with Google": OAuth 2.0 Web client ID from Google Cloud Console. Empty hides the button.
+    # "Sign in with Google": OAuth 2.0 Web client ID lấy từ Google Cloud Console. Để trống thì ẩn nút.
     google_client_id: str = ""
     cors_origins: str = "http://localhost:3000"
     max_xosc_size_bytes: int = 10 * 1024 * 1024
-    # Scenario-generation Agent (agent/ service). Empty URL disables generation endpoints with 503.
+    # Agent sinh kịch bản (service agent/). URL trống thì các endpoint sinh kịch bản trả 503.
     agent_service_url: str = "http://localhost:8100"
     agent_api_key: str = ""
-    # Covers the LLM turns plus, when agent checks scenarios on CARLA, one Bridge run per submission.
+    # Bao gồm các lượt LLM, và khi agent kiểm tra kịch bản trên CARLA thì thêm một Bridge run cho mỗi lần nộp.
     agent_timeout_seconds: float = 600.0
-    # Bridges open their own socket to agent for validate.request (CARLA check with a no-brain ego): the URL as the
-    # Bridge machine reaches agent (ws://<host>:8100/v1/bridge/ws), and the secret agent verifies tokens with
-    # (agent's BRIDGE_AGENT_SECRET). Either empty: bridge.welcome offers no agent channel.
+    # Bridge tự mở socket tới agent cho validate.request (kiểm tra trên CARLA với ego không tự lái). Cần hai giá trị:
+    # URL mà máy Bridge dùng để tới agent (ws://<host>:8100/v1/bridge/ws), và secret agent dùng để xác minh token
+    # (BRIDGE_AGENT_SECRET của agent). Một trong hai trống thì bridge.welcome không cung cấp kênh agent.
     agent_bridge_ws_url: str = ""
     bridge_agent_secret: str = ""
     agent_bridge_token_ttl_hours: int = 24
-    # USD per 1M tokens for the cost report (defaults: gpt-4o-mini list price, check before relying on it).
+    # USD cho mỗi 1M token, dùng cho báo cáo chi phí (mặc định: giá niêm yết của gpt-4o-mini, kiểm tra lại trước khi dựa vào).
     llm_price_input_per_mtok: float = 0.15
     llm_price_output_per_mtok: float = 0.60
     max_catalog_upload_bytes: int = 50 * 1024 * 1024
-    # Simulator Runner over the Bridge: per test case limit sent in run.assign; a RUNNING case with no result
-    # after timeout + 60 s is failed with TIMEOUT.
+    # Simulator Runner qua Bridge: giới hạn cho mỗi test case, gửi trong run.assign. Case đang RUNNING mà chưa có
+    # kết quả sau timeout + 60 s thì bị đánh lỗi TIMEOUT.
     bridge_job_timeout_seconds: int = 300
-    # Shared CARLA machine (docs/07-bridge-va-chay-kich-ban.md): one machine serves every SHARED project, so each run and
-    # each user is capped. Runs per user count every run requested in the last hour.
-    # CARLA version of the shared machine: the platform of test cases built on the DEFAULT data.
+    # Máy CARLA dùng chung (docs/07-bridge-va-chay-kich-ban.md): một máy phục vụ mọi project SHARED, nên mỗi run và
+    # mỗi user đều bị giới hạn. Số run của mỗi user tính mọi run đã yêu cầu trong một giờ qua.
+    # Phiên bản CARLA của máy dùng chung: nền tảng của các test case dựng trên dữ liệu DEFAULT.
     shared_carla_version: str = "0.9.15"
     shared_run_max_cases: int = 10
     shared_runs_per_user_per_hour: int = 5
     max_trace_bytes: int = 20 * 1024 * 1024
-    # Guest accounts (docs/03-backend.md): "Dùng thử" without signing up. A guest gets one SHARED sandbox
-    # project, a few generations on the system's OpenAI key, and is suspended after this many days without a session.
+    # Tài khoản khách (docs/03-backend.md): "Dùng thử" không cần đăng ký. Khách có một project sandbox SHARED,
+    # vài lượt sinh kịch bản bằng OpenAI key của hệ thống, và bị tạm khóa sau số ngày này không có phiên đăng nhập.
     guest_enabled: bool = True
     guest_llm_quota: int = 5
     guest_retention_days: int = 7
     guest_creations_per_ip_per_hour: int = 3
-    # GitHub Actions' OPENAI_ENABLED (docs/03-backend.md): whether the system lends its OpenAI key to generation
-    # and RAG embeddings. Unset: on when OPENAI_API_KEY is set. Off: every user must save their own key (Cài đặt AI).
+    # OPENAI_ENABLED của GitHub Actions (docs/03-backend.md): hệ thống có cho dùng OpenAI key của mình để sinh kịch bản
+    # và tạo embedding RAG hay không. Không đặt: bật khi có OPENAI_API_KEY. Tắt: mỗi user phải lưu key riêng (Cài đặt AI).
     system_llm_enabled: bool | None = None
-    # Encrypts users' OpenAI keys at rest; empty = a key derived from JWT_SECRET.
+    # Mã hóa OpenAI key của user khi lưu; để trống thì dùng key dẫn xuất từ JWT_SECRET.
     llm_key_encryption_secret: str = ""
-    # Model the system key generates with (agent's AGENT_MODEL_NAME), shown in Cài đặt AI.
-    # AGENT2_MODEL_NAME: the name before the agent2 → agent rename, read until every .env uses the new one.
+    # Model mà key hệ thống dùng để sinh kịch bản (AGENT_MODEL_NAME của agent), hiển thị trong Cài đặt AI.
+    # AGENT2_MODEL_NAME: tên cũ trước khi đổi agent2 → agent, vẫn đọc cho tới khi mọi .env dùng tên mới.
     agent_model_name: str = Field(default="gpt-4o-mini", validation_alias=AliasChoices("AGENT_MODEL_NAME", "AGENT2_MODEL_NAME"))
 
     @field_validator("database_url")
     @classmethod
     def _use_asyncpg_driver(cls, value: str) -> str:
-        # Hosted Postgres (Render, Heroku, ...) hands out postgres:// or postgresql:// URLs;
-        # the app engine needs the asyncpg driver and Alembic strips it again for psycopg.
+        # Postgres hosted (Render, Heroku, ...) cấp URL dạng postgres:// hoặc postgresql://.
+        # Engine của app cần driver asyncpg, còn Alembic lại bỏ nó đi để dùng psycopg.
         for prefix in ("postgres://", "postgresql://"):
             if value.startswith(prefix):
                 return "postgresql+asyncpg://" + value[len(prefix):]

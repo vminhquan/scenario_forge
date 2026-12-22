@@ -53,7 +53,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         const stored = window.localStorage.getItem(SESSION_KEY);
         if (!stored) return;
         let restored = JSON.parse(stored) as Session;
-        // Access token lives 15 minutes; a reload after that must use the refresh token instead of logging out.
+        // Access token sống 15 phút. Tải lại trang sau thời gian đó phải dùng refresh token thay vì đăng xuất.
         if (accessTokenExpiresSoon(restored.access_token)) restored = await api.refresh(restored.refresh_token);
         const current = await api.me(restored.access_token);
         if (!active) return;
@@ -61,7 +61,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         window.localStorage.setItem(SESSION_KEY, JSON.stringify(verified));
         setSessionState(verified);
       } catch (reason) {
-        // Keep the stored session on network/server errors so the next reload can retry; drop it when rejected or corrupt.
+        // Giữ session đã lưu khi lỗi mạng/máy chủ để lần tải lại sau thử tiếp.
+        // Xóa session khi bị từ chối hoặc dữ liệu hỏng.
         const transient = reason instanceof TypeError || (reason instanceof ApiError && reason.status >= 500);
         if (!transient) window.localStorage.removeItem(SESSION_KEY);
         if (active) setSessionState(null);
@@ -75,7 +76,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  // Layout effects run before any child's passive effect, so loaders always see the current tokens.
+  // Layout effect chạy trước mọi passive effect của component con, nên các loader luôn thấy token hiện tại.
   const sessionRef = useRef(session);
   useLayoutEffect(() => { sessionRef.current = session; }, [session]);
 
@@ -116,11 +117,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       refreshing = true;
       try {
         const next = await api.refresh(activeSession.refresh_token);
-        // Logout or a project switch may have happened while the request was in flight.
+        // Có thể đã đăng xuất hoặc đổi project trong lúc request đang chạy.
         if (!cancelled) setSession(next);
       } catch {
         if (cancelled) return;
-        // Refresh tokens rotate: another tab may already have refreshed with the same token.
+        // Refresh token được xoay vòng: tab khác có thể đã refresh bằng chính token này.
         const latest = readStoredSession();
         if (latest && latest.refresh_token !== activeSession.refresh_token) {
           setSessionState(latest);
@@ -151,24 +152,25 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener("storage", onStorage);
   }, []);
 
-  // Permissions come from the backend (role + responsibilities); sessions stored before this field existed have none.
+  // Quyền lấy từ backend (role + responsibilities). Session lưu trước khi có trường này thì không có quyền nào.
   const activePermissions = session?.active_project?.permissions;
   const can = useCallback((permission: string) => {
     return Boolean(activePermissions?.includes(permission));
   }, [activePermissions]);
-  // Screens load data in effects keyed on `session`. A token refresh must not look like a new session to them,
-  // otherwise every refresh re-fetches pages and wipes unsaved form edits. The exposed object keeps its identity
-  // while user/project data is unchanged and always reads the latest tokens.
+  // Các màn hình tải dữ liệu trong effect phụ thuộc `session`.
+  // Một lần refresh token không được trông như session mới với chúng.
+  // Nếu không, mỗi lần refresh sẽ tải lại trang và xóa các chỉnh sửa form chưa lưu.
+  // Object được cung cấp giữ nguyên identity khi dữ liệu user/project không đổi, và luôn đọc token mới nhất.
   const identityKey = session ? JSON.stringify([session.user, session.projects, session.active_project]) : "";
   const stableSession = useMemo<Session | null>(() => {
     if (!session) return null;
     const snapshot = session;
-    // eslint-disable-next-line react-hooks/refs -- getters are only read from effects/handlers, never during render
+    // eslint-disable-next-line react-hooks/refs -- getter chỉ được đọc trong effect/handler, không bao giờ trong lúc render
     return Object.defineProperties({ ...snapshot }, {
       access_token: { enumerable: true, get: () => sessionRef.current?.access_token ?? snapshot.access_token },
       refresh_token: { enumerable: true, get: () => sessionRef.current?.refresh_token ?? snapshot.refresh_token },
     });
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- identity changes are tracked through identityKey
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- thay đổi identity được theo dõi qua identityKey
   }, [identityKey]);
   const value = useMemo(() => ({ session: stableSession, ready, setSession, logout, can, refreshUser, selectProject }), [stableSession, ready, setSession, logout, can, refreshUser, selectProject]);
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
@@ -188,10 +190,10 @@ export const labels = {
     TESTCASE_SELF_REVIEW: "Tự duyệt test case của mình",
   } as Record<Responsibility, string>,
   status: { PENDING: "Chờ duyệt", APPROVED: "Đã phê duyệt", REJECTED: "Không phê duyệt", DISCARDED: "Đã loại bỏ" } as Record<TestCaseStatus, string>,
-  // Difficulty from t_avail (agent app/scenario/check.py LEVELS).
+  // Độ khó theo t_avail (agent app/scenario/check.py LEVELS).
   danger: { LOW: "Trung bình", MEDIUM: "Khó", HIGH: "Rất khó", CRITICAL: "Vượt người lái" },
   run: { QUEUED: "Đang xếp hàng", CLAIMED: "Đã nhận", RUNNING: "Đang chạy", COMPLETED: "Hoàn tất", FAILED: "Thất bại", CANCELLED: "Đã hủy" },
-  // Phase-1 verdict (Bridge runner.judge): did the ego avoid colliding with the critical actor?
+  // Verdict giai đoạn 1 (Bridge runner.judge): ego có tránh được va chạm với critical actor không?
   verdict: { PASS: "Xử lý được", FAIL: "Không xử lý được", ERROR: "Lỗi", INVALID: "Không hợp lệ" },
   account: { PENDING_REGISTRATION: "Chưa đăng ký", ACTIVE: "Đang hoạt động", SUSPENDED: "Đã tạm khóa", GUEST: "Khách dùng thử" },
   project: { ACTIVE: "Hoạt động", SUSPENDED: "Tạm dừng", ARCHIVED: "Lưu trữ" },

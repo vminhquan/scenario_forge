@@ -1,7 +1,7 @@
-"""Which rows belong to a project's runtime mode (docs/07-bridge-va-chay-kich-ban.md).
+"""Những dòng dữ liệu nào thuộc runtime mode của một project (docs/07-bridge-va-chay-kich-ban.md).
 
-SHARED data is what the shared CARLA machine synced (DEFAULT snapshots uploaded by a Bridge with is_shared) and the
-test cases generated against it; everything else belongs to OWN. A project that has not chosen yet filters like OWN.
+Dữ liệu SHARED là những gì máy CARLA dùng chung đã đồng bộ (snapshot DEFAULT do Bridge có is_shared upload) và các
+test case sinh dựa trên đó; mọi thứ khác thuộc OWN. Project chưa chọn chế độ thì được lọc như OWN.
 """
 from __future__ import annotations
 
@@ -24,7 +24,7 @@ def shared_bridge_ids():
 
 
 def shared_snapshot():
-    """Filter on CarlaCatalogSnapshot: synced by the shared machine."""
+    """Bộ lọc trên CarlaCatalogSnapshot: do máy dùng chung đồng bộ."""
     return and_(
         CarlaCatalogSnapshot.source == CatalogSource.DEFAULT,
         CarlaCatalogSnapshot.worker_installation_id.in_(shared_bridge_ids()),
@@ -36,7 +36,7 @@ def shared_snapshot_ids():
 
 
 def own_snapshot(project_id: int):
-    """The project's own data: IMPORT, and WORKER synced by its current Bridge (or by any Bridge while none is paired)."""
+    """Dữ liệu riêng của project: IMPORT, và WORKER do Bridge hiện tại đồng bộ (hoặc do bất kỳ Bridge nào khi chưa pair Bridge nào)."""
     active = (BridgeConnection.project_id == project_id, BridgeConnection.revoked_at.is_(None))
     return and_(
         CarlaCatalogSnapshot.project_id == project_id,
@@ -54,7 +54,7 @@ def snapshot_in_mode(project_id: int, mode: RuntimeMode | None):
 
 
 def case_in_mode(mode: RuntimeMode | None):
-    """Filter on TestCase."""
+    """Bộ lọc trên TestCase."""
     shared = TestCase.catalog_snapshot_id.in_(shared_snapshot_ids())
     if effective(mode) is RuntimeMode.SHARED:
         return shared
@@ -62,7 +62,7 @@ def case_in_mode(mode: RuntimeMode | None):
 
 
 def run_in_mode(mode: RuntimeMode | None):
-    """Filter on TestSuiteRun (Bridge runs only)."""
+    """Bộ lọc trên TestSuiteRun (chỉ run chạy qua Bridge)."""
     if effective(mode) is RuntimeMode.SHARED:
         return TestSuiteRun.target == RuntimeMode.SHARED
     return or_(TestSuiteRun.target == RuntimeMode.OWN, and_(TestSuiteRun.target.is_(None), TestSuiteRun.bridge_connection_id.is_not(None)))

@@ -8,8 +8,9 @@ import { useSession } from "@/shared/auth/session-context";
 import { ErrorNotice, Loading } from "@/shared/ui/components";
 
 /**
- * Keeps the active project (whose token the API calls use) equal to the project in the URL:
- * opening /projects/12/… switches to project 12; a project the member cannot open sends them to /projects.
+ * Giữ project đang hoạt động (có token dùng cho các lệnh gọi API) trùng với project trên URL.
+ * Mở /projects/12/… sẽ chuyển sang project 12.
+ * Nếu thành viên không mở được project đó thì chuyển về /projects.
  */
 export function ProjectRouteGuard({ children }: { children: ReactNode }) {
   const { session, selectProject } = useSession();

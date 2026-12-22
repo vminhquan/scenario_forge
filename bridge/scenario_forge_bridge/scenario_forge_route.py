@@ -1,26 +1,26 @@
-"""Distance along a route to a mark on it (the gate of a run from standstill).
+"""Khoảng cách dọc một route tới một mốc trên route đó (gate của lần chạy xuất phát từ đứng yên).
 
-A straight line along the gate's heading measures wrongly on a bend or through a junction: a vehicle coming round a
-corner looks much closer to the gate than it is. The route (the waypoints ScenarioRunner hands a controller, or
-sf_ads's route) follows the lane, so distances along it are what the vehicle still has to drive.
+Đo theo đường thẳng dọc hướng của gate sẽ sai ở khúc cua hoặc khi qua junction: xe đang ôm cua trông gần gate hơn
+nhiều so với thực tế. Route (các waypoint ScenarioRunner giao cho controller, hoặc route của sf_ads) đi theo làn, nên
+khoảng cách dọc route chính là quãng xe còn phải chạy.
 
-Plain Python: ScenarioRunner's controllers (scenario_forge_ads_gate.py, scenario_forge_vehicle_control.py) and the
-Bridge's verdict use it alike.
+Python thuần: các controller của ScenarioRunner (scenario_forge_ads_gate.py, scenario_forge_vehicle_control.py) và
+phần verdict của Bridge đều dùng chung.
 """
 
 import math
 
-# Segments searched ahead of the last one found: a route that passes near itself (a loop) never jumps ahead.
+# Số đoạn tìm phía trước đoạn tìm thấy gần nhất: route đi gần chính nó (vòng lặp) không bao giờ bị nhảy cóc.
 WINDOW = 20
 
 
 class Ruler:
 
     def __init__(self, points, mark):
-        """points: [(x, y), ...] (at least two); mark: (x, y) on or near the route."""
+        """points: [(x, y), ...] (ít nhất hai điểm); mark: (x, y) nằm trên hoặc gần route."""
         self._points = [(float(x), float(y)) for x, y in points]
         self._lengths = [0.0]
-        # No zip(strict=): ScenarioRunner's Python may be older than 3.10.
+        # Không dùng zip(strict=): Python của ScenarioRunner có thể cũ hơn 3.10.
         for index in range(1, len(self._points)):
             (ax, ay), (bx, by) = self._points[index - 1], self._points[index]
             self._lengths.append(self._lengths[-1] + math.hypot(bx - ax, by - ay))
@@ -28,7 +28,7 @@ class Ruler:
         self._segment = 0
 
     def to_mark(self, x, y):
-        """How far along the route the mark still is from (x, y); negative once past it."""
+        """Mốc còn cách (x, y) bao xa dọc route; âm khi đã qua."""
         here, self._segment = self._project(x, y, self._segment, self._segment + WINDOW)
         return self._mark - here
 
@@ -40,7 +40,7 @@ class Ruler:
             dx, dy = bx - ax, by - ay
             span = dx * dx + dy * dy
             share = ((x - ax) * dx + (y - ay) * dy) / span if span > 0 else 0.0
-            # Before the route's start and past its end the line goes on; in between, the nearest point of the segment.
+            # Trước điểm đầu và sau điểm cuối của route thì đường kéo dài tiếp; ở giữa thì lấy điểm gần nhất trên đoạn.
             share = max(share, 0.0) if index > 0 else share
             share = min(share, 1.0) if index < len(self._points) - 2 else share
             gap = math.hypot(ax + share * dx - x, ay + share * dy - y)

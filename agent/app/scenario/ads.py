@@ -1,21 +1,21 @@
-"""Where a run with a driving system under test (ADS) starts, so that it still meets the prompt at T0.
+"""Điểm xuất phát của một lần chạy có hệ thống lái cần kiểm thử (ADS), để lần chạy vẫn khớp prompt tại T0.
 
-A no-brain validation run starts every vehicle already at speed (the lead-in). An ADS starts from standstill and
-drives itself, so on CARLA (Bridge, prepare_xosc with an ADS) the XOSC is played differently:
+Lần chạy kiểm chứng no-brain cho mọi xe xuất phát khi đã có sẵn tốc độ (lead-in). ADS thì xuất phát từ trạng thái
+đứng yên và tự lái. Vì vậy trên CARLA (Bridge, prepare_xosc có ADS), XOSC được phát theo cách khác:
 
-- The ego starts run_up_m(speed) back from where it is at the sync moment, standing, with a route along its lane; it has
-  room to get up to the prompt's speed (at ADS_ACCEL_MPS2) and drive ADS_STEADY_S at it before the sync point.
-- The sync moment is the plan's earliest action or its hazard (T0), whichever comes first: before it every vehicle
-  drives steadily, so the whole scene is a function of where the ego is. Its point on the ego's lane is the gate.
-- The ego reaching the gate at the prompt's speed (± tolerance) starts the scenario's timeline: every action runs
-  that many seconds after it, as planned. Reaching it at another speed (too slow, or slowed down before it) makes the
-  run invalid: the prompt's situation never happened.
-- Every other vehicle on a lane keeps pace with the ego until then: it starts `ratio` × the ego's run-up back from
-  its own place at the sync moment and drives `ratio` × the ego's speed (ratio = its speed / the ego's), so it is at
-  its planned place and speed when the ego reaches the gate. Pedestrians, parked vehicles and the background stand
-  where they are.
+- Ego xuất phát ở chỗ lùi run_up_m(speed) so với vị trí của nó tại thời điểm đồng bộ, đứng yên, có route dọc lane
+  của nó. Như vậy ego có đủ quãng để tăng lên tốc độ của prompt (với ADS_ACCEL_MPS2) và chạy đều ADS_STEADY_S ở tốc
+  độ đó trước điểm đồng bộ.
+- Thời điểm đồng bộ là action sớm nhất của plan hoặc hazard (T0), lấy cái nào đến trước. Trước thời điểm này mọi xe
+  đều chạy đều, nên cả cảnh chỉ phụ thuộc vào vị trí của ego. Điểm tương ứng trên lane của ego gọi là gate.
+- Khi ego tới gate ở tốc độ của prompt (± dung sai), timeline của kịch bản bắt đầu: mọi action chạy sau mốc đó đúng
+  số giây như trong plan. Nếu ego tới gate ở tốc độ khác (quá chậm, hoặc đã giảm tốc trước đó) thì lần chạy không
+  hợp lệ: tình huống của prompt đã không xảy ra.
+- Mọi xe khác trên lane giữ nhịp với ego cho đến lúc đó: nó xuất phát lùi `ratio` × quãng run-up của ego so với vị
+  trí của nó tại thời điểm đồng bộ, và chạy ở `ratio` × tốc độ của ego (ratio = tốc độ của nó / tốc độ của ego). Nhờ
+  vậy nó ở đúng vị trí và tốc độ đã plan khi ego tới gate. Người đi bộ, xe đỗ và background đứng yên tại chỗ.
 
-Positions are CARLA world coordinates on the lane paths the simulation drives.
+Vị trí là toạ độ world của CARLA, trên các lane path mà simulation chạy.
 """
 
 from __future__ import annotations
@@ -24,11 +24,11 @@ from app.catalog.models import Pose
 from app.scenario.lanes import LaneGraph, Path
 from app.scenario.spec import AdsActorStart, AdsStart, ResolvedAction, ResolvedActor
 
-# How fast an ADS is assumed to get going from standstill (gentle, as a driving system does), and how long it then
-# drives steadily at the prompt's speed before the sync point (as the lead-in gives a no-brain run).
+# Gia tốc giả định của ADS khi xuất phát từ đứng yên (nhẹ nhàng, như một hệ thống lái thường làm), và thời gian sau
+# đó nó chạy đều ở tốc độ của prompt trước điểm đồng bộ (giống lead-in của lần chạy no-brain).
 ADS_ACCEL_MPS2 = 1.5
 ADS_STEADY_S = 4.0
-# The route given to the ADS: a point every ROUTE_STEP_M, on past the scenario's end by ROUTE_TAIL_M.
+# Route đưa cho ADS: cứ ROUTE_STEP_M lại có một điểm, kéo dài qua điểm kết thúc kịch bản thêm ROUTE_TAIL_M.
 ROUTE_STEP_M = 5.0
 ROUTE_TAIL_M = 30.0
 
@@ -43,7 +43,7 @@ def sync_s(hazard: float, actions: list[ResolvedAction]) -> float:
 
 def ads_start(graph: LaneGraph, ego: ResolvedActor, actors: list[ResolvedActor], actions: list[ResolvedAction],
               hazard: float, lead_in_s: float, duration_s: float, tolerance_kmh: float) -> AdsStart | None:
-    """None when some lane is too short behind for the run-up (or the ego does not move)."""
+    """None khi phía sau trên một lane nào đó không đủ dài cho quãng run-up (hoặc ego không di chuyển)."""
     speed = ego.speed_kmh / 3.6
     if speed <= 0:
         return None
@@ -68,8 +68,8 @@ def ads_start(graph: LaneGraph, ego: ResolvedActor, actors: list[ResolvedActor],
 
 
 def _leg(graph: LaneGraph, body: ResolvedActor, at: float, back: float, ahead: float) -> tuple[Pose, Pose, list] | None:
-    """(start pose `back` metres before `at`, pose at `at`, route from the start to `ahead` past `at`) along the
-    body's lane from its planned start; None when the lanes behind are too short."""
+    """(pose xuất phát lùi `back` mét trước `at`, pose tại `at`, route từ điểm xuất phát tới `ahead` mét sau `at`)
+    dọc lane của body, tính từ điểm xuất phát đã plan. None khi các lane phía sau quá ngắn."""
     path = graph.path(body.road_id, body.lane_id, body.s, ahead=at + ahead + 1.0, behind=max(back - at, 0.0) + 1.0)
     if path is None or path.origin + at - back < -1e-6:
         return None

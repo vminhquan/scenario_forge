@@ -1,1 +1,1 @@
-"""Versioned test-case catalog and XOSC management."""
+"""Danh mục test case có phiên bản và quản lý file XOSC."""

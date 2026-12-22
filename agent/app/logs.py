@@ -1,6 +1,6 @@
-"""Readable logs of one generation run: every LLM turn, tool call, check and save, prefixed by the session id.
+"""Log dễ đọc cho một lượt sinh scenario: mọi lượt LLM, lệnh gọi tool, bước kiểm tra và bước lưu, có tiền tố là session id.
 
-Uvicorn configures only its own loggers, so the "agent" logger gets its own stream handler here.
+Uvicorn chỉ cấu hình logger của chính nó, nên logger "agent" có stream handler riêng ở đây.
 """
 
 from __future__ import annotations
@@ -11,7 +11,7 @@ import sys
 from typing import Any
 
 logger = logging.getLogger("agent")
-# Longest text logged for one value (tool result, arguments...); 0 logs everything.
+# Độ dài tối đa của văn bản ghi log cho một giá trị (kết quả tool, tham số...); 0 thì ghi tất cả.
 _max_chars = 4000
 
 
@@ -28,7 +28,7 @@ def setup(level: str = "INFO", max_chars: int = 4000) -> None:
 
 
 def short(value: Any) -> str:
-    """JSON text of `value` (strings are parsed first), cut to the configured length."""
+    """Văn bản JSON của `value` (chuỗi được parse trước), cắt theo độ dài đã cấu hình."""
     if isinstance(value, str):
         try:
             value = json.loads(value)

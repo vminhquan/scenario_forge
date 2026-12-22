@@ -45,7 +45,7 @@ class CatalogSnapshotResponse(BaseModel):
 
 
 class CatalogImportRequest(BaseModel):
-    # A full catalog.v1 document (see docs/06-agent-sinh-kich-ban.md).
+    # Một document catalog.v1 đầy đủ (xem docs/06-agent-sinh-kich-ban.md).
     catalog: dict[str, Any]
     label: str | None = Field(default=None, max_length=200)
 
@@ -57,7 +57,7 @@ class CatalogImportResponse(BaseModel):
 
 class MapOption(BaseModel):
     code: str
-    # True when lane data exists (the Agent can generate on it); False = listed by a CARLA server only.
+    # True khi có dữ liệu lane (Agent sinh được kịch bản trên đó); False = chỉ được một CARLA server liệt kê.
     has_lane_data: bool
     snapshot_ids: list[int]
     sources: list[str]
@@ -69,7 +69,7 @@ class VehicleOption(BaseModel):
     label: str
     base_type: str
     snapshot_ids: list[int]
-    # Full braking measured on CARLA (m/s²); None when no synced catalog measured it.
+    # Mức phanh hết lực đo trên CARLA (m/s²); None khi chưa catalog đã sync nào đo.
     max_brake_mps2: float | None = None
 
 

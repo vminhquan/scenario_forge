@@ -1,10 +1,10 @@
-"""Spread N generated test cases over the declared ODD. Pure functions — no I/O.
+"""Phân bổ N test case được sinh lên ODD đã khai báo. Chỉ gồm hàm thuần, không I/O.
 
-* Discrete dimensions (road type, weather, lighting, adversary): greedy pairwise selection, so every
-  feasible pair of values (e.g. rain x intersection) appears in some case before any repeats.
-* Continuous ranges (ego/actor speed, initial gap, trigger distance): Latin-hypercube style strata,
-  so each case gets its own slice of every range instead of N copies of the same numbers.
-* Map: among the ODD's CARLA snapshots that can host the case's road type and adversary, the least used.
+* Chiều rời rạc (loại đường, thời tiết, ánh sáng, adversary): chọn tham lam theo cặp (pairwise), để mọi
+  cặp giá trị khả thi (ví dụ mưa x giao lộ) đều xuất hiện trong một case nào đó trước khi lặp lại.
+* Dải liên tục (tốc độ ego/actor, khoảng cách ban đầu, khoảng cách trigger): chia tầng kiểu Latin hypercube,
+  để mỗi case nhận một lát riêng của từng dải thay vì N bản sao cùng các con số.
+* Map: trong các CARLA snapshot của ODD dựng được loại đường và adversary của case, chọn snapshot ít dùng nhất.
 """
 from __future__ import annotations
 
@@ -55,7 +55,7 @@ def _hosts(capability: MapCapability, road: str, adversary: str) -> bool:
 
 
 def _strata(count: int, dimension: int) -> list[int]:
-    """A permutation of 0..count-1, different per dimension (Latin hypercube without randomness)."""
+    """Một hoán vị của 0..count-1, khác nhau theo từng chiều (Latin hypercube không ngẫu nhiên)."""
     if count == 1:
         return [0]
     step = next(s for s in range(dimension + 1, dimension + count + 2) if gcd(s, count) == 1)
@@ -113,7 +113,7 @@ def plan_cases(form: PlanForm, count: int | None, capabilities: list[MapCapabili
     count = len(chosen)
     ranges = ("ego_speed_kmh", "actor_speed_kmh", "initial_gap_m", "trigger_distance_m")
     strata = {name: _strata(count, index) for index, name in enumerate(ranges)}
-    # A far start goes with a far trigger, so the trigger never lands beyond the actor's start.
+    # Xuất phát xa đi kèm trigger xa, để trigger không bao giờ nằm quá điểm xuất phát của actor.
     strata["trigger_distance_m"] = strata["initial_gap_m"]
     map_use: Counter = Counter()
     cases: list[PlannedCase] = []

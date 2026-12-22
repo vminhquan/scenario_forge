@@ -1,6 +1,6 @@
-"""Generation report: valid-scenario rate, failure reasons, review outcome, danger, ODD coverage, LLM cost.
+"""Báo cáo sinh scenario: tỉ lệ hợp lệ, lý do thất bại, kết quả review, mức nguy hiểm, độ phủ ODD, chi phí LLM.
 
-Pure functions over plain dicts so they are unit-testable; the router does the queries.
+Toàn hàm thuần trên dict thường để dễ unit test; router lo phần truy vấn.
 """
 from __future__ import annotations
 
@@ -16,15 +16,15 @@ COVERAGE_DIMENSIONS = ("road_type", "weather", "lighting", "adversary_type")
 
 
 def schema_failed(result: dict[str, Any]) -> bool:
-    """The XOSC was checked against the OpenSCENARIO 1.0 schema and failed. agent does not run that check
-    (schema_checked False): its XOSC is rendered from a checked plan, so it never counts as failed."""
+    """XOSC đã được kiểm tra theo schema OpenSCENARIO 1.0 và không đạt. agent không chạy kiểm tra đó
+    (schema_checked False): XOSC của agent được render từ một plan đã kiểm tra, nên không bao giờ tính là lỗi."""
     xosc = result.get("xosc_validation") or {}
     return xosc.get("schema_checked") is not False and not xosc.get("schema_valid")
 
 
 def is_valid(result: dict[str, Any]) -> bool:
-    """A usable scenario. When the XOSC ran on CARLA with the no-brain ego, valid means it collided there;
-    otherwise it must pass the guardrails/internal simulation and (when checked) the OpenSCENARIO schema."""
+    """Scenario dùng được. Khi XOSC đã chạy trên CARLA với ego không có ADS, hợp lệ nghĩa là đã va chạm ở đó;
+    nếu không, nó phải qua guardrail/mô phỏng nội bộ và (khi có kiểm tra) schema OpenSCENARIO."""
     validation = result.get("validation") or {}
     carla = validation.get("carla") or {}
     if carla.get("ran"):
@@ -64,7 +64,7 @@ def coverage(cells: list[dict[str, str]], declared: dict[str, list[str]] | None)
 
 
 def standards_summary(specs: list[dict[str, Any] | None]) -> dict[str, Any]:
-    """Saved cases by ISO 34504 tag (cases saved before test_spec are not counted)."""
+    """Số case đã lưu theo tag ISO 34504 (case lưu trước khi có test_spec thì không tính)."""
     tags: dict[str, dict[str, dict[str, int]]] = {}
     with_spec = [spec for spec in specs if isinstance(spec, dict)]
     for spec in with_spec:
@@ -91,7 +91,7 @@ def build_report(
 ) -> dict[str, Any]:
     generate_calls = [c for c in calls if c["kind"] == "GENERATE"]
     refine_calls = [c for c in calls if c["kind"] == "REFINE"]
-    completed = [g for g in generations]
+    completed = list(generations)
     valid = [g for g in completed if is_valid(g["result"])]
     on_lanes = [g for g in completed if (g["result"].get("grounding") or {}).get("fully_on_lanes")]
     attempts = len(generate_calls)
@@ -130,7 +130,9 @@ def build_report(
         if is_valid(g["result"]):
             days[g["day"]]["valid"] += 1
 
-    rate = lambda n, d: round(n / d, 4) if d else None  # noqa: E731
+    def rate(n: int, d: int) -> float | None:
+        return round(n / d, 4) if d else None
+
     return {
         "attempts": attempts,
         "completed": len(completed),

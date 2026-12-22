@@ -16,7 +16,7 @@ function originLabel(item: CatalogSnapshot) {
   return item.source === "WORKER" ? "Đồng bộ qua worker" : `Import${item.label && item.label !== item.map_name ? ` · ${item.label}` : ""}`;
 }
 
-/** A select whose current value stays visible even when it is not in the CARLA data (older cases). */
+/** Select vẫn hiện giá trị hiện tại kể cả khi giá trị đó không có trong dữ liệu CARLA (test case cũ). */
 function OptionSelect({
   label, value, onChange, disabled, placeholder, groups, help,
 }: {
@@ -49,7 +49,7 @@ function OptionSelect({
   );
 }
 
-/** The 5 required test case metadata. Choices come from the CARLA catalogs (defaults, imports, Worker syncs). */
+/** 5 metadata bắt buộc của test case. Các lựa chọn lấy từ catalog CARLA (mặc định, import, đồng bộ từ Worker). */
 export function MetadataFields({
   value,
   onChange,
@@ -65,7 +65,7 @@ export function MetadataFields({
   onTagsChange: (value: string) => void;
   disabled?: boolean;
   catalogSnapshotId?: number | null;
-  /** The map is picked elsewhere (Test Case Builder picks several maps from Start up). */
+  /** Map được chọn ở chỗ khác (Test Case Builder chọn nhiều map từ Start up). */
   hideMap?: boolean;
 }) {
   const p = useProjectPath();
@@ -83,7 +83,7 @@ export function MetadataFields({
       .catch((reason) => { if (active) setError(reason instanceof ApiError ? reason.message : "Không tải được danh mục CARLA."); });
     return () => { active = false; };
   }, [token]);
-  // Follow a new snapshot from the parent (e.g. regenerated on other CARLA data) without an effect.
+  // Theo snapshot mới từ component cha (vd. khi sinh lại trên dữ liệu CARLA khác) mà không cần effect.
   const [followed, setFollowed] = useState(catalogSnapshotId);
   if (followed !== catalogSnapshotId) {
     setFollowed(catalogSnapshotId);

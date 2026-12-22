@@ -1,9 +1,11 @@
-"""Facts of a loaded CARLA map for catalog.v2: lane rules, road speeds, junctions, landmarks, traffic lights,
-crosswalks and topology; plus vehicle sizes and weather values, which do not depend on the map.
+"""Các thông tin của một map CARLA đã tải, dùng cho catalog.v2.
 
-Runs next to carla_catalog.py in the Simulator Runner's Python (3.8+): standard library only. Each reader is
-independent and wrapped by `guarded`: an API missing on the user's CARLA version is reported in
-`extraction_errors` instead of failing the whole map.
+Gồm luật làn, tốc độ đường, junction, landmark, đèn giao thông, vạch qua đường và topology. Thêm kích thước xe và
+giá trị thời tiết, hai thứ không phụ thuộc map.
+
+Chạy cạnh carla_catalog.py trong Python của Simulator Runner (3.8+): chỉ dùng thư viện chuẩn. Mỗi hàm đọc độc lập
+và được bọc bởi `guarded`. API nào không có trên phiên bản CARLA của user thì ghi vào `extraction_errors`, thay vì
+làm lỗi cả map.
 """
 from __future__ import annotations
 
@@ -11,12 +13,12 @@ import math
 import xml.etree.ElementTree as ET
 from typing import Any, Callable, Dict, List, Optional
 
-# OpenDRIVE <speed unit>: m/s when absent.
+# <speed unit> của OpenDRIVE: m/s khi không ghi.
 SPEED_TO_KMH = {"m/s": 3.6, "km/h": 1.0, "mph": 1.609344}
 MAX_LANDMARKS = 2000
 SPAWN_TRIES = 5
-# Brake test of each car blueprint: from this speed, full brake on a straight stretch at least this long, in
-# synchronous mode with this step; a car that has not stopped after BRAKE_MAX_S is left out.
+# Thử phanh từng blueprint xe con: từ tốc độ này, phanh hết cỡ trên đoạn thẳng dài ít nhất chừng này, ở sync mode
+# với bước này. Xe chưa dừng sau BRAKE_MAX_S thì bỏ qua.
 BRAKE_FROM_KMH = 60.0
 BRAKE_STRAIGHT_M = 120.0
 BRAKE_STEP_S = 0.05
@@ -33,7 +35,7 @@ WEATHER_FIELDS = (
 def guarded(errors: List[Dict[str, str]], part: str, read: Callable[[], Any], default: Any = None) -> Any:
     try:
         return read()
-    except Exception as exc:  # noqa: BLE001 - one unsupported API must not fail the map
+    except Exception as exc:  # noqa: BLE001 - một API không hỗ trợ không được làm lỗi cả map
         errors.append({"part": part, "error": (str(exc) or exc.__class__.__name__)[:300]})
         return default
 
@@ -41,7 +43,7 @@ def guarded(errors: List[Dict[str, str]], part: str, read: Callable[[], Any], de
 def _try(read: Callable[[], Any], default: Any = None) -> Any:
     try:
         return read()
-    except Exception:  # noqa: BLE001 - optional detail of one item
+    except Exception:  # noqa: BLE001 - chi tiết không bắt buộc của một mục
         return default
 
 
@@ -50,7 +52,7 @@ def enum_name(value: Any) -> str:
 
 
 def norm_yaw(yaw: float) -> float:
-    """Degrees in [-180, 180): CARLA returns values such as -539.8 or 450.7."""
+    """Độ trong [-180, 180): CARLA trả về giá trị như -539.8 hoặc 450.7."""
     return round((float(yaw) + 180.0) % 360.0 - 180.0, 2)
 
 
@@ -68,7 +70,7 @@ def waypoint_point(waypoint: Any) -> Dict[str, Any]:
             "yaw": norm_yaw(transform.rotation.yaw)}
 
 
-# ---------------------------------------------------------------- lane rules (per waypoint)
+# ---------------------------------------------------------------- luật làn (theo từng waypoint)
 
 def _marking(marking: Any) -> Optional[Dict[str, str]]:
     if marking is None:
@@ -88,7 +90,7 @@ def _neighbor(waypoint: Any, side: str) -> Optional[Dict[str, Any]]:
 
 
 def lane_rules(waypoint: Any) -> Dict[str, Any]:
-    """lane_change is what the waypoint's own lane allows; a neighbor with the other lane_id sign runs the other way."""
+    """lane_change là điều làn của chính waypoint cho phép. Làn bên cạnh có lane_id khác dấu thì chạy ngược chiều."""
     return {
         "junction_id": int(waypoint.junction_id) if waypoint.is_junction else None,
         "lane_change": enum_name(waypoint.lane_change),
@@ -99,7 +101,7 @@ def lane_rules(waypoint: Any) -> Dict[str, Any]:
     }
 
 
-# ---------------------------------------------------------------- OpenDRIVE (speeds, junction connections)
+# ---------------------------------------------------------------- OpenDRIVE (tốc độ, kết nối junction)
 
 def _int(value: Any) -> Optional[int]:
     try:
@@ -109,7 +111,7 @@ def _int(value: Any) -> Optional[int]:
 
 
 def road_speeds(xodr: str) -> List[Dict[str, Any]]:
-    """<road><type s><speed max unit/></type></road> as km/h numbers; "no limit" / "undefined" are skipped."""
+    """<road><type s><speed max unit/></type></road> đổi ra số km/h. Bỏ qua "no limit" / "undefined"."""
     speeds = []
     for road in ET.fromstring(xodr).iter("road"):
         road_id = _int(road.get("id"))
@@ -156,7 +158,7 @@ def xodr_junctions(xodr: str) -> Dict[int, Dict[str, Any]]:
     return junctions
 
 
-# ---------------------------------------------------------------- map API readers
+# ---------------------------------------------------------------- các hàm đọc qua map API
 
 def junctions(carla: Any, waypoints: List[Any], xodr: Optional[str]) -> List[Dict[str, Any]]:
     from_xodr = xodr_junctions(xodr) if xodr else {}
@@ -179,7 +181,7 @@ def junctions(carla: Any, waypoints: List[Any], xodr: Optional[str]) -> List[Dic
             **found.get(junction_id, {"center": None, "extent": None, "lane_paths": []}),
             "incoming_road_ids": incoming,
             "incoming_road_count": len(incoming),
-            # Four incoming roads is a hint, not proof of a four-way crossing.
+            # Bốn đường đi vào chỉ là gợi ý, không phải bằng chứng của ngã tư.
             "four_way_candidate": len(incoming) >= 4,
             "connections": connections,
         })
@@ -187,7 +189,7 @@ def junctions(carla: Any, waypoints: List[Any], xodr: Optional[str]) -> List[Dic
 
 
 def landmarks(carla_map: Any) -> List[Dict[str, Any]]:
-    """Signals and signs on the roads (type 1000001 = traffic light, 206 = stop, 205 = yield, 274 = speed limit)."""
+    """Đèn và biển báo trên đường (type 1000001 = đèn giao thông, 206 = stop, 205 = nhường đường, 274 = giới hạn tốc độ)."""
     return [_landmark(item) for item in list(carla_map.get_all_landmarks())[:MAX_LANDMARKS]]
 
 
@@ -204,7 +206,7 @@ def _landmark(landmark: Any) -> Dict[str, Any]:
 
 
 def traffic_lights(world: Any) -> List[Dict[str, Any]]:
-    """Static facts of the traffic light actors; the light state at sync time is runtime data and is not kept."""
+    """Thông tin tĩnh của các actor đèn giao thông. Trạng thái đèn lúc sync là dữ liệu runtime nên không giữ."""
     lights = [_traffic_light(item) for item in world.get_actors().filter("traffic.traffic_light")]
     return sorted(lights, key=lambda item: item["actor_id"])
 
@@ -226,7 +228,7 @@ def _traffic_light(light: Any) -> Dict[str, Any]:
 
 
 def crosswalks(carla: Any, carla_map: Any) -> List[Dict[str, Any]]:
-    """get_crosswalks() lists every zone's vertices, each zone closed by repeating its first vertex."""
+    """get_crosswalks() liệt kê đỉnh của mọi vùng. Mỗi vùng khép lại bằng cách lặp lại đỉnh đầu tiên."""
     polygons, current = [], []
     for location in carla_map.get_crosswalks():
         vertex = point(location)
@@ -255,10 +257,10 @@ def topology(carla_map: Any) -> List[Dict[str, Any]]:
     return edges
 
 
-# ---------------------------------------------------------------- map-independent facts
+# ---------------------------------------------------------------- thông tin không phụ thuộc map
 
 def vehicle_sizes(world: Any) -> Dict[str, Dict[str, float]]:
-    """Bounding box of every vehicle blueprint: each is spawned at a free spawn point, read and destroyed at once."""
+    """Bounding box của mọi blueprint xe: spawn từng xe ở một spawn point trống, đọc rồi xoá ngay."""
     spawn_points = list(world.get_map().get_spawn_points())[:SPAWN_TRIES]
     sizes = {}
     for blueprint in world.get_blueprint_library():
@@ -281,7 +283,7 @@ def vehicle_sizes(world: Any) -> Dict[str, Dict[str, float]]:
 
 
 def _straight_start(carla_map: Any) -> Any:
-    """Transform of a driving-lane waypoint with BRAKE_STRAIGHT_M of straight lane, outside junctions, ahead of it."""
+    """Transform của một waypoint trên làn Driving, phía trước có BRAKE_STRAIGHT_M làn thẳng, nằm ngoài junction."""
     for start in carla_map.generate_waypoints(10.0):
         if start.is_junction or "Driving" not in str(start.lane_type):
             continue
@@ -302,10 +304,11 @@ def _speed(actor: Any) -> float:
 
 
 def braking(carla: Any, world: Any, blueprint_ids: List[str]) -> Dict[str, float]:
-    """Average deceleration (m/s²) of each blueprint braking at full force from BRAKE_FROM_KMH to a stop.
+    """Gia tốc giảm tốc trung bình (m/s²) của từng blueprint khi phanh hết cỡ từ BRAKE_FROM_KMH tới khi dừng.
 
-    Each car is spawned on a straight lane, settled on its wheels, given the speed, braked and destroyed. The world
-    runs in synchronous mode meanwhile and gets its own settings back at the end, whatever happens."""
+    Mỗi xe được spawn trên làn thẳng, chờ đứng vững trên bánh, cho chạy tới tốc độ, phanh rồi xoá. Trong lúc đó world
+    chạy ở sync mode, và luôn được trả lại settings ban đầu khi xong, dù có chuyện gì xảy ra.
+    """
     start = _straight_start(world.get_map())
     if start is None:
         raise RuntimeError(f"no straight lane of {BRAKE_STRAIGHT_M:g} m on this map for the brake test")

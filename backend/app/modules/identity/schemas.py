@@ -15,7 +15,7 @@ class RegisterRequest(BaseModel):
 
 
 class CodeSent(BaseModel):
-    """A 6-digit code was mailed (or, for an unknown address on password reset, silently not)."""
+    """Đã gửi mail mã 6 chữ số (hoặc, khi đặt lại mật khẩu cho địa chỉ không tồn tại, lặng lẽ không gửi)."""
     email: EmailStr
     expires_in_seconds: int
     resend_after_seconds: int
@@ -37,7 +37,7 @@ class ResetPasswordRequest(BaseModel):
 
 
 class GoogleLoginRequest(BaseModel):
-    # ID token returned by Google Identity Services in the browser.
+    # ID token do Google Identity Services trả về trên trình duyệt.
     credential: str = Field(min_length=20, max_length=4096)
 
 
@@ -52,10 +52,10 @@ class ProfileUpdate(BaseModel):
 
 
 class ChangePasswordRequest(BaseModel):
-    # Null for accounts created with Google that never had a password.
+    # Null với tài khoản tạo bằng Google, chưa từng có mật khẩu.
     current_password: str | None = Field(default=None, max_length=256)
     new_password: str = Field(min_length=12, max_length=256)
-    # The caller's own session stays signed in; every other session is revoked.
+    # Session của chính bên gọi vẫn đăng nhập; mọi session khác bị thu hồi.
     refresh_token: str | None = Field(default=None, max_length=512)
 
 
@@ -70,7 +70,7 @@ class RefreshRequest(BaseModel):
 
 class SelectProjectRequest(BaseModel):
     project_id: int = Field(gt=0)
-    # When provided, the caller's previous session is revoked so project switches do not leak live refresh tokens.
+    # Nếu có, session trước của bên gọi bị thu hồi để việc đổi project không làm lộ refresh token còn hiệu lực.
     refresh_token: str | None = Field(default=None, max_length=512)
 
 
@@ -79,7 +79,7 @@ class UserResponse(BaseModel):
     email: EmailStr
     display_name: str | None
     account_status: AccountStatus
-    # False for Google-only accounts: "change password" then needs no current password.
+    # False với tài khoản chỉ dùng Google: khi đó "đổi mật khẩu" không cần mật khẩu hiện tại.
     has_password: bool = True
 
 
@@ -91,7 +91,7 @@ class ProjectSummary(BaseModel):
     role: RoleCode
     responsibilities: list[ResponsibilityCode]
     is_owner: bool
-    # Effective permissions so clients do not duplicate the policy matrix.
+    # Quyền thực tế, để client không phải lặp lại ma trận phân quyền.
     permissions: list[str]
 
 

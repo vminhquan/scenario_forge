@@ -1,14 +1,14 @@
-"""LangGraph workflow that composes ONE planned test case on the map.
+"""Workflow LangGraph soạn MỘT test case đã lập kế hoạch trên map.
 
-    START → llm ⇄ tools          the LLM finds a place and reads the road around it, several tools per turn if it wants
+    START → llm ⇄ tools          LLM tìm vị trí và đọc đường xung quanh, có thể gọi nhiều tool mỗi lượt
               ↓ submit_scenario
-           build_xosc → llm      simulation checks fail: the issues and numbers go back to the LLM; then the
-              ↓ valid             project's Bridge runs the XOSC on CARLA with a no-brain ego, which must collide
-            save → END           the XOSC is stored through the Backend
+           build_xosc → llm      kiểm tra mô phỏng thất bại: lỗi và số liệu được gửi lại LLM; sau đó Bridge
+              ↓ valid             của project chạy XOSC trên CARLA với ego không "não", ego này phải va chạm
+            save → END           XOSC được lưu qua Backend
 
-What to build (actor, behaviour, road, weather...) is the request's case_plan, written by the planner
-(app.llm.planner) before this graph runs. Only the `llm` node calls the model; `tools` answers from the lane graph;
-`build_xosc` and `save` are deterministic. Catalogs and clients live in runtime context, outside state.
+Thứ cần dựng (actor, behaviour, đường, thời tiết...) là case_plan của request, do planner (app.llm.planner)
+viết trước khi graph này chạy. Chỉ node `llm` gọi model; `tools` trả lời từ lane graph; `build_xosc` và `save`
+là tất định. Catalog và các client nằm trong runtime context, ngoài state.
 """
 
 from __future__ import annotations
@@ -37,15 +37,15 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.runtime import Runtime
 from pydantic import ValidationError
 
-# CARLA runs of one submission when ScenarioRunner fails (not when the Bridge is away: that is not retried).
+# Số lần chạy CARLA cho một lần nộp khi ScenarioRunner lỗi (không áp dụng khi Bridge vắng: trường hợp đó không chạy lại).
 CARLA_RUN_TRIES = 2
 BRIDGE_AWAY_CODES = {"BRIDGE_NOT_CONNECTED", "VALIDATION_TIMEOUT", "BRIDGE_DISCONNECTED"}
-# Default-structure scenarios (at different places) run on CARLA once the LLM's attempts are spent.
+# Số scenario theo cấu trúc mặc định (ở các vị trí khác nhau) được chạy trên CARLA khi LLM đã hết lượt thử.
 FALLBACK_CARLA_RUNS = 3
-# Tries of a family's other case (another seed for the solver each time) before it is reported unreachable.
+# Số lần thử cho một case khác của family (mỗi lần một seed mới cho solver) trước khi báo là không đạt được.
 VARIANT_TRIES = 2
-# LLM turns per run (reads + submissions); the last one must submit. In the measured 10-variant run one
-# variant spent 17 turns repeating invalid site reads. The observed valid variant needed seven turns.
+# Số lượt LLM mỗi lượt chạy (đọc + nộp); lượt cuối bắt buộc phải nộp. Trong lần đo 10 variant, một variant
+# tốn 17 lượt để lặp lại các lần đọc vị trí không hợp lệ. Variant hợp lệ quan sát được cần bảy lượt.
 MAX_LLM_TURNS = 10
 
 
@@ -116,13 +116,13 @@ def after_llm(state: GraphState) -> str:
 
 
 def tools(state: GraphState, runtime: Runtime[GraphContext]) -> dict[str, Any]:
-    """Run every catalog call of the last turn (no LLM here); a submit waits for build_xosc."""
+    """Chạy mọi lệnh gọi catalog của lượt vừa rồi (không có LLM ở đây); lệnh submit chờ build_xosc."""
     catalog = CatalogTools([item.ref for item in runtime.context["selected_snapshots"]], seed=state["seed"],
                            graphs=runtime.context["lane_graphs"])
     pending = state.get("pending_submit")
     session = state["session_id"]
-    log(session, "── [node tools] chạy song song %d tool đọc bản đồ",
-        sum(pending is None or call["id"] != pending["id"] for call in _calls(state)))
+    todo = [call for call in _calls(state) if pending is None or call["id"] != pending["id"]]
+    log(session, "── [node tools] chạy song song %d tool đọc bản đồ", len(todo))
 
     def answer(call: dict[str, Any]) -> dict[str, Any]:
         name, arguments = call["function"]["name"], call["function"]["arguments"]
@@ -134,8 +134,7 @@ def tools(state: GraphState, runtime: Runtime[GraphContext]) -> dict[str, Any]:
         log(session, "   ← %s · %.0f ms · %d ký tự: %s", name, (time.perf_counter() - started) * 1000, len(content), short(content))
         return {"role": "tool", "tool_call_id": call["id"], "content": content}
 
-    todo = [call for call in _calls(state) if pending is None or call["id"] != pending["id"]]
-    # Independent reads: run them at once, keep the answers in call order.
+    # Các lần đọc độc lập: chạy cùng lúc, giữ câu trả lời theo thứ tự gọi.
     with ThreadPoolExecutor(max_workers=max(1, len(todo))) as pool:
         answers = list(pool.map(answer, todo))
     return {"messages": [*state["messages"], *answers]}
@@ -148,7 +147,7 @@ def after_tools(state: GraphState) -> str:
 
 
 def build_xosc(state: GraphState, runtime: Runtime[GraphContext]) -> dict[str, Any]:
-    """Check the submitted scenario by simulation and render the XOSC; failures go back to the LLM as the tool result."""
+    """Kiểm tra scenario đã nộp bằng mô phỏng và render XOSC; lỗi được gửi lại LLM dưới dạng kết quả tool."""
     request = runtime.context["request"]
     pending = cast(dict[str, str], state["pending_submit"])
     attempts = state["submit_attempts"] + 1
@@ -162,7 +161,7 @@ def build_xosc(state: GraphState, runtime: Runtime[GraphContext]) -> dict[str, A
     except ValidationError as exc:
         feedback = {"valid": False, "issues": [{"code": "INVALID_ARGUMENTS", "message": exc.errors()[0]["msg"]}]}
     else:
-        # The LLM's structure, with numbers tuned by simulation when only numbers are wrong.
+        # Giữ cấu trúc của LLM; khi chỉ sai số liệu thì số liệu được tinh chỉnh bằng mô phỏng.
         checked = tune(spec, request, runtime.context["selected_snapshots"], runtime.context["lane_graphs"])
         if isinstance(checked, ValidationResult):
             feedback = {"valid": False, "issues": [issue.model_dump() for issue in checked.issues]}
@@ -181,9 +180,8 @@ def build_xosc(state: GraphState, runtime: Runtime[GraphContext]) -> dict[str, A
         elif scenario is not None and scenario.carla_validation is not None:
             feedback["carla"] = scenario.carla_validation
     if scenario is None and unavailable is None and out_of_attempts:
-        # The LLM's last attempt failed too: the plan's own default structure, solved at the places that fit it.
+        # Lần thử cuối của LLM cũng thất bại: dùng cấu trúc mặc định của plan, giải tại các vị trí phù hợp với nó.
         scenario, unavailable = _fallback(session, runtime)
-    usage = state["usage"]
     if scenario is not None:
         plan = scenario.plan
         log(session, "   ✓ hợp lệ · %s · ego %s %g km/h · %s · %s", plan.title, plan.ego.blueprint_id, plan.ego.speed_kmh,
@@ -197,7 +195,7 @@ def build_xosc(state: GraphState, runtime: Runtime[GraphContext]) -> dict[str, A
         log(session, "   ✗ chưa hợp lệ: %s", short(feedback["issues"]))
     answer = {"role": "tool", "tool_call_id": pending["id"], "content": json.dumps(feedback, ensure_ascii=False)}
     update: dict[str, Any] = {"messages": [*state["messages"], answer], "submit_attempts": attempts,
-                              "pending_submit": None, "scenario": scenario, "usage": usage}
+                              "pending_submit": None, "scenario": scenario, "usage": state["usage"]}
     if unavailable is not None:
         update.update(_failed(runtime, "CARLA_VALIDATION_UNAVAILABLE", unavailable))
     elif scenario is None and out_of_attempts:
@@ -219,8 +217,9 @@ def _scenario(session: str, runtime: Runtime[GraphContext], checked: ScenarioPla
 
 
 def _fallback(session: str, runtime: Runtime[GraphContext]) -> tuple[GeneratedScenario | None, str | None]:
-    """The case plan's default structure, solved place by place and run on CARLA like an LLM submission:
-    (the first one kept, why CARLA could not be asked)."""
+    """Cấu trúc mặc định của case plan, giải lần lượt từng vị trí và chạy trên CARLA như một lần nộp của LLM.
+
+    Trả về (scenario đầu tiên được giữ, lý do không hỏi được CARLA)."""
     request = runtime.context["request"]
     plan = request.case_plan
     snapshot = next((item for item in runtime.context["selected_snapshots"] if item.ref.map_name == plan.map_name), None)
@@ -247,10 +246,10 @@ def _fallback(session: str, runtime: Runtime[GraphContext]) -> tuple[GeneratedSc
 
 def _carla_validate(session: str, runtime: Runtime[GraphContext],
                     scenario: GeneratedScenario) -> tuple[GeneratedScenario | None, dict[str, Any] | None, str | None]:
-    """Run the simulation-valid XOSC on the project's Bridge CARLA with the no-brain ego (it keeps lane and speed).
+    """Chạy XOSC đã hợp lệ theo mô phỏng trên CARLA của Bridge thuộc project, với ego không "não" (giữ làn và tốc độ).
 
-    Returns (scenario with its CARLA verdict, or None when the ego did not collide; the issue for the LLM then;
-    why the run must stop when CARLA is required but gave no verdict)."""
+    Trả về (scenario kèm verdict CARLA, hoặc None khi ego không va chạm; khi đó là issue gửi cho LLM;
+    lý do lượt chạy phải dừng khi CARLA là bắt buộc nhưng không trả verdict)."""
     check: CarlaCheck | None = runtime.context.get("carla")
     bridge_uid = runtime.context["request"].validator_bridge_uid
     if check is None:
@@ -268,7 +267,7 @@ def _carla_validate(session: str, runtime: Runtime[GraphContext],
         log(session, "   CARLA %.1f s: %s", time.perf_counter() - started, verdict.as_metrics())
         off_plan = None
         if verdict.ran:
-            # The run counts only when it played the plan up to the hazard (app.scenario.run_check).
+            # Lần chạy chỉ được tính khi nó diễn đúng plan cho tới hazard (app.scenario.run_check).
             trace = run_check.unpack(verdict.trace_gz_b64)
             off_plan = run_check.deviations(scenario.plan, trace) if trace is not None else None
             if off_plan is None:
@@ -277,7 +276,7 @@ def _carla_validate(session: str, runtime: Runtime[GraphContext],
                 log(session, "   CARLA chạy lệch kế hoạch: %s", "; ".join(off_plan), level=logging.WARNING)
                 continue
             break
-        # A ScenarioRunner failure (crash, actors not spawned) is often CARLA's state of the moment: run it again.
+        # Lỗi ScenarioRunner (crash, actor không spawn được) thường do trạng thái nhất thời của CARLA: chạy lại.
         if verdict.code in BRIDGE_AWAY_CODES:
             break
     if off_plan:
@@ -287,7 +286,7 @@ def _carla_validate(session: str, runtime: Runtime[GraphContext],
     if not verdict.ran:
         reason = f"{verdict.code}: {verdict.message or 'không có kết quả'}"
         if verdict.code not in BRIDGE_AWAY_CODES:
-            # CARLA answered but could not play it: a case without a CARLA run has no preview, so it is not kept.
+            # CARLA có trả lời nhưng không chạy được: case không có lần chạy CARLA thì không có preview, nên không giữ.
             spawn = any(word in (verdict.message or "") for word in ("Cannot spawn actor", "Unable to add actors"))
             return None, {"code": "CARLA_SPAWN_FAILED" if spawn else "CARLA_RUN_FAILED", "message": (
                 "CARLA không đặt được xe tại vị trí đã chọn (ScenarioRunner: Cannot spawn actor): chọn ego.start khác "
@@ -317,7 +316,7 @@ def after_build(state: GraphState) -> str:
 
 
 def save(state: GraphState, runtime: Runtime[GraphContext]) -> dict[str, Any]:
-    """Store the XOSC through the Backend for the project and user that asked; without save_to it is only returned."""
+    """Lưu XOSC qua Backend cho project và user đã yêu cầu; không có save_to thì chỉ trả về."""
     request = runtime.context["request"]
     scenario = cast(GeneratedScenario, state["scenario"])
     session = state["session_id"]
@@ -329,7 +328,7 @@ def save(state: GraphState, runtime: Runtime[GraphContext]) -> dict[str, Any]:
     payload = {
         "save_to": request.save_to.model_dump(), "snapshot_id": scenario.snapshot.snapshot_id,
         "model_name": runtime.context["llm"].model_name,
-        # carla_trace is excluded from dumps; the Backend stores it as the test case preview.
+        # carla_trace bị loại khỏi các bản dump; Backend lưu nó làm preview của test case.
         "scenario": {**scenario.model_dump(mode="json"), "carla_trace": scenario.carla_trace},
     }
     try:
@@ -358,7 +357,7 @@ GENERATION_GRAPH = build_graph()
 
 
 def _context(request: GenerationRequest, model_name: str, catalog_api: CatalogApi, carla: CarlaCheck | None) -> Any:
-    """What the deterministic nodes read from a LangGraph runtime, for running them outside the graph."""
+    """Những gì các node tất định đọc từ runtime LangGraph, để chạy chúng bên ngoài graph."""
     return SimpleNamespace(context={
         "request": request, "selected_snapshots": request.selected_snapshots, "llm": SimpleNamespace(model_name=model_name),
         "catalog_api": catalog_api, "carla": carla,
@@ -373,15 +372,15 @@ def _done(request: GenerationRequest, update: dict[str, Any]) -> GraphState:
 
 def save_scenario(request: GenerationRequest, scenario: GeneratedScenario, model_name: str,
                   catalog_api: CatalogApi) -> GraphState:
-    """The save node for a scenario made outside the graph (a family's anchor kept as composed)."""
+    """Node save cho một scenario tạo ngoài graph (anchor của family được giữ nguyên như đã soạn)."""
     state = cast(GraphState, {"session_id": request.session_id, "scenario": scenario})
     return _done(request, {"scenario": scenario, **save(state, _context(request, model_name, catalog_api, None))})
 
 
 def run_variant(request: GenerationRequest, prototype: ScenarioSpec, model_name: str, catalog_api: CatalogApi,
                 carla: CarlaCheck | None = None) -> GraphState:
-    """One case of a family without the LLM: the anchor's structure at this case's speed, weather, light and
-    difficulty, its numbers found by simulation, then the CARLA run and the save like a composed case."""
+    """Một case của family, không dùng LLM: lấy cấu trúc của anchor với tốc độ, thời tiết, ánh sáng và độ khó
+    của case này; số liệu tìm bằng mô phỏng; sau đó chạy CARLA và lưu như một case đã soạn."""
     session, plan = request.session_id, request.case_plan
     runtime = _context(request, model_name, catalog_api, carla)
     log(session, "══ BIẾN THỂ · từ cấu trúc của ô neo · %s", plan.title)
@@ -417,7 +416,7 @@ def run_graph(request: GenerationRequest, llm_client: ChatLLM, seed: int, catalo
     log(session, "   system prompt:\n%s", state["messages"][0]["content"], level=logging.DEBUG)
     log(session, "   user: %s", state["messages"][1]["content"])
     started = time.perf_counter()
-    # Each LLM turn can be followed by tools and build_xosc (three steps per turn), then save.
+    # Sau mỗi lượt LLM có thể có tools và build_xosc (ba bước mỗi lượt), rồi tới save.
     final = cast(GraphState, GENERATION_GRAPH.invoke(
         state,
         context={"request": request, "selected_snapshots": request.selected_snapshots, "llm": llm_client,

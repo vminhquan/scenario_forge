@@ -1,1 +1,1 @@
-"""Scenario Forge Flow B backend."""
+"""Backend Scenario Forge Flow B."""

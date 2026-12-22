@@ -1,1 +1,1 @@
-"""Shared kernel: configuration, persistence, security and errors."""
+"""Phần lõi dùng chung: cấu hình, lưu trữ, bảo mật và lỗi."""

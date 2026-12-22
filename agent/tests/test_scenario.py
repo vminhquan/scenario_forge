@@ -56,8 +56,8 @@ TRUCK = "vehicle.carlamotors.carlacola"
 
 
 def cut_in(**changes) -> ScenarioSpec:
-    """Motorcycle from the right lane, 16 m ahead and slower than the ego, merges into the ego's lane then slows down
-    (t_avail 0.89 s: level HIGH)."""
+    """Xe máy từ lane bên phải, ở 16 m phía trước và chậm hơn ego, nhập vào lane của ego rồi giảm tốc
+    (t_avail 0.89 s: mức HIGH)."""
     values = {"ds": 16, "moto_kmh": 30, "ego_kmh": 50, "at": 1, "brake_to": 25}
     values.update(changes)
     return spec([actor("moto1", MOTO, -1, values["ds"], values["moto_kmh"])],
@@ -84,7 +84,7 @@ def test_lane_graph_follows_topology_and_same_direction_neighbours():
     assert path.length == pytest.approx(190, abs=2.5)
     start = graph.locate(1, -1, 51).point
     assert graph.neighbor(start, "right").lane_id == -2
-    assert graph.neighbor(start, "left") is None  # lane 1 runs the other way
+    assert graph.neighbor(start, "left") is None  # lane 1 chạy theo chiều ngược lại
     assert graph.offset_lane(graph.locate(1, -2, 50).point, 1).lane_id == -1
 
 
@@ -97,13 +97,13 @@ def test_a_motorcycle_cut_in_passes_and_exports_valid_open_scenario(tmp_path: Pa
     root = ET.fromstring(xml.split("\n", 1)[1])
     assert root.find(".//ScenarioObject[@name='moto1']/Vehicle").get("vehicleCategory") == "motorbike"
     assert root.find(".//RelativeTargetLane").attrib == {"entityRef": "moto1", "value": "1"}
-    # The hazard comes early: every moving vehicle starts earlier on its lane so the ego drives steadily for 4 s first.
+    # Hazard tới sớm: mọi xe đang chạy đều xuất phát sớm hơn trên lane của mình để ego chạy ổn định 4 s trước đã.
     hazard, lead = plan.metrics["hazard_s"], plan.lead_in_s
     assert hazard < 4 and lead == math.ceil((4 - hazard) * 10) / 10 and set(plan.lead_in_starts) == {"hero", "moto1"}
     assert hazard + lead >= 4
     moto = plan.lead_in_starts["moto1"]
     assert (moto.road_id, moto.lane_id) == (1, -2) and moto.s == pytest.approx(36 - plan.actors[0].speed_kmh / 3.6 * lead, abs=0.1)
-    # The XOSC places it exactly where the lane-in start lies in CARLA world coordinates (y and heading negated).
+    # XOSC đặt nó đúng chỗ điểm bắt đầu trên lane nằm trong tọa độ thế giới CARLA (y và heading đổi dấu).
     pose = plan.start_poses["moto1"]
     assert set(plan.start_poses) == {"hero", "moto1"}
     placed = root.find(".//Private[@entityRef='moto1']//WorldPosition").attrib
@@ -112,8 +112,8 @@ def test_a_motorcycle_cut_in_passes_and_exports_valid_open_scenario(tmp_path: Pa
     starts = [float(item.get("value")) for item in root.iter("SimulationTimeCondition")
               if item.get("rule") == "greaterThan"]
     assert pytest.approx(first + lead) in starts and pytest.approx(plan.duration_s + lead) in starts
-    # The Bridge judges the run by what the ego hits first: the critical actor and T0, when the hazard starts (the
-    # cut-in has moved 0.375 m sideways: a little after its lane change starts).
+    # Bridge chấm lần chạy theo thứ ego tông đầu tiên: critical actor và T0, lúc hazard bắt đầu (xe cut-in đã
+    # dịch ngang 0.375 m: ngay sau khi nó bắt đầu chuyển lane một chút).
     parameters = {item.get("name"): item.get("value") for item in root.iter("ParameterDeclaration")}
     critical_start = min(action.at_time_s for action in plan.actions if action.actor == "moto1")
     assert parameters["critical_actor"] == "moto1"
@@ -140,7 +140,7 @@ def test_xosc_ends_when_the_ego_collides_or_the_duration_expires():
         assert collisions[0].find("./TriggeringEntities/EntityRef").get("entityRef") == "hero"
         assert collisions[0].find("./EntityCondition/CollisionCondition") is not None
     assert root.find("./Storyboard/StopTrigger/ConditionGroup/Condition[@name='criteria_CollisionTest']") is not None
-    # A driving system that stopped short of the hazard ends the run (ScenarioRunner reads only the Act's StopTrigger).
+    # Một hệ thống lái dừng trước hazard sẽ kết thúc lần chạy (ScenarioRunner chỉ đọc StopTrigger của Act).
     still = root.find("./Storyboard/Story/Act/StopTrigger//StandStillCondition")
     assert still is not None and float(still.get("duration")) == 2
 
@@ -152,16 +152,16 @@ def test_other_road_users_and_manoeuvres_need_no_special_code():
     braking = spec([actor("lead", "vehicle.audi.a2", 0, 14, 50)], [action("lead", 2, "brake_to_stop", acceleration_mps2=6)])
     result = check(braking, request(plan("sudden_brake", "car")), [SNAPSHOT], GRAPHS)
     assert isinstance(result, ScenarioPlan) and result.metrics["min_ttc_s"] <= 3
-    # Braking from 2 s on: 2 s of steady driving are added before it, so the hazard comes 4 s after the start.
+    # Phanh từ giây thứ 2: thêm 2 s chạy ổn định trước đó, nên hazard tới 4 s sau khi bắt đầu.
     assert result.metrics["hazard_s"] == 2 and result.lead_in_s == 2 and set(result.lead_in_starts) == {"hero", "lead"}
-    # Braking from 4 s on: the ego has driven steadily long enough, nothing is added before it.
+    # Phanh từ giây thứ 4: ego đã chạy ổn định đủ lâu, không thêm gì trước đó.
     later = spec([actor("lead", "vehicle.audi.a2", 0, 14, 50)], [action("lead", 4, "brake_to_stop", acceleration_mps2=6)])
     later_plan = check(later, request(plan("sudden_brake", "car")), [SNAPSHOT], GRAPHS)
     assert isinstance(later_plan, ScenarioPlan) and later_plan.lead_in_s == 0 and later_plan.lead_in_starts == {}
-    # With no road behind the start for that, the place is unfit: the system under test would still be starting up.
+    # Nếu phía sau điểm xuất phát không đủ đường cho việc đó thì vị trí không phù hợp: hệ thống được test vẫn còn đang khởi động.
     no_room = braking.model_copy(update={"ego": braking.ego.model_copy(update={"start": StartLane(road_id=0, lane_id=-1, s=10)})})
     assert codes(check(no_room, request(plan("sudden_brake", "car")), [SNAPSHOT], GRAPHS)) == {"NO_WARM_UP"}
-    # Nor through a junction behind the start: on CARLA every vehicle would pick its own way through it.
+    # Cũng không được qua junction phía sau điểm xuất phát: trên CARLA mỗi xe sẽ tự chọn đường riêng qua đó.
     from app.scenario.check import lead_in
 
     ego = result.ego
@@ -170,12 +170,12 @@ def test_other_road_users_and_manoeuvres_need_no_special_code():
 
 
 def test_a_motorcycle_merging_far_ahead_is_no_incident():
-    # Seen live: 104.6 km/h ego, 65 km/h motorcycle 250 m ahead; it passed the old checks and was never seen.
+    # Đã gặp thực tế: ego 104.6 km/h, xe máy 65 km/h ở 250 m phía trước; nó qua được các kiểm tra cũ và không bao giờ được thấy.
     far = spec([actor("moto1", MOTO, -1, 250, 65)], [action("moto1", 1, "lane_change", direction="left", duration_s=1.6)],
                ego_kmh=104.6, duration=5)
     result = check(far, request(plan(ego_speed_kmh=104.6)), [SNAPSHOT], GRAPHS)
     assert "tạt đầu phải sát hơn" in issue_of(result, "CUT_IN_TOO_FAR").message
-    # A lead vehicle braking gently far ahead: the closest approach is reported with the numbers needed.
+    # Một xe dẫn đầu phanh nhẹ ở xa phía trước: điểm tiếp cận gần nhất được báo kèm các con số cần thiết.
     mild = spec([actor("lead", "vehicle.audi.a2", 0, 55, 50)], [action("lead", 2, "speed", target_speed_kmh=40, acceleration_mps2=1)])
     issue = issue_of(check(mild, request(plan("slow_vehicle", "car")), [SNAPSHOT], GRAPHS), "INCIDENT_TOO_MILD")
     assert "TTC nhỏ nhất" in issue.message and "cần khoảng cách" in issue.message
@@ -187,7 +187,7 @@ def test_a_motorcycle_pulling_away_is_no_incident():
 
 
 def no_room() -> ScenarioSpec:
-    """A 10 km/h motorcycle merging 14 m ahead of a 60 km/h ego: braking at once cannot avoid it."""
+    """Một xe máy 10 km/h nhập làn ở 14 m phía trước một ego 60 km/h: phanh ngay cũng không tránh được."""
     return spec([actor("moto1", MOTO, -1, 14, 10)], [action("moto1", 0, "lane_change", direction="left", duration_s=1.5)],
                 ego_kmh=60)
 
@@ -220,10 +220,10 @@ def test_what_the_plan_fixes_must_show():
     assert "PLAN_ACTOR_MISSING" in codes(check(cut_in(), request(plan(supporting_actor_kinds=["bus"])), [SNAPSHOT], GRAPHS))
     assert "PLAN_ROAD_MISMATCH" in codes(check(cut_in(), request(plan(road="curve")), [SNAPSHOT], GRAPHS))
     assert "PLAN_SPEED_MISMATCH" in codes(check(cut_in(), request(plan(ego_speed_kmh=90)), [SNAPSHOT], GRAPHS))
-    # The motorcycle comes from the right lane: a plan from the left is not met.
+    # Xe máy tới từ lane bên phải: plan từ bên trái không được đáp ứng.
     left = check(cut_in(), request(plan(side="left")), [SNAPSHOT], GRAPHS)
     assert codes(left) == {"PLAN_BEHAVIOUR_MISMATCH"} and "+1 (trái)" in left.issues[0].message
-    # Weather and light are the plan's, not the composing LLM's.
+    # Thời tiết và ánh sáng là của plan, không phải của LLM soạn scenario.
     rain = check(cut_in(), request(plan(weather_preset="HardRainNight", lighting="night")), [SNAPSHOT], GRAPHS)
     assert isinstance(rain, ScenarioPlan) and rain.environment.weather_preset == "HardRainNight"
     assert rain.environment.road_surface == "wet"
@@ -233,7 +233,7 @@ def test_placement_and_road_problems_are_reported():
     assert "NO_SUCH_LANE" in codes(check(spec([actor("x", MOTO, 1, 10, 50)], []), request(), [SNAPSHOT], GRAPHS))
     overlap = spec([actor("x", "vehicle.audi.a2", 0, 2, 50)], [])
     assert "INITIAL_OVERLAP" in codes(check(overlap, request(), [SNAPSHOT], GRAPHS))
-    # Road 2 ends 80 m after the ego's start; the only other actor is behind it.
+    # Road 2 kết thúc 80 m sau điểm xuất phát của ego; actor duy nhất còn lại ở phía sau nó.
     behind = spec([actor("x", MOTO, -1, -20, 50)], [])
     end_of_road = behind.model_copy(update={"ego": behind.ego.model_copy(update={"start": StartLane(road_id=2, lane_id=-1, s=120)})})
     assert "EGO_RUNS_OUT_OF_ROAD" in codes(check(end_of_road, request(), [SNAPSHOT], GRAPHS))
@@ -245,7 +245,7 @@ def test_map_questions_answer_from_the_lane_graph():
     found = find_starts(GRAPHS["Town01"], tags=["multi_lane"], min_path_m=200, adjacent_lane="right", seed=1, limit=5)
     assert found["total_matching"] > 0 and all(start["lane_id"] == -1 for start in found["starts"])
     assert find_starts(GRAPHS["Town01"], tags=["curve"], min_path_m=None, seed=1, limit=5)["total_matching"] == 0
-    # Lane -2 ends where road 2 ends: a start needing 150 m of it must be far enough from that end.
+    # Lane -2 kết thúc ở chỗ road 2 kết thúc: một điểm xuất phát cần 150 m của nó phải đủ xa điểm cuối đó.
     long = find_starts(GRAPHS["Town01"], tags=None, min_path_m=None, adjacent_lane="either", min_adjacent_m=150, seed=1, limit=20)
     assert long["total_matching"] > 0
     assert all(max(item["left_lane_continues_m"], item["right_lane_continues_m"]) >= 150 for item in long["starts"])
@@ -256,7 +256,7 @@ def test_map_questions_answer_from_the_lane_graph():
 
 
 def test_the_three_live_submissions_get_feedback_naming_the_real_lanes():
-    # Seen live (Town04 road 22 lane -2: only a right-hand same-direction lane). Here: ego on lane -1, lane -2 on its right.
+    # Đã gặp thực tế (Town04 road 22 lane -2: chỉ có một lane cùng chiều bên phải). Ở đây: ego ở lane -1, lane -2 bên phải nó.
     on_left = spec([actor("moto1", MOTO, 1, -10, 40)], [action("moto1", 2, "speed", target_speed_kmh=40, acceleration_mps2=2)])
     [issue] = check(on_left, request(), [SNAPSHOT], GRAPHS).issues
     assert issue.code == "NO_SUCH_LANE" and "-1 (phải)" in issue.message and "không có làn nào khác" in issue.message
@@ -292,7 +292,7 @@ def test_into_ego_lane_finds_the_side_and_behind_needs_to_be_ahead_first():
 
 
 def test_the_speed_hint_is_actionable():
-    # Seen live: 104.6 km/h ego, motorcycle 10 m ahead at 110 km/h merging at 2 s: it pulls away, no incident.
+    # Đã gặp thực tế: ego 104.6 km/h, xe máy ở 10 m phía trước với 110 km/h nhập làn tại 2 s: nó vọt đi, không có sự cố.
     import re
 
     fast = spec([actor("moto1", MOTO, -1, 10, 110)], [action("moto1", 2, "lane_change", direction="into_ego_lane", duration_s=1.5)],
@@ -302,7 +302,7 @@ def test_the_speed_hint_is_actionable():
     assert issue.code == "INCIDENT_TOO_MILD" and "không chậm hơn ego" in issue.message
     at, target, decel = re.search(r"at_time_s=([\d.]+), target_speed_kmh=(\d+),\s+acceleration_mps2=([\d.]+)",
                                   issue.message).groups()
-    # Doing what the hint says gives a valid scenario.
+    # Làm theo gợi ý thì được một scenario hợp lệ.
     fixed = fast.model_copy(update={"actions": [*fast.actions, ScenarioSpec.model_validate(
         {**fast.model_dump(), "actions": [action("moto1", float(at), "speed", target_speed_kmh=float(target),
                                                  acceleration_mps2=float(decel))]}
@@ -314,13 +314,13 @@ def test_the_overtake_hint_gives_numbers():
     slow_behind = spec([actor("moto1", MOTO, -1, -10, 80)], [action("moto1", 2, "lane_change", direction="into_ego_lane", duration_s=1.5)],
                        ego_kmh=104.6, duration=10)
     issue = issue_of(check(slow_behind, request(plan(ego_speed_kmh=104.6)), [SNAPSHOT], GRAPHS), "INCIDENT_TOO_MILD")
-    # For a cut-in the simulation finds numbers that pass rather than a formula.
+    # Với cut-in, mô phỏng tìm ra các con số đạt yêu cầu thay vì dùng công thức.
     assert "PHÍA SAU" in issue.message and "đã thử bằng mô phỏng: đạt" in issue.message and issue.fix is not None
 
 
 
 def test_the_live_rear_end_is_not_a_cut_in():
-    # Seen live (Town01, single lane): motorcycle 10 m behind in the ego's lane, faster: it hits the ego from behind.
+    # Đã gặp thực tế (Town01, một lane): xe máy ở 10 m phía sau trong lane của ego, nhanh hơn: nó tông ego từ phía sau.
     rear = spec([actor("moto1", MOTO, 0, -10, 35)], [action("moto1", 5, "speed", target_speed_kmh=20, acceleration_mps2=2)],
                 ego_kmh=30, duration=20)
     found = codes(check(rear, request(plan(ego_speed_kmh=30)), [SNAPSHOT], GRAPHS))
@@ -336,12 +336,12 @@ def at_junction(start_s: float) -> ScenarioSpec:
 
 
 def test_a_junction_prompt_needs_the_incident_at_the_junction():
-    # Junction 50 is 150 m after road 10 starts; the cut-in's incident happens about 32 m after the ego's start.
+    # Junction 50 nằm 150 m sau đầu road 10; sự cố cut-in xảy ra khoảng 32 m sau điểm xuất phát của ego.
     four_way = request(FOUR_WAY)
     assert isinstance(check(at_junction(100), four_way, [SNAPSHOT], GRAPHS), ScenarioPlan)
     far = check(at_junction(0), four_way, [SNAPSHOT], GRAPHS)
     assert codes(far) == {"INCIDENT_NOT_AT_JUNCTION"} and "sự cố phải xảy ra trong khoảng 112" in far.issues[0].message
-    assert "PLAN_ROAD_MISMATCH" in codes(check(cut_in(), four_way, [SNAPSHOT], GRAPHS))  # road 1: no junction
+    assert "PLAN_ROAD_MISMATCH" in codes(check(cut_in(), four_way, [SNAPSHOT], GRAPHS))  # road 1: không có junction
 
 
 def test_four_way_approach_tag_and_map_capabilities():
@@ -356,7 +356,7 @@ def test_four_way_approach_tag_and_map_capabilities():
     lone = snapshot(single_lane=True)
     single = LaneGraph(lone.catalog)
     assert capabilities(single)["multi_lane"] is False and capabilities(single)["four_way"] is True
-    # Seen live on Town04: four-ways exist and so do multi-lane roads, but never at the same place.
+    # Đã gặp thực tế trên Town04: có ngã tư và cũng có đường nhiều lane, nhưng không bao giờ ở cùng một chỗ.
     four_way = {"road": "intersection_4way_approach", "side": None}
     name = lone.ref.map_name
     assert families(["cut_in", "sudden_brake"], ["car"], [lone], {name: single}, {}, **four_way) == [
@@ -366,7 +366,7 @@ def test_four_way_approach_tag_and_map_capabilities():
 
 
 def test_dust_at_night_takes_the_preset_weather_and_the_asked_light():
-    # Seen live: "trời bụi mù vào ban đêm"; CARLA's only dust preset (DustStorm) is daytime.
+    # Đã gặp thực tế: "trời bụi mù vào ban đêm"; preset bụi duy nhất của CARLA (DustStorm) là ban ngày.
     snap = snapshot("Town01", 1, presets=["DustStorm", "ClearNight"])
     graphs = {"Town01": LaneGraph(snap.catalog)}
     night = request(plan(weather_preset="DustStorm", lighting="night"), selected_snapshots=[snap])
@@ -380,7 +380,7 @@ def test_dust_at_night_takes_the_preset_weather_and_the_asked_light():
 
 
 def test_a_cut_in_must_merge_close_in_front():
-    # Seen live: the motorcycle merged 31 m ahead of the ego: it looked early and far.
+    # Đã gặp thực tế: xe máy nhập làn ở 31 m phía trước ego: trông nó sớm và xa.
     import re
 
     far = cut_in(ds=35, moto_kmh=50)
@@ -425,25 +425,25 @@ def test_tuning_speeds_up_a_motorcycle_that_would_merge_behind_the_ego():
 
 
 def test_tuning_moves_the_start_so_the_incident_is_at_the_junction():
-    # Variant #3 seen live: the incident happened past the junction window. Only the start was wrong.
+    # Variant #3 gặp thực tế: sự cố xảy ra quá cửa sổ junction. Chỉ có điểm xuất phát là sai.
     from app.scenario.check import tune
 
     plan = tune(at_junction(0), request(FOUR_WAY), [SNAPSHOT], GRAPHS)
     assert isinstance(plan, ScenarioPlan)
-    # Too early (32 m into a 150 m road): the ego starts further along.
+    # Quá sớm (32 m trên một con đường 150 m): ego xuất phát xa hơn về phía trước.
     assert any(note.startswith("INCIDENT_NOT_AT_JUNCTION: ego xuất phát dời +") for note in plan.tuning)
     forward = tune(at_junction(145), request(FOUR_WAY), [SNAPSHOT], GRAPHS)
     assert codes(check(at_junction(145), request(FOUR_WAY), [SNAPSHOT], GRAPHS)) != set()
     assert isinstance(forward, ScenarioPlan) and any("ego xuất phát dời -" in note for note in forward.tuning)
-    # A structural mistake is not tuned away.
-    wrong = spec([actor("x", MOTO, -1, 10, 50)], [])  # never changes lanes: no incident
+    # Lỗi về structure thì không tune mà sửa được.
+    wrong = spec([actor("x", MOTO, -1, 10, 50)], [])  # không bao giờ chuyển lane: không có sự cố
     result = tune(wrong, request(), [SNAPSHOT], GRAPHS)
     assert isinstance(result, ValidationResult) and "TUNING_TRIED" not in codes(result)
 
 
 def test_junction_tuning_solves_every_number_when_moving_the_start_alone_cannot():
-    # The right lane exists only in the last 20 m before the junction: moving the start back strands the
-    # motorcycle on a missing lane. The solver changes several numbers at once and keeps it on a real lane.
+    # Lane bên phải chỉ có trong 20 m cuối trước junction: dời điểm xuất phát lùi lại sẽ để xe máy kẹt trên
+    # một lane không tồn tại. Solver đổi nhiều con số cùng lúc và giữ nó trên một lane có thật.
     from app.scenario.check import tune
 
     data = snapshot().model_dump()
@@ -459,7 +459,7 @@ def test_junction_tuning_solves_every_number_when_moving_the_start_alone_cannot(
     tuned = tune(candidate, prompt, [limited], graph)
     assert isinstance(tuned, ScenarioPlan), tuned
     assert any(note.startswith("SOLVER: ") for note in tuned.tuning)
-    # Same structure: one motorcycle from the next lane merging, then a speed change; the passive ego collides.
+    # Cùng structure: một xe máy từ lane bên cạnh nhập làn, rồi đổi tốc độ; ego thụ động bị va chạm.
     assert [(item.type, item.actor) for item in tuned.actions] == [("lane_change", "moto1"), ("speed", "moto1")]
     assert tuned.metrics["collision"] and check(candidate, prompt, [limited], graph).valid is False
 
@@ -482,7 +482,7 @@ def test_tuning_moves_a_cut_in_actor_out_of_the_ego_lane():
 
 
 def test_tuning_moves_an_actor_to_the_side_that_has_a_lane_and_backs_off_an_unavoidable_merge():
-    # Seen live (#2, #10): both actors put on the left, where only a right-hand lane exists.
+    # Đã gặp thực tế (#2, #10): cả hai actor bị đặt bên trái, trong khi chỉ có lane bên phải.
     from app.scenario.check import tune
 
     left = spec([actor("moto1", MOTO, 1, 16, 30), actor("car1", "vehicle.audi.a2", 1, 40, 50)],
@@ -492,7 +492,7 @@ def test_tuning_moves_an_actor_to_the_side_that_has_a_lane_and_backs_off_an_unav
     assert isinstance(plan, ScenarioPlan), plan
     assert {actor.lane_id for actor in plan.actors} == {-2}
     assert sum(note.startswith("NO_SUCH_LANE") for note in plan.tuning) == 2
-    # Seen live (#1): the merge leaves no time to react; a nearby start/time that passes is found.
+    # Đã gặp thực tế (#1): pha nhập làn không để lại thời gian phản ứng; tìm được một điểm xuất phát/thời điểm gần đó đạt yêu cầu.
     plan = tune(no_room(), request(), [SNAPSHOT], GRAPHS)
     assert isinstance(plan, ScenarioPlan) and any(note.startswith("SOLVER: ") for note in plan.tuning)
     assert plan.metrics["t_avail_s"] > 0
@@ -525,15 +525,15 @@ def test_every_behaviour_can_be_built_with_the_same_actions(name, case, built):
 
 
 def test_each_behaviour_is_held_to_its_own_shape():
-    # Braking asked, but the lead only cruises: the behaviour is not met.
+    # Yêu cầu phanh, nhưng xe dẫn đầu chỉ chạy đều: behaviour không được đáp ứng.
     cruising = spec([actor("lead", CAR, 0, 30, 50)], [])
     found = check(cruising, request(plan("sudden_brake", "car")), [SNAPSHOT], GRAPHS)
     assert "brake_to_stop" in issue_of(found, "PLAN_BEHAVIOUR_MISMATCH").message
-    # A stopped vehicle in the next lane is not in the ego's lane.
+    # Một xe dừng ở lane bên cạnh thì không nằm trong lane của ego.
     beside = spec([actor("parked", CAR, -1, 45, 0)], [])
     assert "lane_offset 0" in issue_of(check(beside, request(plan("stopped_vehicle", "car")), [SNAPSHOT], GRAPHS),
                                        "PLAN_BEHAVIOUR_MISMATCH").message
-    # Weaving needs more than one lane change; occlusion needs the large vehicle.
+    # Weaving cần nhiều hơn một lần chuyển lane; occlusion cần chiếc xe lớn.
     assert "2 lane_change" in issue_of(check(cut_in(), request(plan("weaving")), [SNAPSHOT], GRAPHS),
                                        "PLAN_BEHAVIOUR_MISMATCH").message
     assert "xe lớn" in issue_of(check(cut_in(), request(plan("occluded_cut_in", supporting_actor_kinds=[])), [SNAPSHOT],
@@ -569,7 +569,7 @@ def test_storyboard_names_are_unique():
 
 
 def _short_approach() -> tuple:
-    """Road 10 only from s=110: 40 m of road before junction 50, nothing behind to move the ego back to."""
+    """Road 10 chỉ từ s=110: 40 m đường trước junction 50, phía sau không còn gì để dời ego lùi về."""
     data = snapshot().model_dump()
     data["catalog"]["waypoints"] = [point for point in data["catalog"]["waypoints"]
                                     if not (point["road_id"] == 10 and point["s"] < 110)]
@@ -578,9 +578,9 @@ def _short_approach() -> tuple:
 
 
 def test_live_failures_at_a_junction_close_to_the_start_are_solved():
-    # Town03 variants #1/#3: the junction 19-20 m ahead, the cut-in late, so the incident came 100+ m after the start;
-    # variant #2: the junction 4 m ahead and the motorcycle merging behind the ego. Moving the start back alone was
-    # impossible there ("Vị trí này không thể tự dời").
+    # Town03 variant #1/#3: junction ở 19-20 m phía trước, cut-in muộn, nên sự cố xảy ra 100+ m sau điểm xuất phát;
+    # variant #2: junction ở 4 m phía trước và xe máy nhập làn phía sau ego. Ở đó chỉ dời điểm xuất phát lùi lại
+    # thì không thể ("Vị trí này không thể tự dời").
     from app.scenario.check import tune
 
     limited, graph = _short_approach()
@@ -628,7 +628,7 @@ def test_projection_on_the_grid_matches_a_full_scan():
     from app.catalog.models import LaneWaypoint
     from app.scenario.lanes import Path
 
-    # A path that curls back near itself, and points near, far and exactly between its parts.
+    # Một đường đi cuộn lại gần chính nó, và các điểm ở gần, ở xa và nằm đúng giữa các phần của nó.
     points = [LaneWaypoint.model_validate({"x": 40 * math.cos(t / 20), "y": 25 * math.sin(t / 13), "z": 0, "yaw": 0,
                                            "road_id": 1, "section_id": 0, "lane_id": -1, "s": t, "lane_width": 3.5,
                                            "lane_type": "Driving", "is_junction": False})
@@ -640,11 +640,11 @@ def test_projection_on_the_grid_matches_a_full_scan():
 
 
 def stopped_ahead(gap_m: float, ego_kmh: float = 60) -> ScenarioSpec:
-    """A parked car whose rear bumper is `gap_m` ahead of the ego's front bumper."""
+    """Một ô tô đỗ có cản sau ở `gap_m` phía trước cản trước của ego."""
     return spec([actor("parked", CAR, 0, gap_m + HALF_LENGTHS_M, 0)], [], ego_kmh=ego_kmh, duration=10)
 
 
-HALF_LENGTHS_M = 4.65  # half of the ego's length plus half of the parked car's (catalog sizes)
+HALF_LENGTHS_M = 4.65  # nửa chiều dài ego cộng nửa chiều dài xe đỗ (kích thước theo catalog)
 
 
 def test_t_avail_matches_the_braking_distance_by_hand():
@@ -654,11 +654,11 @@ def test_t_avail_matches_the_braking_distance_by_hand():
     result = check(stopped_ahead(40), stopped, [SNAPSHOT], GRAPHS)
     assert isinstance(result, ScenarioPlan), result
     v = 60 / 3.6
-    expected = (40 - v * v / (2 * MAX_BRAKE_MPS2)) / v  # 1.45 s: drive on, then stop just short of it
+    expected = (40 - v * v / (2 * MAX_BRAKE_MPS2)) / v  # 1.45 s: chạy tiếp, rồi dừng ngay trước nó
     assert result.ego.length_m / 2 + result.actors[0].length_m / 2 == pytest.approx(HALF_LENGTHS_M)
     assert result.metrics["hazard_s"] == 0 and result.metrics["t_avail_s"] == pytest.approx(expected, abs=0.1)
     assert result.danger_level == "LOW" and "1.4" in result.danger_reason
-    # 45 m at 60 km/h leaves 1.75 s: too easy; 10 m: not even braking at once avoids it.
+    # 45 m ở 60 km/h còn 1.75 s: quá dễ; 10 m: phanh ngay cũng không tránh được.
     assert codes(check(stopped_ahead(48), stopped, [SNAPSHOT], GRAPHS)) == {"DIFFICULTY_MISMATCH"}
     assert codes(check(stopped_ahead(10), stopped, [SNAPSHOT], GRAPHS)) == {"INCIDENT_UNAVOIDABLE"}
 
@@ -701,8 +701,8 @@ def test_the_gap_and_actor_speed_the_description_states_are_held_at_the_hazard_m
     measured = check(cut_in(), request(), [SNAPSHOT], GRAPHS)
     assert isinstance(measured, ScenarioPlan)
     gap, speed = measured.metrics["hazard_gap_m"], measured.metrics["hazard_critical_kmh"]
-    # T0 of a cut-in: the motorcycle has moved 0.375 m of the 3.5 m lane change (2 s, from 1 s); its speed is measured
-    # along the ego's way, a little below 30 km/h while it moves sideways.
+    # T0 của cut-in: xe máy đã dịch 0.375 m trong 3.5 m chuyển lane (2 s, từ 1 s); tốc độ của nó đo dọc theo đường
+    # đi của ego, thấp hơn 30 km/h một chút khi nó đang dịch ngang.
     assert measured.metrics["hazard_s"] == pytest.approx(1 + 2.0 * 0.375 / 3.5, abs=0.01) and speed == pytest.approx(30, abs=1)
     held = check(cut_in(), request(plan(hazard_gap_m=gap + 0.5, critical_speed_kmh=31)), [SNAPSHOT], GRAPHS)
     assert isinstance(held, ScenarioPlan), held
@@ -722,14 +722,14 @@ def test_a_corner_case_needs_a_solid_collision_that_survives_small_differences()
         return passive_collision_problems(scenario, request(), SNAPSHOT, GRAPHS["Town01"], 1.2, outcome)
 
     assert problems(cut_in()) == []
-    # The motorcycle stays in its lane: the non-reacting ego never hits it, whatever CARLA's small differences.
+    # Xe máy ở yên trong lane của nó: ego không phản ứng thì không bao giờ tông nó, dù CARLA có sai khác nhỏ thế nào.
     stays = cut_in().model_copy(update={"actions": [cut_in().actions[1]]})
     found = problems(stays)
     assert len(found) == 5 and all("không va chạm" in item for item in found)
 
 
 def _trace(ego_kmh: float, moto_kmh: float, gap_m: float, t0: float) -> dict:
-    """trace.v1 of a straight run along +x: the recorder starts 0.3 s before ScenarioRunner sets the speeds."""
+    """trace.v1 của một lần chạy thẳng dọc +x: recorder bắt đầu 0.3 s trước khi ScenarioRunner đặt tốc độ."""
     frames = [{"t": 0.0, "a": [[1, 0.0, 0.0, 0.0, 0.0], [2, 10.0, 3.5, 0.0, 0.0]]}]
     for step in range(1, 60):
         t = 0.3 + (step - 1) * 0.1
@@ -751,7 +751,7 @@ def test_a_carla_run_counts_only_when_it_plays_the_plan_up_to_the_hazard():
     slow_ego = deviations(measured, _trace(46, 30, gap, t0))
     assert len(slow_ego) == 1 and "ego chạy trung bình 46.0 km/h" in slow_ego[0]
     assert deviations(measured, _trace(40, 30, gap, t0)) == ["ego không đạt 90% tốc độ kế hoạch (50 km/h) lúc nào"]
-    # Mid lane change the motorcycle heads 30° off the ego's way: only its speed along that way is compared.
+    # Giữa lúc chuyển lane xe máy lệch 30° so với đường đi của ego: chỉ so tốc độ của nó dọc theo đường đó.
     turning = _trace(50, 30, gap, t0)
     for frame in turning["frames"][1:]:
         moto = frame["a"][1]
@@ -759,12 +759,12 @@ def test_a_carla_run_counts_only_when_it_plays_the_plan_up_to_the_hazard():
     assert deviations(measured, turning) == []
     far = deviations(measured, _trace(50, 30, gap + 3, t0))
     assert len(far) == 1 and "cách đầu ego" in far[0]
-    assert deviations(measured, {"actors": {}, "frames": []}) is None  # nothing to compare with
+    assert deviations(measured, {"actors": {}, "frames": []}) is None  # không có gì để so
 
 
 def test_a_recorder_that_starts_late_does_not_move_the_hazard_moment():
-    # Seen on CARLA (100 Hz sync): the first sample already had the ego at speed 1.0-4.3 m past its spawn; T0 counted
-    # from that sample came late and the ego, faster than the motorcycle, looked 1-2 m too close to it.
+    # Đã gặp trên CARLA (sync 100 Hz): mẫu đầu tiên đã có ego đang chạy, cách điểm spawn 1.0-4.3 m; T0 tính
+    # từ mẫu đó bị muộn và ego, nhanh hơn xe máy, trông gần nó hơn thực tế 1-2 m.
     from app.catalog.models import Pose
     from app.scenario.run_check import deviations
 
@@ -775,7 +775,7 @@ def test_a_recorder_that_starts_late_does_not_move_the_hazard_moment():
     gap = measured.metrics["hazard_gap_m"]
     t0 = measured.metrics["hazard_s"] + measured.lead_in_s
     late = _trace(50, 30, gap, t0)
-    late["frames"] = [frame for frame in late["frames"] if frame["t"] >= 0.6]  # 4.2 m driven before the first sample
+    late["frames"] = [frame for frame in late["frames"] if frame["t"] >= 0.6]  # đã chạy 4.2 m trước mẫu đầu tiên
     assert deviations(measured, late) == []
 
 
@@ -785,7 +785,7 @@ def test_the_carla_gap_at_the_hazard_follows_the_bend_the_ego_drives():
     from app.scenario.run_check import deviations
 
     def pose(s: float) -> tuple[float, float, float]:
-        """A lane 20 m straight along +x, then a right-hand quarter circle of 10 m radius (as seen on Town04)."""
+        """Một lane thẳng 20 m dọc +x, rồi một phần tư đường tròn rẽ phải bán kính 10 m (như đã gặp trên Town04)."""
         if s <= 20:
             return s, 0.0, 0.0
         angle = (s - 20) / 10
@@ -793,7 +793,7 @@ def test_the_carla_gap_at_the_hazard_follows_the_bend_the_ego_drives():
             return 30.0, -10 - (s - 20 - 5 * math.pi), -90.0
         return 20 + 10 * math.sin(angle), -10 + 10 * math.cos(angle), -math.degrees(angle)
 
-    # Both at 50 km/h, the car's rear 14 m along the lane ahead of the ego's front: straight ahead it is only ~10 m.
+    # Cả hai ở 50 km/h, đuôi xe cách đầu ego 14 m dọc theo lane: tính theo đường thẳng thì chỉ ~10 m.
     frames = []
     for step in range(60):
         t, ego_s = step * 0.1, 50 / 3.6 * step * 0.1
@@ -806,9 +806,9 @@ def test_the_carla_gap_at_the_hazard_follows_the_bend_the_ego_drives():
 
 
 def test_a_run_with_an_ads_starts_from_standstill_far_enough_back_to_meet_the_prompt_at_the_gate():
-    """The ADS starts standing, a run-up (1.5 m/s² up to 50 km/h, then 4 s steady) back from where the ego is at the
-    sync moment (the plan's first action, before T0 here); the motorcycle keeps pace: 30/50 of that run-up back from
-    its own place then."""
+    """ADS xuất phát từ trạng thái đứng yên, lùi về một quãng lấy đà (1.5 m/s² lên tới 50 km/h, rồi 4 s ổn định) tính từ
+    chỗ ego ở thời điểm sync (action đầu tiên của plan, ở đây là trước T0); xe máy giữ nhịp: lùi 30/50 quãng lấy đà đó
+    tính từ vị trí của chính nó lúc ấy."""
     import json
 
     from app.scenario.ads import run_up_m
@@ -819,7 +819,7 @@ def test_a_run_with_an_ads_starts_from_standstill_far_enough_back_to_meet_the_pr
     assert run_up == pytest.approx((50 / 3.6) ** 2 / 3 + 50 / 3.6 * 4)
     first = min(action.at_time_s for action in plan.actions)
     assert first < plan.metrics["hazard_s"] and ads.gate_time_s == pytest.approx(first + plan.lead_in_s)
-    # Lane -1 runs along +x at y = 1.75 from the ego's start at s = 20.
+    # Lane -1 chạy dọc +x tại y = 1.75 từ điểm xuất phát của ego ở s = 20.
     assert (ads.gate.x, ads.gate.y) == pytest.approx((20 + 50 / 3.6 * first, 1.75), abs=0.01)
     assert ads.ego.x == pytest.approx(ads.gate.x - run_up, abs=0.01) and ads.speed_mps == pytest.approx(50 / 3.6, abs=0.001)
     assert ads.tolerance_mps == pytest.approx(2 / 3.6, abs=0.001)
@@ -827,7 +827,7 @@ def test_a_run_with_an_ads_starts_from_standstill_far_enough_back_to_meet_the_pr
     moto = ads.actors["moto1"]
     assert moto.ratio == pytest.approx(0.6) and moto.gate.x == pytest.approx(36 + 30 / 3.6 * first, abs=0.01)
     assert moto.start.x == pytest.approx(moto.gate.x - 0.6 * run_up, abs=0.01)
-    # The XOSC carries it for the Bridge, and the gate clock it rewrites the storyboard to.
+    # XOSC mang nó theo cho Bridge, cùng với gate clock mà Bridge dùng để viết lại storyboard.
     xml, _ = render_xosc(plan, "Town01")
     parameters = {item.get("name"): item.get("value") for item in ET.fromstring(xml.split("\n", 1)[1]).iter("ParameterDeclaration")}
     assert json.loads(parameters["sf_ads"]) == ads.model_dump(mode="json")

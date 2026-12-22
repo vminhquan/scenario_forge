@@ -77,7 +77,7 @@ async def create_case(
     actor: Principal = Depends(require("testcase:create")),
     session: AsyncSession = Depends(get_session),
 ) -> TestCaseResponse:
-    """Hand-written case (generated cases come from Test Case Builder); goes straight to PENDING."""
+    """Case viết tay (case sinh tự động đến từ Test Case Builder); vào thẳng PENDING."""
     case = await create_test_case(session, actor, body)
     await session.commit()
     return await respond(session, case, actor)
@@ -99,14 +99,14 @@ def library_conditions(
     decided_to: datetime | None = None,
     mode: RuntimeMode | None = None,
 ) -> list:
-    """SQL filters of the case list. Values of one filter are OR-ed, filters are AND-ed.
+    """Các bộ lọc SQL của danh sách case. Các giá trị trong một bộ lọc ghép bằng OR, các bộ lọc ghép bằng AND.
 
-    Only cases of the project's runtime mode are listed (docs/07-bridge-va-chay-kich-ban.md)."""
+    Chỉ liệt kê case thuộc runtime mode của project (docs/07-bridge-va-chay-kich-ban.md)."""
     conditions = [TestCase.project_id == actor.project_id, TestCase.archived_at.is_(None), case_in_mode(mode)]
     if statuses:
         conditions.append(TestCase.status.in_(statuses))
     elif not include_discarded:
-        # Discarded cases are the creator's own clean-up; they show only when asked for.
+        # Case đã discard là việc dọn dẹp của chính người tạo; chỉ hiện khi được yêu cầu.
         conditions.append(TestCase.status != TestCaseStatus.DISCARDED)
     for column, values in (
         (TestCase.map_code, map_code),
@@ -144,17 +144,17 @@ async def list_cases(
     environment_code: list[str] = Query(default_factory=list),
     danger_level: list[DangerLevel] = Query(default_factory=list),
     status_value: list[TestCaseStatus] | None = Query(default=None, alias="status"),
-    # Kept for the Test Suite screen: same as status=APPROVED.
+    # Giữ lại cho màn hình Test Suite: giống status=APPROVED.
     approved_only: bool = False,
     include_discarded: bool = False,
     builder_session_id: int | None = None,
     creator_id: int | None = None,
     tag: list[str] = Query(default_factory=list),
-    # Approval date window (the Test Suite "Ngày duyệt" column); decided_to is exclusive.
+    # Khoảng ngày duyệt (cột "Ngày duyệt" của Test Suite); decided_to không tính biên.
     decided_from: datetime | None = None,
     decided_to: datetime | None = None,
     q: str | None = Query(default=None, max_length=500),
-    # With q: rank by meaning (pgvector + keywords) instead of filtering on title/description substrings.
+    # Khi có q: xếp hạng theo ý nghĩa (pgvector + từ khóa) thay vì lọc chuỗi con trong title/description.
     semantic: bool = False,
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=200),
@@ -198,7 +198,7 @@ async def library_facets(
     actor: Principal = Depends(require("testcase:read")),
     session: AsyncSession = Depends(get_session),
 ) -> LibraryFacets:
-    """Values the filter menus offer: only those some case in scope actually has."""
+    """Các giá trị menu lọc đưa ra: chỉ những giá trị mà có case trong phạm vi thực sự mang."""
     scope = [TestCase.project_id == actor.project_id, TestCase.archived_at.is_(None), case_in_mode(await project_mode(session, actor.project_id))]
     scope.append(TestCase.status == TestCaseStatus.APPROVED if approved_only else TestCase.status != TestCaseStatus.DISCARDED)
 
@@ -264,14 +264,14 @@ async def search_cases(
                           total=len(hits), semantic_fallback=fallback)
 
 
-# Batch and lock routes are declared before /{case_id} so "batch"/"lock" are never parsed as an id.
+# Route batch và lock khai báo trước /{case_id} để "batch"/"lock" không bị parse thành id.
 @router.post("/batch/decision", response_model=BatchResponse)
 async def batch_decide(
     body: BatchDecisionRequest,
     actor: Principal = Depends(require("review:decide")),
     session: AsyncSession = Depends(get_session),
 ) -> BatchResponse:
-    """Each case is decided in its own transaction; one refusal does not stop the others."""
+    """Mỗi case được quyết định trong transaction riêng; một case bị từ chối không chặn các case khác."""
     results = []
     for case_id in dict.fromkeys(body.ids):
         try:
@@ -310,7 +310,7 @@ async def lock_cases(
     actor: Principal = Depends(require("suite:run")),
     session: AsyncSession = Depends(get_session),
 ) -> LockResponse:
-    """Called when cases are put into a simulator run: they become read-only for good."""
+    """Gọi khi đưa case vào simulator run: từ đó case chỉ đọc vĩnh viễn."""
     runnable, skipped = await lock_for_run(session, actor.project_id, body.ids, actor.id)
     await session.commit()
     return LockResponse(
@@ -383,7 +383,7 @@ async def get_validation_trace(
     actor: Principal = Depends(require("testcase:read")),
     session: AsyncSession = Depends(get_session),
 ) -> dict:
-    """trace.v1 of the no-brain CARLA run made when the case was generated (its preview); 404 when there is none."""
+    """trace.v1 của lần chạy CARLA với ego không tự lái, tạo khi sinh case (bản xem trước); 404 nếu không có."""
     case = await get_case(session, actor.project_id, case_id)
     artifact_id = trace_artifact_id(case)
     trace = read_case_trace(await session.get(Artifact, artifact_id) if artifact_id else None, case)
@@ -482,7 +482,7 @@ async def list_decisions(
     actor: Principal = Depends(require("testcase:read")),
     session: AsyncSession = Depends(get_session),
 ) -> list[DecisionResponse]:
-    """Decision history of the project, newest first (undone decisions are listed with undone_at)."""
+    """Lịch sử quyết định của project, mới nhất trước (quyết định đã hoàn tác được liệt kê kèm undone_at)."""
     statement = (
         select(TestCaseDecision)
         .where(TestCaseDecision.project_id == actor.project_id)

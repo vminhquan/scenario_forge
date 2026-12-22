@@ -1,7 +1,7 @@
-"""Catalog snapshots: the CARLA data scenarios are generated against.
+"""Catalog snapshot: dữ liệu CARLA dùng làm nền để sinh kịch bản.
 
-`ingest_snapshot` is the single entry point for every source — the shipped defaults (seed),
-an admin upload (IMPORT) and, once doc 18 is implemented, the Worker's `catalog.sync` (WORKER).
+`ingest_snapshot` là điểm vào duy nhất cho mọi nguồn: dữ liệu mặc định đi kèm (seed),
+admin upload (IMPORT) và, khi doc 18 được triển khai, `catalog.sync` của Worker (WORKER).
 """
 from __future__ import annotations
 
@@ -23,14 +23,14 @@ from app.shared.infrastructure.audit import record_audit
 from app.shared.infrastructure.models import BridgeConnection, CarlaCatalogSnapshot, CarlaMapData, CatalogSource, RuntimeMode
 
 
-# Fields added after catalog.v1 shipped: left out of the digest while absent, so older snapshots keep their hash.
+# Các field thêm sau khi catalog.v1 phát hành: bỏ khỏi digest khi vắng mặt, để snapshot cũ giữ nguyên hash.
 LATE_CATALOG_FIELDS = (
     "weather_parameters", "road_speeds", "junctions", "landmarks", "traffic_lights", "crosswalks", "topology",
     "extraction_errors",
 )
 LATE_WAYPOINT_FIELDS = ("junction_id", "lane_change", "left_marking", "right_marking", "left_lane", "right_lane")
 LATE_VEHICLE_FIELDS = ("length_m", "width_m", "height_m", "max_brake_mps2")
-# CARLA hands out new actor ids every time a map is loaded: hashing them made each sync a "new" snapshot.
+# CARLA cấp actor id mới mỗi lần load map: nếu hash chúng thì mỗi lần sync thành một snapshot "mới".
 RUNTIME_TRAFFIC_LIGHT_FIELDS = ("actor_id", "group_actor_ids")
 LATE_SITE_FIELDS = (
     "ego_s", "motorcycle_s", "s_direction", "target_side", "upstream_length_m", "lane_change_allowed_throughout",
@@ -46,9 +46,9 @@ def _drop_absent(item: dict[str, Any], keys: tuple[str, ...]) -> None:
 
 
 def content_hash(catalog: CatalogV1) -> str:
-    """Stable digest of the catalog content (ignores any hash the sender put in the document).
+    """Digest ổn định của nội dung catalog (bỏ qua mọi hash bên gửi đặt trong document).
 
-    The OpenDRIVE text is covered by opendrive_hash, so it is not hashed twice."""
+    Văn bản OpenDRIVE đã nằm trong opendrive_hash, nên không hash hai lần."""
     canonical = catalog.model_dump(mode="json", exclude={"content_hash", "opendrive_xml"})
     _drop_absent(canonical, LATE_CATALOG_FIELDS)
     for waypoint in canonical["waypoints"]:
@@ -58,7 +58,7 @@ def content_hash(catalog: CatalogV1) -> str:
     for light in canonical.get("traffic_lights") or []:
         for key in RUNTIME_TRAFFIC_LIGHT_FIELDS:
             light.pop(key, None)
-    # Preserve hashes of catalogs created before cut_in_sites was added to catalog.v1.
+    # Giữ nguyên hash của các catalog tạo trước khi cut_in_sites được thêm vào catalog.v1.
     if canonical["cut_in_sites"] is None:
         del canonical["cut_in_sites"]
     else:
@@ -79,7 +79,7 @@ def parse_catalog(raw: dict[str, Any]) -> CatalogV1:
 
 
 def pack_map_data(waypoints: list[dict[str, Any]], opendrive_hash: str | None, opendrive_xml: str | None) -> dict[str, Any]:
-    """Row values of carla_map_data. The hash covers what makes the map: its waypoints and its OpenDRIVE."""
+    """Giá trị của một dòng carla_map_data. Hash bao gồm những gì tạo nên map: waypoints và OpenDRIVE."""
     packed = json.dumps(waypoints, sort_keys=True, separators=(",", ":")).encode()
     digest = hashlib.sha256(packed + b"\n" + (opendrive_hash or "").encode()).hexdigest()
     return {
@@ -90,7 +90,7 @@ def pack_map_data(waypoints: list[dict[str, Any]], opendrive_hash: str | None, o
 
 
 async def store_map_data(session: AsyncSession, values: dict[str, Any]) -> int:
-    """Id of the carla_map_data row holding these values, inserting it unless the same map is already stored."""
+    """Id của dòng carla_map_data chứa các giá trị này. Chèn dòng mới trừ khi cùng map đó đã được lưu."""
     await session.execute(insert(CarlaMapData).values(**values).on_conflict_do_nothing(index_elements=["data_hash"]))
     stored = await session.scalar(
         select(CarlaMapData).where(CarlaMapData.data_hash == values["data_hash"]).options(undefer(CarlaMapData.opendrive_gz))
@@ -101,7 +101,7 @@ async def store_map_data(session: AsyncSession, values: dict[str, Any]) -> int:
 
 
 async def with_waypoints(session: AsyncSession, document: dict[str, Any], map_data_id: int | None) -> dict[str, Any]:
-    """The whole catalog document: a stored one without waypoints gets them back from carla_map_data."""
+    """Document catalog đầy đủ: document đã lưu mà không có waypoints thì được lấy lại từ carla_map_data."""
     if map_data_id is None or "waypoints" in document:
         return document
     packed = await session.scalar(select(CarlaMapData.waypoints_gz).where(CarlaMapData.id == map_data_id))
@@ -109,15 +109,15 @@ async def with_waypoints(session: AsyncSession, document: dict[str, Any], map_da
 
 
 async def attach_waypoints(session: AsyncSession, snapshot: CarlaCatalogSnapshot) -> CarlaCatalogSnapshot:
-    """Put the waypoints back into a loaded `snapshot.catalog`, so readers see the whole document.
+    """Đưa waypoints trở lại `snapshot.catalog` đã load, để bên đọc thấy document đầy đủ.
 
-    Set as the committed value: the row is never rewritten with the waypoints inline."""
+    Gán làm committed value: dòng không bao giờ bị ghi lại kèm waypoints bên trong."""
     set_committed_value(snapshot, "catalog", await with_waypoints(session, snapshot.catalog, snapshot.map_data_id))
     return snapshot
 
 
 async def load_opendrive(session: AsyncSession, snapshot: CarlaCatalogSnapshot) -> str | None:
-    """OpenDRIVE of a snapshot, wherever it was stored."""
+    """OpenDRIVE của một snapshot, dù được lưu ở đâu."""
     if snapshot.map_data_id is not None:
         packed = await session.scalar(select(CarlaMapData.opendrive_gz).where(CarlaMapData.id == snapshot.map_data_id))
         return gzip.decompress(packed).decode("utf-8") if packed is not None else None
@@ -134,23 +134,23 @@ async def ingest_snapshot(
     worker_installation_id: int | None = None,
     label: str | None = None,
 ) -> tuple[CarlaCatalogSnapshot, bool]:
-    """Store a snapshot unless the same content already exists in that scope. Returns (snapshot, created).
+    """Lưu snapshot trừ khi cùng nội dung đã có trong phạm vi đó. Trả về (snapshot, created).
 
-    Waypoints and OpenDRIVE go to the shared carla_map_data; the snapshot row keeps the light JSON."""
+    Waypoints và OpenDRIVE vào carla_map_data dùng chung; dòng snapshot giữ phần JSON nhẹ."""
     if (source is CatalogSource.DEFAULT) != (project_id is None):
         raise ValidationFailed("DEFAULT snapshots are global; IMPORT/WORKER snapshots belong to a project")
     digest = content_hash(catalog)
     scope = CarlaCatalogSnapshot.project_id.is_(None) if project_id is None else CarlaCatalogSnapshot.project_id == project_id
     existing = await session.scalar(select(CarlaCatalogSnapshot).where(scope, CarlaCatalogSnapshot.content_hash == digest))
     if existing is not None and source is CatalogSource.DEFAULT and worker_installation_id is not None:
-        # The shared machine synced a map identical to an older default: it is now the shared machine's map.
+        # Máy dùng chung đã sync một map giống hệt một map mặc định cũ: từ nay đó là map của máy dùng chung.
         existing.worker_installation_id = worker_installation_id
     if existing is not None and (existing.map_data_id is None or catalog.opendrive_xml is None):
         return existing, False
     document = catalog.model_dump(mode="json", exclude_none=True, exclude={"opendrive_xml"})
     map_data = pack_map_data(document.pop("waypoints"), catalog.opendrive_hash, catalog.opendrive_xml)
     if existing is not None:
-        # Same content again, now with the OpenDRIVE an earlier upload may not have carried.
+        # Lại cùng nội dung, nay kèm OpenDRIVE mà lần upload trước có thể chưa có.
         await store_map_data(session, map_data)
         return existing, False
     document["content_hash"] = digest
@@ -185,13 +185,13 @@ async def ingest_snapshot(
 
 
 def visible_to(project_id: int):
-    """Projects see the shipped defaults plus their own snapshots."""
+    """Project thấy dữ liệu mặc định đi kèm cộng với snapshot của chính nó."""
     return or_(CarlaCatalogSnapshot.project_id.is_(None), CarlaCatalogSnapshot.project_id == project_id)
 
 
 def from_current_server(project_id: int):
-    """Data synced by a CARLA server the project no longer uses is hidden once another Bridge is connected (a project
-    uses one CARLA server). Without any connected Bridge, earlier synced data stays usable."""
+    """Dữ liệu sync từ CARLA server mà project không còn dùng sẽ bị ẩn khi đã kết nối Bridge khác (mỗi project
+    dùng một CARLA server). Khi không có Bridge nào kết nối, dữ liệu đã sync trước đó vẫn dùng được."""
     active = (BridgeConnection.project_id == project_id, BridgeConnection.revoked_at.is_(None))
     return or_(
         CarlaCatalogSnapshot.source != CatalogSource.WORKER,
@@ -201,8 +201,8 @@ def from_current_server(project_id: int):
 
 
 async def in_project_mode(session: AsyncSession, project_id: int):
-    """Filter on CarlaCatalogSnapshot: the data of the project's runtime mode (docs/07-bridge-va-chay-kich-ban.md) —
-    the shared machine's maps for SHARED, the project's own data otherwise. Lists and generation use it."""
+    """Bộ lọc trên CarlaCatalogSnapshot: dữ liệu thuộc runtime mode của project (docs/07-bridge-va-chay-kich-ban.md).
+    SHARED thì là map của máy dùng chung, ngược lại là dữ liệu riêng của project. Dùng cho danh sách và generation."""
     return snapshot_in_mode(project_id, await project_mode(session, project_id))
 
 
@@ -224,9 +224,9 @@ async def resolve_for_generation(
     source: str,
     map_name: str | None,
 ) -> CarlaCatalogSnapshot:
-    """Explicit snapshot wins; otherwise the newest snapshot for the map. Either way only data of the project's
-    runtime mode qualifies (`source` is kept for callers; the mode decides): SHARED = the shared machine's maps,
-    OWN = the project's own (IMPORT / WORKER) data."""
+    """Snapshot chỉ định rõ được ưu tiên; nếu không thì lấy snapshot mới nhất của map. Dù cách nào, chỉ dữ liệu thuộc
+    runtime mode của project mới hợp lệ (`source` được giữ cho bên gọi; mode quyết định): SHARED = map của máy
+    dùng chung, OWN = dữ liệu riêng của project (IMPORT / WORKER)."""
     mode = await project_mode(session, project_id)
     statement = select(CarlaCatalogSnapshot).where(snapshot_in_mode(project_id, mode))
     if snapshot_id is not None:

@@ -8,13 +8,15 @@ import { Icon } from "@/shared/ui/icons";
 import { parseXosc } from "@/features/console/xosc-preview";
 
 /**
- * Top-down replay of one test case of a simulator run, from the trace.v1 the Bridge recorded (docs/07-bridge-va-chay-kich-ban.md).
+ * Replay nhìn từ trên xuống cho một test case của simulator run, dựng từ trace.v1 mà Bridge ghi lại
+ * (docs/07-bridge-va-chay-kich-ban.md).
  *
- * Coordinates: trace and lanes are CARLA world coordinates (x forward, y to the right — left-handed). Drawing CARLA y
- * downwards on the canvas gives the same, un-mirrored top view as the CARLA spectator, and CARLA yaw (degrees, clockwise
- * seen from above) is then a plain canvas rotation. The planned route comes from the .xosc, which is in the OpenSCENARIO
- * frame (right-handed): the Agent writes y and heading negated (XOSC_FLIP_Y, docs/19), so its y is flipped back here.
- * The flip is checked against the trace (the ego's first recorded position) and skipped when the file is not flipped.
+ * Toạ độ: trace và làn đường dùng toạ độ thế giới của CARLA (x hướng tới trước, y sang phải, hệ tay trái).
+ * Vẽ trục y của CARLA hướng xuống trên canvas cho đúng góc nhìn từ trên của spectator CARLA, không bị lật gương.
+ * Khi đó yaw của CARLA (độ, theo chiều kim đồng hồ khi nhìn từ trên) chỉ là một phép xoay canvas thông thường.
+ * Tuyến dự kiến lấy từ .xosc, vốn theo hệ toạ độ OpenSCENARIO (hệ tay phải).
+ * Agent ghi y và heading với dấu đảo (XOSC_FLIP_Y, docs/19), nên ở đây y được đảo lại.
+ * Việc đảo được đối chiếu với trace (vị trí ghi đầu tiên của ego) và bỏ qua khi tệp không bị đảo.
  */
 
 type Pose = { x: number; y: number; yaw: number; speed: number };
@@ -25,7 +27,7 @@ type Prepared = {
   egoId: number | null;
   duration: number;
   frames: TraceFrame[];
-  /** actor id -> [x, y, yaw, speed] of every frame. */
+  /** actor id -> [x, y, yaw, speed] ở từng frame. */
   byFrame: Map<number, [number, number, number, number]>[];
   egoPath: (Point & { t: number; speed: number })[];
   bounds: { minX: number; minY: number; maxX: number; maxY: number };
@@ -34,7 +36,7 @@ type Planned = { points: Point[]; flipped: boolean } | null;
 type Palette = Record<"bg" | "road" | "laneEdge" | "center" | "fg" | "muted" | "ego" | "actor" | "walker" | "collision" | "planned" | "font", string>;
 
 const SPEEDS = [0.5, 1, 2] as const;
-const FOLLOW_SCALE = 7; // px per metre before zoom
+const FOLLOW_SCALE = 7; // px trên mỗi mét, trước khi zoom
 const EGO_ROLES = new Set(["hero", "ego"]);
 
 function egoOf(trace: RunTrace): number | null {
@@ -62,7 +64,7 @@ function prepare(trace: RunTrace): Prepared {
   return { trace, egoId, duration, frames, byFrame, egoPath, bounds: { minX, minY, maxX, maxY } };
 }
 
-/** Last frame index whose time is <= t. */
+/** Chỉ số frame cuối cùng có thời điểm <= t. */
 function frameIndex(frames: TraceFrame[], t: number): number {
   let lo = 0, hi = frames.length - 1;
   if (hi < 0 || t <= frames[0].t) return 0;
@@ -81,11 +83,11 @@ function poseAt(data: Prepared, id: number, t: number, index = frameIndex(data.f
   const t0 = data.frames[index].t;
   const t1 = data.frames[index + 1].t;
   const k = t1 > t0 ? Math.min(1, Math.max(0, (t - t0) / (t1 - t0))) : 0;
-  const turn = ((((next[2] - a[2]) % 360) + 540) % 360) - 180; // shortest way round
+  const turn = ((((next[2] - a[2]) % 360) + 540) % 360) - 180; // xoay theo chiều ngắn nhất
   return { x: a[0] + (next[0] - a[0]) * k, y: a[1] + (next[1] - a[1]) * k, yaw: a[2] + turn * k, speed: a[3] + (next[3] - a[3]) * k };
 }
 
-/** Planned ego route of the .xosc in CARLA coordinates: the ego's start position, then its route waypoints. */
+/** Tuyến dự kiến của ego trong .xosc, theo toạ độ CARLA: vị trí xuất phát của ego, rồi các waypoint của tuyến. */
 function plannedRoute(xosc: string, data: Prepared | null): Planned {
   const parsed = parseXosc(xosc);
   const hero = parsed.entities.find((item) => EGO_ROLES.has(item.name.toLowerCase())) ?? parsed.entities[0];
@@ -94,7 +96,7 @@ function plannedRoute(xosc: string, data: Prepared | null): Planned {
     ...parsed.route,
   ];
   if (raw.length < 2) return null;
-  let flipped = true; // the Agent's default (XOSC_FLIP_Y=true)
+  let flipped = true; // mặc định của Agent (XOSC_FLIP_Y=true)
   const start = data?.egoPath[0];
   if (start && hero && hero.x !== null && hero.y !== null) {
     const asIs = Math.hypot(hero.x - start.x, hero.y - start.y);
@@ -119,12 +121,12 @@ function readPalette(): Palette {
     walker: v("--green", "#107d32"),
     collision: v("--red", "#cb2a2f"),
     planned: v("--purple", "#7d25b9"),
-    // Canvas fonts cannot use var(); custom properties come back with their var() references resolved.
+    // Font của canvas không dùng được var(). Giá trị custom property trả về đã được thay sẵn các tham chiếu var().
     font: v("--font-sans", "sans-serif"),
   };
 }
 
-/** Lane centre lines grouped by width (0.5 m steps) as world-space paths, so one stroke draws a whole group. */
+/** Đường tim làn gom theo bề rộng (bước 0.5 m) thành path trong không gian thế giới, để một lần stroke vẽ cả nhóm. */
 function lanePaths(lanes: SnapshotLanes | null) {
   if (!lanes) return null;
   const groups = new Map<number, Path2D>();
@@ -143,16 +145,16 @@ function lanePaths(lanes: SnapshotLanes | null) {
 
 const fmt = (value: number | null | undefined, digits = 1, unit = "") => (value === null || value === undefined || !Number.isFinite(value) ? "—" : `${value.toFixed(digits)}${unit}`);
 
-/** Which recording to replay: a simulator run of the case, or the no-brain run made when it was generated. */
+/** Bản ghi cần replay: một simulator run của test case, hoặc lần chạy no-brain lúc sinh test case. */
 type ReplaySource = { kind: "run"; runId: number; caseId: number } | { kind: "validation"; caseId: number };
-/** What the side panel reports next to the recording. */
+/** Thông tin panel bên cạnh hiển thị kèm bản ghi. */
 type ReplayResult = {
   title: string; verdict: RunVerdict | null; collision: boolean | null; minTtc: number | null;
-  /** Ego driver shown: `ads` always; else the trace's, else `fallbackAds`. */
+  /** Người lái ego được hiển thị: luôn là `ads` nếu có; nếu không thì lấy từ trace, rồi tới `fallbackAds`. */
   ads?: string; fallbackAds?: string | null;
 };
 
-/** Loads trace, test case (catalog snapshot + .xosc) and lanes; only the trace is required. */
+/** Tải trace, test case (catalog snapshot + .xosc) và làn đường. Chỉ trace là bắt buộc. */
 function useReplayData(source: ReplaySource) {
   const { kind, caseId } = source;
   const runId = source.kind === "run" ? source.runId : null;
@@ -217,7 +219,7 @@ function Replay({ source, result, onClose }: { source: ReplaySource; result: Rep
   );
 }
 
-/** The recorded simulator run of one test case (the ego driven by the run's ADS). */
+/** Bản ghi simulator run của một test case (ego do ADS của run lái). */
 export function RunReplay({ runId, job, runAds, onClose }: { runId: number; job: SimulatorRunJob; runAds: string | null; onClose?: () => void }) {
   return (
     <Replay
@@ -228,7 +230,7 @@ export function RunReplay({ runId, job, runAds, onClose }: { runId: number; job:
   );
 }
 
-/** The test case as generated: its no-brain CARLA run (the ego keeps lane and speed), recorded at validation. */
+/** Test case như lúc được sinh: lần chạy CARLA no-brain (ego giữ làn, giữ tốc độ), ghi lại khi kiểm chứng. */
 export function CaseReplay({ caseId }: { caseId: number }) {
   return (
     <Replay
@@ -261,7 +263,7 @@ function ReplayView({ data, lanes, xosc, notes, result, onClose }: {
     return b;
   }, [data, planned]);
 
-  // The animation loop reads these refs; React state mirrors them for the controls.
+  // Vòng lặp animation đọc các ref này. State của React sao chép chúng cho các nút điều khiển.
   const timeRef = useRef(0);
   const view = useRef({ playing: false, speed: 1, camera: "follow" as Camera, zoom: 1, dirty: true });
   useEffect(() => { view.current = { ...view.current, playing, speed, camera, zoom, dirty: true }; }, [playing, speed, camera, zoom]);
@@ -272,7 +274,7 @@ function ReplayView({ data, lanes, xosc, notes, result, onClose }: {
     setTime(next);
   }, [data.duration]);
 
-  // Drawing + playback loop.
+  // Vòng lặp vẽ và phát.
   useEffect(() => {
     const canvas = canvasRef.current;
     const wrap = wrapRef.current;
@@ -295,7 +297,7 @@ function ReplayView({ data, lanes, xosc, notes, result, onClose }: {
     const scheme = window.matchMedia("(prefers-color-scheme: dark)");
     const onScheme = () => { palette = readPalette(); view.current.dirty = true; };
     scheme.addEventListener("change", onScheme);
-    // A theme switch through a class / data attribute on <html> changes the tokens too.
+    // Đổi theme qua class / data attribute trên <html> cũng làm đổi token màu.
     const themeObserver = new MutationObserver(onScheme);
     themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["class", "data-theme", "style"] });
 
@@ -321,7 +323,7 @@ function ReplayView({ data, lanes, xosc, notes, result, onClose }: {
       ctx.fillStyle = palette.bg;
       ctx.fillRect(0, 0, width, height);
 
-      // Lanes, in world space.
+      // Làn đường, vẽ trong không gian thế giới.
       if (paths) {
         ctx.save();
         ctx.setTransform(dpr * scale, 0, 0, dpr * scale, dpr * (width / 2 - cx * scale), dpr * (height / 2 - cy * scale));
@@ -346,7 +348,7 @@ function ReplayView({ data, lanes, xosc, notes, result, onClose }: {
           if (i === 0) ctx.moveTo(sx(p.x), sy(p.y)); else ctx.lineTo(sx(p.x), sy(p.y));
         }
       };
-      // Planned route (dashed), full ego path (faint), driven path so far.
+      // Tuyến dự kiến (nét đứt), toàn bộ quỹ đạo ego (mờ), đoạn đã đi tới thời điểm hiện tại.
       if (planned) {
         ctx.save();
         ctx.strokeStyle = palette.planned;
@@ -374,7 +376,7 @@ function ReplayView({ data, lanes, xosc, notes, result, onClose }: {
         ctx.restore();
       }
 
-      // Collision markers (once they happened: solid, before: outline).
+      // Dấu va chạm: đậm khi đã xảy ra, chỉ viền khi chưa xảy ra.
       collisions.forEach((event) => {
         const x = sx(event.x), y = sy(event.y);
         ctx.save();
@@ -391,7 +393,7 @@ function ReplayView({ data, lanes, xosc, notes, result, onClose }: {
         ctx.restore();
       });
 
-      // Actors of the current frame, ego last so it stays on top.
+      // Các actor của frame hiện tại. Vẽ ego sau cùng để nằm trên cùng.
       const ids = [...(data.byFrame[index]?.keys() ?? [])].sort((a, b) => (a === data.egoId ? 1 : b === data.egoId ? -1 : 0));
       ids.forEach((id) => {
         const pose = id === data.egoId ? ego : poseAt(data, id, t, index);
@@ -419,7 +421,7 @@ function ReplayView({ data, lanes, xosc, notes, result, onClose }: {
           ctx.rect(-l / 2, -w / 2, l, w);
           ctx.fill();
           ctx.stroke();
-          // Front marker: which way the vehicle points.
+          // Dấu đầu xe: cho biết xe đang hướng về phía nào.
           ctx.fillStyle = palette.bg;
           ctx.globalAlpha = 0.85;
           ctx.fillRect(l / 2 - Math.max(2, l * 0.18), -w / 2 + 1, Math.max(1.5, l * 0.08), w - 2);
@@ -431,7 +433,7 @@ function ReplayView({ data, lanes, xosc, notes, result, onClose }: {
         ctx.fillText(label, sx(pose.x) + Math.max(8, length / 2), sy(pose.y) - Math.max(8, widthPx / 2));
       });
 
-      // Scale bar.
+      // Thước tỉ lệ.
       const metres = [1, 2, 5, 10, 20, 50, 100, 200, 500].find((m) => m * scale >= 60) ?? 500;
       ctx.strokeStyle = palette.muted;
       ctx.fillStyle = palette.muted;
@@ -460,7 +462,7 @@ function ReplayView({ data, lanes, xosc, notes, result, onClose }: {
           timeRef.current = next;
         }
         state.dirty = true;
-        // The controls follow at ~20 fps; the canvas at the display rate.
+        // Nút điều khiển cập nhật ở khoảng 20 fps, còn canvas theo tần số của màn hình.
         if (now - lastUi > 50 || !state.playing) { lastUi = now; setTime(timeRef.current); }
       }
       if (state.dirty) {
@@ -478,7 +480,7 @@ function ReplayView({ data, lanes, xosc, notes, result, onClose }: {
     };
   }, [data, paths, planned, collisions, fitBounds]);
 
-  // Mouse wheel zoom (non-passive so the page does not scroll).
+  // Zoom bằng con lăn chuột (non-passive để trang không bị cuộn).
   useEffect(() => {
     const wrap = wrapRef.current;
     if (!wrap) return;
@@ -581,7 +583,7 @@ function ReplayView({ data, lanes, xosc, notes, result, onClose }: {
   );
 }
 
-/** Ego speed over time, with the playhead and collision times; click to seek. */
+/** Tốc độ ego theo thời gian, kèm vạch thời điểm phát và thời điểm va chạm. Bấm để tua. */
 function SpeedSparkline({ data, time, collisions, onSeek }: { data: Prepared; time: number; collisions: number[]; onSeek: (t: number) => void }) {
   const W = 240, H = 56;
   const max = Math.max(1, ...data.egoPath.map((p) => p.speed));

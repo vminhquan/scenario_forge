@@ -22,7 +22,7 @@ import { useConfirm } from "@/shared/ui/modal";
 const PAGE_SIZE = 20;
 const LIST_KEYS = ["map_code", "adversary_type", "environment_code", "danger_level", "tag"] as const;
 type ListKey = (typeof LIST_KEYS)[number];
-// decided = approval days (yyyy-mm-dd, local) as shown in the "Ngày duyệt" column.
+// decided = các ngày duyệt (yyyy-mm-dd, giờ địa phương) như hiển thị ở cột "Ngày duyệt".
 type Filters = { q: string; decided: DateRange } & Record<ListKey, string[]>;
 
 function readFilters(params: URLSearchParams): Filters {
@@ -32,7 +32,7 @@ function readFilters(params: URLSearchParams): Filters {
     ...Object.fromEntries(LIST_KEYS.map((key) => [key, params.getAll(key)])),
   } as Filters;
 }
-/** The page URL: readable days. `apiQuery` turns them into the timestamps the API filters on. */
+/** URL của trang: ngày ở dạng dễ đọc. `apiQuery` đổi chúng thành timestamp mà API dùng để lọc. */
 function toQuery(filters: Filters, page?: number) {
   const query = new URLSearchParams();
   if (filters.q.trim()) query.set("q", filters.q.trim());
@@ -48,7 +48,7 @@ function apiQuery(filters: Filters) {
   return query;
 }
 
-/** Approved test cases; putting them into a Simulator Runner run locks them for good. */
+/** Các test case đã duyệt; đưa chúng vào một run của Simulator Runner sẽ khoá chúng vĩnh viễn. */
 export function ApprovedTestSuiteScreen() {
   const p = useProjectPath();
   const { session } = useSession();
@@ -57,15 +57,15 @@ export function ApprovedTestSuiteScreen() {
   const runtime = useRuntime(session?.active_project?.id);
   const shared = runtime.mode === "SHARED";
   const [exporting, setExporting] = useState(false);
-  // ADS that drives the ego in the run; the user must pick one (nothing is preselected).
+  // ADS lái ego trong run; người dùng phải tự chọn (không chọn sẵn).
   const [adsOptions, setAdsOptions] = useState<AdsOption[]>([]);
   const [ads, setAds] = useState("");
-  // The shared machine offers the ADS flagged `shared`; the first one is preselected (falls back to SHARED_ADS).
+  // Máy dùng chung chỉ có các ADS gắn cờ `shared`; chọn sẵn ADS đầu tiên (không có thì dùng SHARED_ADS).
   const sharedAdsOptions = useMemo(() => adsOptions.filter((option) => option.shared), [adsOptions]);
   const [sharedAdsPick, setSharedAdsPick] = useState("");
   const sharedAds = sharedAdsOptions.some((option) => option.id === sharedAdsPick) ? sharedAdsPick : sharedAdsOptions[0]?.id ?? SHARED_ADS;
   const { confirm, dialog } = useConfirm();
-  // Number of Simulator Runner runs that include each case.
+  // Số run của Simulator Runner có chứa từng case.
   const runCounts = useMemo(() => {
     const counts = new Map<number, number>();
     (runs ?? []).forEach((run) => new Set(run.test_case_ids).forEach((id) => counts.set(id, (counts.get(id) ?? 0) + 1)));
@@ -76,7 +76,7 @@ export function ApprovedTestSuiteScreen() {
   const urlQuery = urlParams.toString();
   const filters = useMemo(() => readFilters(new URLSearchParams(urlQuery)), [urlQuery]);
   const page = Math.max(1, Number.parseInt(urlParams.get("page") ?? "1", 10) || 1);
-  // The search box is typed into locally and reaches the URL (and the request) after a pause.
+  // Ô tìm kiếm nhận gõ tại chỗ, sau một nhịp dừng mới đưa lên URL (và gửi request).
   const [draftQ, setDraftQ] = useState(filters.q);
   const pushedQ = useRef(filters.q);
   const [facets, setFacets] = useState<LibraryFacets>({ map_codes: [], adversary_types: [], environment_codes: [], tags: [] });
@@ -86,12 +86,12 @@ export function ApprovedTestSuiteScreen() {
   const [retrievalMode, setRetrievalMode] = useState<TestCasePage["retrieval_mode"]>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  // Selected cases survive paging and filtering, so a run can mix cases from several pages.
+  // Case đã chọn được giữ khi chuyển trang và lọc, nên một run có thể gộp case từ nhiều trang.
   const [selected, setSelected] = useState<Map<number, TestCase>>(new Map());
-  // Only the newest request may write state, so a slow response cannot overwrite a newer filter.
+  // Chỉ request mới nhất được ghi state, để response chậm không đè lên bộ lọc mới hơn.
   const requestId = useRef(0);
 
-  // Follow the URL (back button, chip removed) unless it only echoes what was just typed.
+  // Theo URL (nút back, bỏ chip), trừ khi URL chỉ phản ánh lại nội dung vừa gõ.
   useEffect(() => {
     if (filters.q !== pushedQ.current) { pushedQ.current = filters.q; setDraftQ(filters.q); }
   }, [filters.q]);
@@ -104,7 +104,7 @@ export function ApprovedTestSuiteScreen() {
     try {
       const query = apiQuery(filters);
       query.set("approved_only", "true");
-      // A typed description is ranked by meaning (pgvector + keywords), best match first.
+      // Mô tả đã gõ được xếp hạng theo ý nghĩa (pgvector + từ khoá), khớp nhất lên đầu.
       if (filters.q.trim()) query.set("semantic", "true");
       query.set("page", String(page));
       query.set("page_size", String(PAGE_SIZE));
@@ -139,7 +139,7 @@ export function ApprovedTestSuiteScreen() {
     api.libraryFacets(session.access_token).then(setFacets).catch(() => undefined);
   }, [session]);
 
-  /** Filters apply at once (back to page 1); replace, so the back button does not step through every tick. */
+  /** Bộ lọc áp dụng ngay (về trang 1); dùng replace để nút back không đi lùi qua từng lần tick. */
   const applyFilters = useCallback((next: Filters) => {
     pushedQ.current = next.q;
     const query = toQuery(next).toString();
@@ -175,7 +175,7 @@ export function ApprovedTestSuiteScreen() {
       : []),
   ];
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
-  // Detail pages link back to this exact list (filters + page).
+  // Trang chi tiết có link quay lại đúng danh sách này (bộ lọc + trang).
   const from = urlQuery ? p(`/test-suite?${urlQuery}`) : p("/test-suite");
   const allOnPage = items.length > 0 && items.every((item) => selected.has(item.id));
   function toggle(item: TestCase) {
@@ -193,7 +193,17 @@ export function ApprovedTestSuiteScreen() {
       return next;
     });
   }
-  /** SHARED: one run on the shared machine (ADS fixed, at most max_cases_per_run cases); the Backend queues it. */
+  /** Tạo run từ các case đã chọn rồi mở trang của run; lỗi thì báo và tải lại danh sách. */
+  async function createRun(token: string, options: { connection_uid?: string; ads: string }) {
+    try {
+      const run = await api.createSimulatorRun(token, [...selected.keys()], options);
+      router.push(p(`/simulator-runs/${run.id}${run.skipped.length ? `?skipped=${run.skipped.length}` : ""}`));
+    } catch (reason) {
+      setError(runErrorText(reason, "Không tạo được phiên chạy."));
+      void load();
+    }
+  }
+  /** SHARED: một run trên máy dùng chung (ADS cố định, tối đa max_cases_per_run case); Backend xếp nó vào hàng đợi. */
   async function startSharedRun() {
     const limits = runtime.runtime?.shared;
     if (!session || !limits || selected.size === 0) return;
@@ -211,14 +221,7 @@ export function ApprovedTestSuiteScreen() {
       confirmLabel: "Chạy",
       tone: "default",
     });
-    if (!ok) return;
-    try {
-      const run = await api.createSimulatorRun(session.access_token, [...selected.keys()], { ads: sharedAds });
-      router.push(p(`/simulator-runs/${run.id}${run.skipped.length ? `?skipped=${run.skipped.length}` : ""}`));
-    } catch (reason) {
-      setError(runErrorText(reason, "Không tạo được phiên chạy."));
-      void load();
-    }
+    if (ok) await createRun(session.access_token, { ads: sharedAds });
   }
   async function startRun(bridge: Bridge) {
     const project = session?.active_project;
@@ -231,17 +234,10 @@ export function ApprovedTestSuiteScreen() {
       confirmLabel: "Chạy",
       tone: "default",
     });
-    if (!ok) return;
-    try {
-      // The backend locks the approved cases, skips the rest and sends run.assign to the Bridge.
-      const run = await api.createSimulatorRun(session.access_token, [...selected.keys()], { connection_uid: bridge.connection_uid, ads: driver.id });
-      router.push(p(`/simulator-runs/${run.id}${run.skipped.length ? `?skipped=${run.skipped.length}` : ""}`));
-    } catch (reason) {
-      setError(runErrorText(reason, "Không tạo được phiên chạy."));
-      void load();
-    }
+    // Backend khoá các case đã duyệt, bỏ qua phần còn lại và gửi run.assign xuống Bridge.
+    if (ok) await createRun(session.access_token, { connection_uid: bridge.connection_uid, ads: driver.id });
   }
-  /** Bundles the .xosc of every selected case into one ZIP. */
+  /** Gộp file .xosc của mọi case đã chọn vào một file ZIP. */
   async function exportXoscZip() {
     if (!session || selected.size === 0) return;
     setExporting(true);
@@ -360,8 +356,7 @@ export function ApprovedTestSuiteScreen() {
                 </tr>
               </thead>
               <tbody>
-                {items.map((item) => {
-                  return (
+                {items.map((item) => (
                     <tr
                       key={item.id}
                       className="row-link"
@@ -396,8 +391,7 @@ export function ApprovedTestSuiteScreen() {
                         ))}
                       </td>
                     </tr>
-                  );
-                })}
+                ))}
               </tbody>
             </table>
           </div>
@@ -416,7 +410,7 @@ export function ApprovedTestSuiteScreen() {
   );
 }
 
-/** Relevance of a search hit; the tooltip splits it into meaning (vector) and keyword parts. */
+/** Độ liên quan của một kết quả tìm kiếm; tooltip tách thành phần ý nghĩa (vector) và phần từ khoá. */
 function MatchNote({ match }: { match: CaseMatch }) {
   const parts = [
     match.semantic !== null ? `ý nghĩa ${Math.round(match.semantic * 100)}%` : "chưa có vector",
@@ -425,11 +419,11 @@ function MatchNote({ match }: { match: CaseMatch }) {
   return <div className="match-note" title={parts.join(" · ")}>Khớp {Math.round(match.score * 100)}%</div>;
 }
 
-/** "Simulator Runner" dropdown: run on the shared default machine (SHARED) or on one connected Scenario Forge Bridge
- * (OWN), or download every selected .xosc as a ZIP. */
+/** Menu "Simulator Runner": chạy trên máy mặc định dùng chung (SHARED) hoặc trên một Scenario Forge Bridge đã kết nối
+ * (OWN), hoặc tải mọi file .xosc đã chọn dưới dạng ZIP. */
 function RunnerMenu({ count, runtime, bridges, adsOptions, ads, onAdsChange, sharedAdsOptions, sharedAds, onSharedAdsChange, exporting, startUpHref, onRun, onRunShared, onExport }: {
   count: number;
-  /** Set only in SHARED mode. */
+  /** Chỉ có giá trị ở chế độ SHARED. */
   runtime: ProjectRuntime | null;
   bridges: Bridge[];
   adsOptions: AdsOption[];
@@ -456,6 +450,12 @@ function RunnerMenu({ count, runtime, bridges, adsOptions, ads, onAdsChange, sha
     return () => { document.removeEventListener("mousedown", onPointer); document.removeEventListener("keydown", onKey); };
   }, [open]);
 
+  const exportItem = (
+    <button type="button" role="menuitem" className="card-menu-item" onClick={() => { setOpen(false); onExport(); }}>
+      <Icon name="file" size={14} />Tải ZIP toàn bộ .xosc ({count})
+    </button>
+  );
+
   return (
     <div className="runner-menu" ref={ref}>
       <button
@@ -481,9 +481,7 @@ function RunnerMenu({ count, runtime, bridges, adsOptions, ads, onAdsChange, sha
             onRun={() => { setOpen(false); onRunShared(); }}
           />
           <div className="card-menu-sep" />
-          <button type="button" role="menuitem" className="card-menu-item" onClick={() => { setOpen(false); onExport(); }}>
-            <Icon name="file" size={14} />Tải ZIP toàn bộ .xosc ({count})
-          </button>
+          {exportItem}
         </div>
       )}
       {open && !runtime && (
@@ -512,16 +510,14 @@ function RunnerMenu({ count, runtime, bridges, adsOptions, ads, onAdsChange, sha
             </Link>
           )}
           <div className="card-menu-sep" />
-          <button type="button" role="menuitem" className="card-menu-item" onClick={() => { setOpen(false); onExport(); }}>
-            <Icon name="file" size={14} />Tải ZIP toàn bộ .xosc ({count})
-          </button>
+          {exportItem}
         </div>
       )}
     </div>
   );
 }
 
-/** "ADS lái xe ego" select of the runner menu; `placeholder`: nothing preselected, the user must pick. */
+/** Ô chọn "ADS lái xe ego" trong menu runner; `placeholder`: không chọn sẵn, người dùng phải tự chọn. */
 function AdsPicker({ options, value, onChange, placeholder = false }: {
   options: AdsOption[]; value: string; onChange: (ads: string) => void; placeholder?: boolean;
 }) {
@@ -543,7 +539,7 @@ function AdsPicker({ options, value, onChange, placeholder = false }: {
   );
 }
 
-/** SHARED part of the runner menu: the shared machine's status and queue, its ADS, and the one run button. */
+/** Phần SHARED của menu runner: trạng thái và hàng đợi của máy dùng chung, ADS của máy, và nút chạy duy nhất. */
 function SharedRunnerItems({ runtime, count, adsOptions, ads, onAdsChange, onRun }: {
   runtime: ProjectRuntime; count: number; adsOptions: AdsOption[]; ads: string; onAdsChange: (ads: string) => void; onRun: () => void;
 }) {

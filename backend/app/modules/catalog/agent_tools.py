@@ -1,8 +1,8 @@
-"""Read-only answers for agent's tool calls, computed from the light part of a stored catalog snapshot.
+"""Câu trả lời chỉ đọc cho các tool call của agent, tính từ phần nhẹ của catalog snapshot đã lưu.
 
-Each tool answers one small question (a summary, a site search, one section of one site, vehicles, weather) so the
-LLM only pulls what it needs into its context. Answers are top-N and rounded; unknown values stay null with a
-reason instead of being guessed. A `seed` reorders lists so parallel Builder variants are offered different picks.
+Mỗi tool trả lời một câu hỏi nhỏ (tóm tắt, tìm site, một phần của một site, xe, thời tiết), để LLM chỉ kéo vào
+context những gì nó cần. Câu trả lời là top-N và đã làm tròn. Giá trị không biết thì để null kèm lý do,
+không đoán. `seed` sắp xếp lại danh sách để các biến thể Builder chạy song song được gợi ý lựa chọn khác nhau.
 """
 from __future__ import annotations
 
@@ -13,14 +13,14 @@ from typing import Any, Literal
 
 MAX_SITES = 20
 MAX_VEHICLES = 100
-# Objects counted as "on the corridor": ahead of the ego anchor within the verified length, near the road.
+# Vật thể được tính là "trên corridor": ở phía trước ego anchor trong chiều dài đã xác minh, gần đường.
 WINDOW_MARGIN_M = 10.0
 WINDOW_LATERAL_M = 20.0
 SPEED_SIGN, STOP_SIGN, YIELD_SIGN = "274", "206", "205"
 MOTORCYCLE_ID_HINTS = ("motorcycle", "yamaha", "kawasaki", "vespa", "harley-davidson")
 
 Section = Literal["geometry", "speed", "controls", "junctions"]
-# Snapshot JSON keys each section reads, besides cut_in_sites: a section that is not asked for is not loaded.
+# Các key JSON của snapshot mà mỗi section đọc, ngoài cut_in_sites: section không được hỏi thì không được load.
 SECTION_KEYS: dict[str, tuple[str, ...]] = {
     "geometry": (),
     "speed": ("road_speeds", "landmarks"),
@@ -42,7 +42,7 @@ def _round_all(item: dict[str, Any]) -> dict[str, Any]:
 
 
 def _shuffled(items: list[Any], seed: int, key) -> list[Any]:
-    """Stable per-seed order: the same seed always gives the same list, another seed another order."""
+    """Thứ tự ổn định theo seed: cùng seed luôn cho cùng danh sách, seed khác cho thứ tự khác."""
     return sorted(items, key=lambda item: hashlib.sha256(f"{seed}:{key(item)}".encode()).hexdigest())
 
 
@@ -53,8 +53,8 @@ def compact_site(site: dict[str, Any]) -> dict[str, Any]:
             "lane_change_allowed_throughout", "first_junction_m",
         )
     }
-    # Where the ego can start, and on which side of it the verified adjacent lane is (the side a vehicle from that
-    # lane comes from: moving left into the ego's lane means it starts on the ego's right).
+    # Nơi ego có thể xuất phát, và lane kề đã xác minh nằm ở phía nào của ego (phía mà xe từ lane đó đi tới:
+    # chuyển sang trái vào lane của ego nghĩa là xe xuất phát bên phải ego).
     ego_lane = site.get("ego_lane") or {}
     compact.update({"ego_road_id": ego_lane.get("road_id"), "ego_lane_id": ego_lane.get("lane_id"), "ego_s": _round(site.get("ego_s")),
                     "adjacent_lane_side": {"left": "right", "right": "left"}.get(site.get("target_side") or "")})
@@ -64,7 +64,7 @@ def compact_site(site: dict[str, Any]) -> dict[str, Any]:
 
 
 def catalog_summary(document: dict[str, Any]) -> dict[str, Any]:
-    """What the whole map offers, so the model can choose filters that match something."""
+    """Những gì cả map có, để model chọn bộ lọc khớp được với thứ gì đó."""
     sites = document.get("cut_in_sites") or []
     speeds = Counter(site.get("speed_limit_kmh") for site in sites)
     return {
@@ -114,7 +114,7 @@ def search_sites(
         "sites": [compact_site(site) for site in matching[: max(1, min(limit, MAX_SITES))]],
     }
     if not matching:
-        # What the map does offer, so the model relaxes the filters instead of giving up.
+        # Những gì map thực sự có, để model nới bộ lọc thay vì bỏ cuộc.
         found["map_summary"] = catalog_summary(document)
         found["hint"] = "No site matches every filter: drop the filters the user did not ask for and search again."
     return found
@@ -132,13 +132,13 @@ def _frame(anchor: dict[str, Any]):
 
 
 def _corridor(site: dict[str, Any]):
-    """Along/lateral offsets of a point if it lies on the site's corridor, else None."""
+    """Độ lệch dọc/ngang của một điểm nếu điểm nằm trên corridor của site, ngược lại trả None."""
     project = _frame(site["ego_anchor"])
     start = -(site.get("upstream_length_m") or 0.0) - WINDOW_MARGIN_M
     end = site["available_length_m"] + WINDOW_MARGIN_M
 
     def located(point: dict[str, Any] | None, reach: float = 0.0) -> dict[str, float] | None:
-        """`reach` widens the window (junction size). Records stored without a position (CARLA left it out) are skipped."""
+        """`reach` nới rộng cửa sổ (theo kích thước junction). Bản ghi lưu không có vị trí (CARLA bỏ trống) thì bị bỏ qua."""
         if not point or point.get("x") is None or point.get("y") is None:
             return None
         along, lateral = project(point)
@@ -194,7 +194,7 @@ def _junctions(document: dict[str, Any], located) -> dict[str, Any]:
 
 
 def site_section(document: dict[str, Any], site_id: str, section: Section) -> dict[str, Any] | None:
-    """One part of what lies on a site's corridor; along_m is measured from the ego anchor along its heading."""
+    """Một phần những gì nằm trên corridor của site. along_m đo từ ego anchor theo hướng của nó."""
     site = next((item for item in document.get("cut_in_sites") or [] if item["site_id"] == site_id), None)
     if site is None:
         return None
@@ -216,7 +216,7 @@ def is_motorcycle(vehicle: dict[str, Any]) -> bool:
 
 
 def vehicle_kind(vehicle: dict[str, Any]) -> str | None:
-    """car, van, truck, bus, motorcycle, bicycle (CARLA base_type, or inferred from the wheels when it is empty)."""
+    """car, van, truck, bus, motorcycle, bicycle (base_type của CARLA, hoặc suy ra từ số bánh khi base_type trống)."""
     base_type = (vehicle.get("base_type") or "").lower()
     if base_type:
         return base_type
@@ -236,5 +236,5 @@ def list_vehicles(document: dict[str, Any], kind: Literal["all", "car", "motorcy
 
 
 def list_weather_presets(document: dict[str, Any]) -> dict[str, Any]:
-    # "Default" is whatever the map was loaded with, not a weather: it cannot be described or reproduced.
+    # "Default" là thời tiết lúc map được load, không phải một kiểu thời tiết: không mô tả hay tái tạo được.
     return {"weather_presets": sorted(name for name in document.get("weather_presets") or [] if name != "Default")}

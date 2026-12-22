@@ -1,1 +1,1 @@
-"""Framework-independent domain policies and errors."""
+"""Các policy và lỗi domain, không phụ thuộc framework."""

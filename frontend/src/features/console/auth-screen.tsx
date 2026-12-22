@@ -15,7 +15,7 @@ function errorText(reason: unknown, fallback: string) {
   return reason instanceof ApiError ? reason.message : fallback;
 }
 
-/** Page frame shared by login, register and password reset. */
+/** Khung trang dùng chung cho đăng nhập, đăng ký và đặt lại mật khẩu. */
 function AuthFrame({ switchHref, switchLabel, children }: { switchHref: string; switchLabel: string; children: ReactNode }) {
   return (
     <main className="auth">
@@ -35,12 +35,12 @@ export function AuthScreen({ mode }: { mode: "login" | "register" }) {
   const { session, setSession } = useSession();
   const router = useRouter();
   const providers = useAuthProviders();
-  // Signing up while a guest: the guest account becomes the new account and keeps its sandbox project.
+  // Đăng ký khi đang là khách: tài khoản khách trở thành tài khoản mới và giữ sandbox project.
   const guestToken = mode === "register" && isGuest(session?.user) ? session?.access_token : undefined;
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [displayName, setDisplayName] = useState("");
-  // Sign-up step 2: the code mailed to `email`.
+  // Bước 2 của đăng ký: nhập mã đã gửi tới `email`.
   const [sent, setSent] = useState<CodeSent | null>(null);
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
@@ -156,7 +156,7 @@ export function AuthScreen({ mode }: { mode: "login" | "register" }) {
   );
 }
 
-/** /forgot-password: email → code + new password → back to login. */
+/** /forgot-password: email → mã + mật khẩu mới → quay lại đăng nhập. */
 export function ForgotPasswordScreen({ initialEmail = "" }: { initialEmail?: string }) {
   const router = useRouter();
   const [email, setEmail] = useState(initialEmail);

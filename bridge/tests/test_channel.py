@@ -44,7 +44,7 @@ class FakeSocket:
 
 
 def session(monkeypatch, cfg: BridgeConfig, frames: list[dict]) -> tuple[bool, dict]:
-    """Plays `frames` through one channel session; returns (stop requested, state)."""
+    """Cho `frames` chạy qua một phiên channel; trả về (có yêu cầu dừng không, state)."""
     socket = FakeSocket(frames)
     monkeypatch.setattr(channel, "connect", lambda *args, **kwargs: socket)
     state: dict = {"ws": None}

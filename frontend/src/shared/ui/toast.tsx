@@ -4,13 +4,13 @@ import { ReactNode, useSyncExternalStore } from "react";
 
 import { Icon } from "@/shared/ui/icons";
 
-/** How long a toast stays on screen (paused while hovered). */
+/** Thời gian một toast hiển thị (tạm dừng khi rê chuột lên). */
 export const TOAST_MS = 4000;
 
 type ToastAction = { label: string; onClick: () => void };
 type ToastItem = { id: number; message: ReactNode; tone: "info" | "error"; action?: ToastAction };
 
-// Module-level store: toasts survive route changes (e.g. auto-next to another test case).
+// Store ở cấp module: toast vẫn còn khi đổi route (ví dụ tự chuyển sang test case khác).
 let items: ToastItem[] = [];
 let seq = 0;
 const listeners = new Set<() => void>();
@@ -57,7 +57,7 @@ export function Toaster() {
           <button type="button" className="toast-close" aria-label="Đóng thông báo" onClick={() => dismiss(item.id)}>
             <Icon name="x" size={14} />
           </button>
-          {/* The bar's animation is the timer: it pauses on hover and removes the toast when it ends. */}
+          {/* Animation của thanh chính là bộ đếm giờ: dừng khi rê chuột và xóa toast khi chạy xong. */}
           <span className="toast-timer" style={{ animationDuration: `${TOAST_MS}ms` }} onAnimationEnd={() => dismiss(item.id)} />
         </div>
       ))}

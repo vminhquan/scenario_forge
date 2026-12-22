@@ -1,15 +1,13 @@
-"""Find conservative motorcycle cut-in corridors while CARLA's map API is available.
+"""Tìm các đoạn đường an toàn cho xe máy cắt ngang (cut-in) khi còn dùng được map API của CARLA.
 
-The exported site is a lower bound on continuously verified road length. We
-only accept a source lane whose left/right neighbor is a same-direction
-Driving lane throughout the corridor. This intentionally rejects ambiguous
-branches and older waypoint-only catalogs rather than guessing topology.
+Site xuất ra là cận dưới của chiều dài đường đã kiểm chứng liên tục. Chỉ nhận làn nguồn có làn bên trái/phải là
+làn Driving cùng chiều suốt cả đoạn. Cố ý loại các nhánh mơ hồ và các catalog cũ chỉ có waypoint, thay vì đoán
+topology.
 
-A site needs MIN_CORRIDOR_M; its location tags describe those first metres (as
-before catalog.v2), while available_length_m and the corridor facts follow the
-verified pair up to MAX_CORRIDOR_M ahead and MAX_UPSTREAM_M behind the anchor.
-A corridor that stops at a junction within APPROACH_MAX_M is a junction_approach
-(the catalog adds intersection_4way when that junction has four incoming roads).
+Một site cần MIN_CORRIDOR_M. Location tag của nó mô tả những mét đầu đó (như trước catalog.v2). Còn
+available_length_m và các thông tin của đoạn đường theo cặp làn đã kiểm chứng, tối đa MAX_CORRIDOR_M phía trước và
+MAX_UPSTREAM_M phía sau điểm neo. Đoạn đường dừng tại một junction trong phạm vi APPROACH_MAX_M là junction_approach
+(catalog thêm intersection_4way khi junction đó có bốn đường đi vào).
 """
 
 from __future__ import annotations
@@ -23,11 +21,11 @@ CHECK_STEP_M = 5.0
 MIN_CORRIDOR_M = 60.0
 MAX_CORRIDOR_M = 300.0
 MAX_UPSTREAM_M = 100.0
-# Steps are 0.5..7.5 m: enough iterations to cover MAX_CORRIDOR_M even with short steps.
+# Mỗi bước dài 0.5..7.5 m: đủ số vòng lặp để phủ MAX_CORRIDOR_M kể cả khi bước ngắn.
 MAX_STEPS = 2 * math.ceil(MAX_CORRIDOR_M / CHECK_STEP_M) + 3
 MAX_HEADING_DIFFERENCE_DEG = 20.0
 CURVE_HEADING_CHANGE_DEG = 15.0
-# A junction this far ahead of the anchor at most still makes the site an approach to it.
+# Junction cách điểm neo tối đa chừng này vẫn coi site là đoạn tiếp cận junction đó.
 APPROACH_MAX_M = 150.0
 JUNCTION_LOOKAHEAD_STEPS = 2
 
@@ -46,7 +44,7 @@ def _pose(waypoint: Any) -> dict[str, float]:
         "x": round(float(transform.location.x), 2),
         "y": round(float(transform.location.y), 2),
         "z": round(float(transform.location.z), 2),
-        # CARLA returns values such as -450.3; [-180, 180) like the catalog's other poses.
+        # CARLA trả về giá trị như -450.3; đưa về [-180, 180) giống các pose khác trong catalog.
         "yaw": round((float(transform.rotation.yaw) + 180.0) % 360.0 - 180.0, 2),
     }
 
@@ -122,7 +120,7 @@ def _junction_id(waypoint: Any) -> int | None:
 
 
 def _junction_ahead(waypoint: Any) -> int | None:
-    """Id of the junction the lane enters within a couple of steps after `waypoint`, if any."""
+    """Id của junction mà làn đi vào trong vài bước sau `waypoint`, nếu có."""
     frontier = [waypoint]
     for _ in range(JUNCTION_LOOKAHEAD_STEPS):
         following = []
@@ -139,7 +137,7 @@ def _junction_ahead(waypoint: Any) -> int | None:
 
 
 def _crossing_allowed(source: Any, side: str) -> bool | None:
-    """Whether the source lane's own rule lets a vehicle move to `side`; None when the CARLA build lacks lane_change."""
+    """Luật của chính làn nguồn có cho xe sang phía `side` không. None khi bản CARLA không có lane_change."""
     rule = getattr(source, "lane_change", None)
     if rule is None:
         return None
@@ -153,7 +151,7 @@ def _marking_type(source: Any, side: str) -> str | None:
 
 
 def _step_ok(current_source: Any, current_target: Any, next_source: Any, next_target: Any) -> tuple[bool, int]:
-    """Both lanes advance by a similar, plausible distance with OpenDRIVE s moving the same way: (ok, s direction)."""
+    """Hai làn tiến một khoảng tương đương và hợp lý, s của OpenDRIVE đi cùng chiều. Trả về (ok, chiều s)."""
     source_step, target_step = _distance(current_source, next_source), _distance(current_target, next_target)
     if (
         source_step < 0.5 or target_step < 0.5
@@ -172,7 +170,7 @@ def _step_ok(current_source: Any, current_target: Any, next_source: Any, next_ta
 
 
 def _verified_corridor(source: Any, target: Any, side: str) -> dict[str, Any] | None:
-    """Walk the lane pair forward. None when it is not verified for MIN_CORRIDOR_M; otherwise its facts."""
+    """Đi dọc cặp làn về phía trước. None nếu không kiểm chứng được đủ MIN_CORRIDOR_M, ngược lại trả về các thông tin."""
     start = source
     start_source_ref, start_target_ref = _lane_ref(source), _lane_ref(target)
     current_source, current_target = source, target
@@ -186,10 +184,11 @@ def _verified_corridor(source: Any, target: Any, side: str) -> dict[str, Any] | 
     markings: set[str] = set()
     ends_at = "step_limit"
     for _ in range(MAX_STEPS):
-        if not _pair_valid(current_source, current_target, side):
-            ends_at = "lane_pair_ends"
-            break
-        if _lane_ref(current_source) != start_source_ref or _lane_ref(current_target) != start_target_ref:
+        if (
+            not _pair_valid(current_source, current_target, side)
+            or _lane_ref(current_source) != start_source_ref
+            or _lane_ref(current_target) != start_target_ref
+        ):
             ends_at = "lane_pair_ends"
             break
         if current_source.is_junction or current_target.is_junction:
@@ -238,7 +237,7 @@ def _verified_corridor(source: Any, target: Any, side: str) -> dict[str, Any] | 
 
 
 def _upstream_length(source: Any, target: Any, side: str, s_direction: int) -> float:
-    """Verified length of the same lane pair behind the anchor (for a motorcycle starting behind the ego)."""
+    """Chiều dài đã kiểm chứng của cùng cặp làn phía sau điểm neo (cho xe máy xuất phát sau ego)."""
     start_refs = (_lane_ref(source), _lane_ref(target))
     current_source, current_target = source, target
     length = 0.0
@@ -257,10 +256,10 @@ def _upstream_length(source: Any, target: Any, side: str, s_direction: int) -> f
 
 
 def extract_cut_in_sites(waypoints: Iterable[Any]) -> list[dict[str, Any]]:
-    """Return serializable verified sites from CARLA waypoint objects.
+    """Trả về các site đã kiểm chứng, dạng serialize được, từ các waypoint object của CARLA.
 
-    An entry is oriented from the motorcycle's source lane into the ego lane.
-    ``junction`` is a generic CARLA junction, never proof of a four-way road.
+    Mỗi mục có hướng từ làn nguồn của xe máy vào làn của ego.
+    ``junction`` là junction chung của CARLA, không bao giờ là bằng chứng của ngã tư.
     """
 
     sites: list[dict[str, Any]] = []

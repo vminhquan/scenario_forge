@@ -1,5 +1,5 @@
-"""Instructions of the composing LLM node: build the planned case on the map. CARLA facts come from the catalog in
-the first message and from the lane-graph tools; WHAT to build comes from the case plan."""
+"""Chỉ dẫn cho node LLM soạn scenario: dựng case đã lên kế hoạch trên bản đồ. Dữ kiện CARLA đến từ catalog trong
+message đầu và từ các tool lane-graph. Dựng CÁI GÌ thì do case plan quyết định."""
 
 from __future__ import annotations
 
@@ -64,7 +64,7 @@ def actor_limits() -> dict[str, dict[str, float]]:
 
 
 def incident_rules() -> dict[str, Any]:
-    """The incident checks of app.scenario.check, as numbers the composer can aim at."""
+    """Các phép kiểm tra sự cố của app.scenario.check, dưới dạng con số mà LLM soạn scenario có thể nhắm tới."""
     return {"critical_enters_ego_path_within_m": check.MAX_VIEW_M,
             "min_ttc_at_most_s": check.TTC_CRITICAL_S,
             "incident_ends_before_scenario_end_by_s": check.MIN_OBSERVE_S,
@@ -84,8 +84,8 @@ def incident_rules() -> dict[str, Any]:
 
 
 def catalog(request: GenerationRequest) -> dict[str, Any]:
-    """The plan's map: the vehicles and pedestrians of the kinds the plan uses (with sizes) and the ego, in a neutral
-    order."""
+    """Bản đồ của plan: các xe và người đi bộ thuộc loại mà plan dùng (kèm kích thước) và ego, theo thứ tự trung
+    lập."""
     plan = request.case_plan
     snapshot = next(item for item in request.selected_snapshots if item.ref.map_name == plan.map_name)
     wanted = {plan.critical_actor_kind, *plan.supporting_actor_kinds}

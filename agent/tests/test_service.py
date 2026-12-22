@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 from pydantic import SecretStr
 from world import snapshot
 
-# A motorcycle from the right lane merging in front of the ego and slowing down: passes the simulation checks.
+# Một xe máy từ lane bên phải nhập vào trước ego rồi giảm tốc: qua được các kiểm tra mô phỏng.
 VALID = {
     "map_name": "Town01", "title": "Xe máy tạt đầu rồi giảm tốc",
     "ego": {"blueprint_id": None, "start": {"road_id": 1, "lane_id": -1, "s": 20}, "speed_kmh": 50},
@@ -22,23 +22,23 @@ VALID = {
     ],
     "critical_actor": "moto1", "duration_s": 8,
 }
-# What the planner fixed for that case.
+# Điều planner đã chốt cho case đó.
 PLAN = {"case_no": 1, "map_name": "Town01", "title": "Xe máy tạt đầu", "behaviour": "cut_in", "critical_actor_kind": "motorcycle",
         "supporting_actor_kinds": [], "side": None, "road": None, "ego_speed_kmh": 50, "weather_preset": "ClearNoon",
         "lighting": "day", "details": "",
         "objective": {"category": "SOTIF", "statement": "Kiểm tra ego tránh được xe máy tạt đầu", "odd_position": "INSIDE", "requirement_ref": None}}
-# The same motorcycle placed 250 m ahead: only numbers are wrong (the system can tune them).
+# Cùng xe máy đó đặt ở 250 m phía trước: chỉ có các con số sai (hệ thống tự tune được).
 FAR = {**VALID, "actors": [{**VALID["actors"][0], "ds_m": 250}]}
-# The motorcycle never changes lanes, so it never gets in the ego's way: a structural mistake only the LLM can fix.
+# Xe máy không bao giờ chuyển lane, nên không bao giờ cản đường ego: lỗi structure mà chỉ LLM sửa được.
 WRONG_LANE = {**VALID, "actions": []}
-# A first turn reading two things at once; vehicles and weather come with the prefetched catalog.
+# Turn đầu đọc hai thứ cùng lúc; xe và thời tiết có sẵn trong catalog đã prefetch.
 READS = [("find_locations", {"map_name": "Town01", "tags": None, "adjacent_lane": "right", "min_adjacent_m": 60,
                              "min_path_m": None, "max_junction_ahead_m": None, "limit": 5}),
          ("describe_location", {"map_name": "Town01", "road_id": 1, "lane_id": -1, "s": 20, "ahead_m": None, "behind_m": None})]
 
 
 class ScriptedLLM:
-    """Replays one list of (tool name, arguments) per turn and records what it was sent."""
+    """Phát lại một danh sách (tên tool, arguments) cho mỗi turn và ghi lại những gì được gửi tới."""
 
     model_name = "test-llm"
 
@@ -57,7 +57,7 @@ class ScriptedLLM:
 
 
 class FakeBackend:
-    """The Backend's internal save endpoint; records each saved payload."""
+    """Endpoint lưu nội bộ của Backend; ghi lại từng payload đã lưu."""
 
     def __init__(self, *, save_error: bool = False):
         self.saved: list[dict] = []

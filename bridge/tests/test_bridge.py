@@ -78,27 +78,27 @@ def test_shared_machine_pairs_to_project_and_logs_back_in(monkeypatch) -> None:
     assert runner.invoke(app, ["login", "--token", "shared-token"]).exit_code == 0
     assert runner.invoke(app, ["config", "--camera", "off"]).exit_code == 0
 
-    # config.json does not know it is shared yet (no `run`): the server's 409 parks the token and pairs as a new machine.
+    # config.json chưa biết máy là shared (chưa `run`): lỗi 409 của server khiến token được cất và máy pair như máy mới.
     result = runner.invoke(app, ["pair", "074774", "--no-run"])
     assert result.exit_code == 0, result.output
     assert sent == ["shared-token", None]
     assert credentials.load_token() == "own-token"
     assert credentials.load_token(credentials.SHARED_KEY) == "shared-token"
     assert config_store.load().bridge_uid == "BRG-OWN"
-    assert config_store.load().camera == "follow"  # the paired machine's CARLA window follows the ego again
+    assert config_store.load().camera == "follow"  # cửa sổ CARLA của máy đã pair lại bám theo ego
 
-    # Back to the default machine without retyping the token; the project Bridge's token is kept for the next pair.
+    # Quay lại máy mặc định mà không phải gõ lại token; token của Bridge project được giữ cho lần pair sau.
     assert runner.invoke(app, ["login"]).exit_code == 0
     assert credentials.load_token() == "shared-token"
     assert credentials.load_token(credentials.PROJECT_KEY) == "own-token"
     cfg = config_store.load()
     assert cfg.connections == [] and cfg.bridge_uid is None
-    cfg.shared = True  # bridge.welcome of the shared token
+    cfg.shared = True  # bridge.welcome của token shared
     config_store.save(cfg)
 
     sent.clear()
     assert runner.invoke(app, ["pair", "123456", "--no-run"]).exit_code == 0
-    assert sent == ["own-token"]  # same Bridge as before, no server round trip with the shared token
+    assert sent == ["own-token"]  # cùng Bridge như trước, không gọi server bằng token shared
     assert credentials.load_token() == "own-token"
     assert credentials.load_token(credentials.PROJECT_KEY) is None
     assert not config_store.load().shared
@@ -120,7 +120,7 @@ def test_one_bridge_per_carla(tmp_path, monkeypatch) -> None:
     first = carla_lock.acquire("127.0.0.1", 2000)
     with pytest.raises(carla_lock.CarlaBusy):
         carla_lock.acquire("127.0.0.1", 2000)
-    other = carla_lock.acquire("127.0.0.1", 3000)  # another CARLA on the same machine is free
+    other = carla_lock.acquire("127.0.0.1", 3000)  # CARLA khác trên cùng máy thì vẫn trống
     carla_lock.release(first)
     carla_lock.release(carla_lock.acquire("127.0.0.1", 2000))
     carla_lock.release(other)

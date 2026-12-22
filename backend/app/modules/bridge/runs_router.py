@@ -1,4 +1,4 @@
-"""Simulator Runner: run approved test cases on the project's Bridge (CARLA on the user's machine)."""
+"""Simulator Runner: chạy các test case đã phê duyệt trên Bridge của project (CARLA trên máy của user)."""
 from __future__ import annotations
 
 import gzip
@@ -50,7 +50,7 @@ from app.shared.infrastructure.models import (
 router = APIRouter(prefix="/simulator-runs", tags=["simulator-runs"])
 
 ACTIVE = (RunJobStatus.QUEUED, RunJobStatus.CLAIMED, RunJobStatus.RUNNING)
-# Bridge runs (OWN through a connection, SHARED on the shared machine); the legacy worker queue has neither.
+# Run chạy qua Bridge (OWN qua một connection, SHARED trên máy dùng chung); hàng đợi worker cũ không có cả hai.
 BRIDGE_RUN = or_(TestSuiteRun.bridge_connection_id.is_not(None), TestSuiteRun.target == RuntimeMode.SHARED)
 
 
@@ -169,7 +169,7 @@ async def get_run(session: AsyncSession, project_id: int, run_id: int, *, locked
 
 @router.get("/ads", response_model=list[AdsOption])
 async def list_ads(actor: Principal = Depends(require("suite:read"))) -> list[AdsOption]:
-    """ADS the Test Suite screen offers to drive the ego of a run."""
+    """Các ADS mà màn hình Test Suite cho chọn để lái ego của một run."""
     return [AdsOption(id=key, **value) for key, value in ADS_OPTIONS.items()]
 
 
@@ -179,9 +179,9 @@ async def create_simulator_run(
     actor: Principal = Depends(require("suite:run")),
     session: AsyncSession = Depends(get_session),
 ) -> SimulatorRunDetail:
-    """Locks the approved test cases, queues one job each and sends the whole run to the Bridge (run.assign).
+    """Khoá các test case đã phê duyệt, xếp mỗi case một job và gửi cả run tới Bridge (run.assign).
 
-    OWN projects run on their paired Bridge; SHARED projects join the shared machine's queue (a shared ADS, capped)."""
+    Project OWN chạy trên Bridge đã pair; project SHARED vào hàng đợi của máy dùng chung (ADS dùng chung, có giới hạn)."""
     settings = get_settings()
     mode = await project_mode(session, actor.project_id)
     connection = None
@@ -214,7 +214,7 @@ async def create_simulator_run(
     )).all()
     if foreign:
         raise CaseNotInMode("Có test case không thuộc chế độ chạy hiện tại của project", {"test_case_ids": list(foreign)})
-    # A case without a .xosc file cannot run; leave it unlocked.
+    # Case không có file .xosc thì không chạy được; để nguyên không khoá.
     no_xosc = set(
         (await session.scalars(
             select(TestCase.id).where(TestCase.project_id == actor.project_id, TestCase.id.in_(wanted), TestCase.xosc_artifact_id.is_(None))
@@ -231,7 +231,7 @@ async def create_simulator_run(
     )
     session.add(run)
     await session.flush()
-    for case in sorted(runnable, key=lambda item: item.map_code):  # job order = run order: grouped by map
+    for case in sorted(runnable, key=lambda item: item.map_code):  # thứ tự job = thứ tự chạy: nhóm theo map
         session.add(RunJob(project_id=actor.project_id, suite_run_id=run.id, test_case_id=case.id, idempotency_key=f"sim:{run.id}:case:{case.id}"))
     await record_audit(
         session, project_id=actor.project_id, actor_user_id=actor.id, action="SIMULATOR_RUN_REQUESTED", entity_type="TEST_SUITE_RUN",
@@ -302,7 +302,6 @@ async def read_simulator_run(
     return (await run_views(session, [run], with_jobs=True))[0]
 
 
-
 @router.get("/{run_id}/cases/{test_case_id}/trace")
 async def read_trace(
     run_id: int,
@@ -310,7 +309,7 @@ async def read_trace(
     actor: Principal = Depends(require("suite:read")),
     session: AsyncSession = Depends(get_session),
 ) -> dict:
-    """trace.v1 the Bridge recorded while the test case ran (Run Replay)."""
+    """trace.v1 mà Bridge ghi lại trong lúc test case chạy (Run Replay)."""
     run = await get_run(session, actor.project_id, run_id)
     content = await session.scalar(
         select(Artifact.content)

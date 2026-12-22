@@ -45,7 +45,7 @@ class AgentUnavailable(DomainError):
 
 
 class GenerationRejected(DomainError):
-    """The Agent could not produce a usable scenario; `code` carries the Agent's reason."""
+    """Agent không tạo được kịch bản dùng được; `code` mang lý do từ Agent."""
 
     code, status_code = "GENERATION_REJECTED", 422
 
@@ -56,7 +56,7 @@ class GenerationRejected(DomainError):
 
 
 class CatalogUnavailable(DomainError):
-    """No CARLA catalog snapshot can serve the request (none installed or not synced yet)."""
+    """Không có snapshot catalog CARLA nào phục vụ được request (chưa cài hoặc chưa sync)."""
 
     code, status_code = "CATALOG_NOT_SYNCED", 409
 

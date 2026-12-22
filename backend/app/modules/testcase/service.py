@@ -1,16 +1,11 @@
-"""Flat test cases (docs/08-vong-doi-test-case.md): edited in place, decided, discarded, locked by runs."""
+"""Test case phẳng (docs/08-vong-doi-test-case.md): sửa tại chỗ, được quyết định, discard, bị run khóa."""
 from __future__ import annotations
 
 import hashlib
 import json
 import secrets
 from collections.abc import Iterable
-from datetime import datetime, timezone
-
-try:
-    from datetime import UTC
-except ImportError:  # Python 3.10
-    UTC = timezone.utc
+from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import func, select
@@ -54,7 +49,7 @@ EDITABLE_FIELDS = (
 
 
 def config_sha256(case: TestCase) -> str:
-    """Hash of everything a person can edit; 0007_flat_test_cases holds a frozen copy of this function."""
+    """Hash của mọi thứ người dùng sửa được; 0007_flat_test_cases giữ một bản sao cố định của hàm này."""
     payload = {
         "title": case.title,
         "description": case.description or "",
@@ -72,7 +67,7 @@ def config_sha256(case: TestCase) -> str:
 
 
 def actions_for(case: TestCase, actor: Principal | None) -> list[str]:
-    """Buttons the caller may use on this case right now (mirrors the checks in the service functions)."""
+    """Các nút người gọi được dùng trên case này lúc này (phản chiếu các kiểm tra trong các hàm service)."""
     if actor is None:
         return []
     permissions = actor.permissions
@@ -151,7 +146,7 @@ async def case_responses(session: AsyncSession, cases: list[TestCase], actor: Pr
 
 
 async def snapshot_platforms(session: AsyncSession, cases: list[TestCase]) -> dict[int, dict[str, Any]]:
-    """Platform of each CARLA snapshot the given cases use, for cases saved without scenario_input.test_spec."""
+    """Nền tảng của từng snapshot CARLA mà các case dùng, cho case lưu mà không có scenario_input.test_spec."""
     ids = {case.catalog_snapshot_id for case in cases if case.catalog_snapshot_id
            and not ((case.scenario_input or {}).get("test_spec") if isinstance(case.scenario_input, dict) else None)}
     if not ids:
@@ -180,7 +175,7 @@ async def resolve_tags(session: AsyncSession, project_id: int, tag_names: Iterab
         raise ValidationFailed("Tag name must be at most 120 characters")
     if not normalized:
         return []
-    # ON CONFLICT: Test Case Builder saves variants in parallel and they often add the same new tag.
+    # ON CONFLICT: Test Case Builder lưu các biến thể song song và chúng hay thêm cùng một tag mới.
     await session.execute(
         pg_insert(Tag)
         .values([{"project_id": project_id, "name": name} for name in normalized])
@@ -191,7 +186,7 @@ async def resolve_tags(session: AsyncSession, project_id: int, tag_names: Iterab
     )).all())
 
 
-# Vietnamese words for the generated scenario, so Vietnamese prompts match by keyword and embed closer.
+# Từ tiếng Việt cho kịch bản đã sinh, để prompt tiếng Việt khớp theo từ khóa và có embedding gần hơn.
 MANEUVER_WORDS = {"lane_change": "chuyển làn, tạt đầu, cắt mặt", "brake_to_stop": "phanh gấp, dừng đột ngột", "speed": "chạy thẳng"}
 ROAD_WORDS = {"urban_road": "đường đô thị, nội thành", "highway": "đường cao tốc", "rural_road": "đường nông thôn"}
 
@@ -212,7 +207,7 @@ def vietnamese_lines(case: TestCase) -> list[str]:
 
 
 def scenario_lines(scenario_input: dict[str, Any]) -> list[str]:
-    """What the generated scenario does, in words: semantic search matches "xe máy tạt đầu lúc 50 km/h" on these."""
+    """Mô tả bằng lời kịch bản đã sinh làm gì: tìm kiếm ngữ nghĩa khớp "xe máy tạt đầu lúc 50 km/h" trên các từ này."""
     ir = scenario_input.get("scenario_ir") if isinstance(scenario_input, dict) else None
     if not isinstance(ir, dict):
         return []
@@ -298,7 +293,7 @@ async def create_test_case(
     builder_session_id: int | None = None,
     builder_variant_no: int | None = None,
 ) -> TestCase:
-    """New case straight into PENDING (no draft, no submit step)."""
+    """Case mới vào thẳng PENDING (không có bản nháp, không có bước nộp)."""
     require_permission(actor.permissions, "testcase:create")
     case = TestCase(
         project_id=actor.project_id,
@@ -354,7 +349,7 @@ def _back_to_pending(case: TestCase, actor: Principal) -> None:
     case.revision += 1
     case.last_edited_by = actor.id
     case.last_edited_at = datetime.now(UTC)
-    # The previous decision covered the old content; its row stays in test_case_decisions.
+    # Quyết định trước áp cho nội dung cũ; dòng của nó vẫn nằm trong test_case_decisions.
     case.decided_by = None
     case.decided_at = None
     case.config_sha256 = config_sha256(case)
@@ -371,13 +366,13 @@ def _check_edit(case: TestCase, actor: Principal, expected_revision: int | None)
 
 
 async def edit_test_case(session: AsyncSession, case: TestCase, body: TestCaseUpdate, actor: Principal) -> bool:
-    """Overwrite fields in place; returns False when nothing changed (status and revision untouched)."""
+    """Ghi đè các trường tại chỗ; trả về False khi không có gì đổi (status và revision giữ nguyên)."""
     _check_edit(case, actor, body.expected_revision)
     before = _snapshot(case)
     for field in EDITABLE_FIELDS:
         value = getattr(body, field)
         if value is not None:
-            # None keeps a field; an empty description clears it.
+            # None giữ nguyên trường; description rỗng thì xóa nó.
             setattr(case, field, None if field == "description" and not value.strip() else value)
     if body.tag_names is not None:
         case.tags = await resolve_tags(session, actor.project_id, body.tag_names)
@@ -464,7 +459,7 @@ async def decide_test_case(
 
 
 async def undo_decision(session: AsyncSession, case: TestCase, actor: Principal) -> None:
-    """Undo the caller's latest decision, as long as nothing happened to the case since."""
+    """Hoàn tác quyết định gần nhất của người gọi, miễn là từ đó tới giờ case chưa có thay đổi gì."""
     latest = await session.scalar(
         select(TestCaseDecision)
         .where(TestCaseDecision.test_case_id == case.id, TestCaseDecision.undone_at.is_(None))
@@ -530,7 +525,7 @@ async def restore_test_case(session: AsyncSession, case: TestCase, actor: Princi
 
 
 async def lock_for_run(session: AsyncSession, project_id: int, ids: list[int], actor_id: int | None) -> tuple[list[TestCase], list[tuple[int, str]]]:
-    """Lock APPROVED cases put into a simulator run; returns (runnable cases, skipped (id, reason))."""
+    """Khóa các case APPROVED được đưa vào simulator run; trả về (case chạy được, case bỏ qua (id, lý do))."""
     wanted = list(dict.fromkeys(ids))
     cases = {
         case.id: case

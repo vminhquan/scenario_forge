@@ -1,4 +1,4 @@
-"""6-digit email codes: sign-up verification (the address must exist and belong to the user) and password reset."""
+"""Mã email 6 chữ số: xác minh khi đăng ký (địa chỉ phải tồn tại và thuộc về người dùng) và đặt lại mật khẩu."""
 from __future__ import annotations
 
 import hashlib
@@ -44,7 +44,7 @@ def _latest(email: str, purpose: EmailCodePurpose):
 async def issue_code(
     session: AsyncSession, email: str, purpose: EmailCodePurpose, payload: dict[str, Any] | None = None,
 ) -> None:
-    """Mail a new code (replacing any earlier one). The caller commits; a failed send leaves nothing behind."""
+    """Gửi mail một mã mới (thay mọi mã trước đó). Bên gọi commit; gửi thất bại thì không để lại gì."""
     now = datetime.now(UTC)
     latest = await session.scalar(_latest(email, purpose))
     if latest is not None and now - latest.created_at < RESEND_AFTER:
@@ -75,7 +75,7 @@ async def issue_code(
 
 
 async def consume_code(session: AsyncSession, email: str, purpose: EmailCodePurpose, code: str) -> EmailCode:
-    """The matching live code, marked used. A wrong guess is counted (and committed) before failing."""
+    """Trả về mã còn hiệu lực khớp với input, đã đánh dấu là đã dùng. Nhập sai thì được đếm (và commit) trước khi báo lỗi."""
     row = await session.scalar(_latest(email, purpose))
     now = datetime.now(UTC)
     if row is None or row.expires_at < now:

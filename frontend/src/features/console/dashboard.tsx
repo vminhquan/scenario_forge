@@ -584,7 +584,7 @@ function StackedBars({ days }: { days: Day[] }) {
   );
 }
 
-/* ---------------- Test case & facts ---------------- */
+/* ---------------- Test case và dữ kiện ---------------- */
 
 function CaseBreakdown({ counts }: { counts: { total: number; approved: number; inReview: number } | null }) {
   const total = counts?.total ?? 0;

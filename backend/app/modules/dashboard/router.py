@@ -14,7 +14,7 @@ router = APIRouter(prefix="/dashboard", tags=["dashboard"])
 
 
 class WorkSummary(BaseModel):
-    # "all" for reviewers; "mine" means pending/rejected counts only cover the caller's own test cases.
+    # "all" với reviewer; "mine" nghĩa là số pending/rejected chỉ tính các test case của chính người gọi.
     scope: str
     pending_review: int
     rejected: int

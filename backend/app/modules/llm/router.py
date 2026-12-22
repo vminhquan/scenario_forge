@@ -1,4 +1,4 @@
-"""Cài đặt AI: the signed-in user's own OpenAI key and model (account-wide, not per project)."""
+"""Cài đặt AI: OpenAI key và model riêng của người dùng đang đăng nhập (theo tài khoản, không theo project)."""
 from __future__ import annotations
 
 from typing import Any
@@ -26,7 +26,7 @@ router = APIRouter(prefix="/me/llm", tags=["llm-settings"])
 
 
 class LlmSettingsUpdate(BaseModel):
-    # Empty: keep the stored key and change only the model.
+    # Để trống: giữ key đã lưu và chỉ đổi model.
     api_key: str | None = Field(default=None, max_length=512)
     model: str = Field(min_length=1, max_length=100)
 
@@ -43,7 +43,7 @@ async def update_settings(
 ) -> dict[str, Any]:
     new_key = bool(body.api_key and body.api_key.strip())
     row, available = await save(session, user.id, body.api_key, body.model)
-    # The audit says what changed, never the key itself.
+    # Audit ghi lại những gì đã đổi, không bao giờ ghi chính key.
     await record_audit(session, project_id=None, actor_user_id=user.id, action="USER_LLM_SETTINGS_SAVED", entity_type="USER",
                        entity_id=user.id, after_data={"model": row.model, "key_hint": row.key_hint, "new_key": new_key})
     await session.commit()

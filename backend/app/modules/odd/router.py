@@ -19,7 +19,7 @@ router = APIRouter(prefix="/odd-profile", tags=["odd"])
 def _optional_agent() -> AgentPort | None:
     try:
         return get_agent()
-    except Exception:  # capabilities still list snapshots; profiles fill in once the Agent is reachable
+    except Exception:  # capabilities vẫn liệt kê snapshot; profile sẽ được điền khi kết nối được Agent
         return None
 
 
@@ -48,7 +48,7 @@ async def check_odd(
     session: AsyncSession = Depends(get_session),
     agent: AgentPort | None = Depends(_optional_agent),
 ) -> OddCheckResponse:
-    """Gaps of an unsaved declaration (live feedback while editing)."""
+    """Các gap của một khai báo chưa lưu (phản hồi trực tiếp khi đang sửa)."""
     return OddCheckResponse(gaps=odd_gaps(body, await capabilities(session, actor.project_id, agent)))
 
 
@@ -94,7 +94,7 @@ async def plan(
     session: AsyncSession = Depends(get_session),
     agent: AgentPort | None = Depends(_optional_agent),
 ) -> PlanResponse:
-    """Spread `count` cases over the form's ODD values (pairwise) and ranges (strata); nothing is stored."""
+    """Phân bổ `count` case lên các giá trị ODD (pairwise) và các dải (strata) của form; không lưu gì."""
     caps = await capabilities(session, actor.project_id, agent)
     profile = await get_odd(session, actor.project_id)
     return plan_cases(body.form, body.count, caps, OddDeclaration(**profile.declaration) if profile else None)

@@ -1,7 +1,7 @@
-"""API contracts and LangGraph state for the scenario generator.
+"""Hợp đồng API và state LangGraph của bộ sinh scenario.
 
-The request carries complete catalogs for validation and XOSC export. GraphState keeps the chat with the LLM and
-small results; catalogs reach the nodes through GraphContext so checkpointing does not copy waypoint arrays.
+Request mang đầy đủ catalog để kiểm tra và xuất XOSC. GraphState giữ cuộc hội thoại với LLM và các kết quả nhỏ;
+catalog đến các node qua GraphContext để checkpoint không phải sao chép các mảng waypoint.
 """
 
 from __future__ import annotations
@@ -19,7 +19,7 @@ GenerationStatus = Literal["completed", "partial", "failed", "needs_clarificatio
 
 
 class SaveTarget(BaseModel):
-    """Who the stored generation belongs to; set by the Backend and sent back unchanged by the save node."""
+    """Generation được lưu thuộc về ai; Backend đặt giá trị này và node save gửi lại nguyên vẹn."""
 
     project_id: int = Field(gt=0)
     user_id: int = Field(gt=0)
@@ -28,7 +28,7 @@ class SaveTarget(BaseModel):
 
 
 class LLMOverride(BaseModel):
-    """The requesting user's own OpenAI key and model (Backend: Cài đặt AI). SecretStr keeps the key out of reprs/logs."""
+    """OpenAI key và model riêng của người dùng gửi request (Backend: Cài đặt AI). SecretStr giữ key khỏi repr/log."""
 
     api_key: SecretStr = Field(min_length=20, max_length=512)
     model: str = Field(min_length=1, max_length=100)
@@ -38,26 +38,27 @@ class GenerationRequest(BaseModel):
     session_id: str = Field(min_length=1, max_length=100)
     prompt: str = Field(min_length=3, max_length=4000)
     selected_snapshots: list[SelectedSnapshot] = Field(min_length=1, max_length=20)
-    # One run makes one scenario; the Backend's Builder runs the graph once per variant (10 per session).
+    # Mỗi lượt chạy tạo một scenario; Builder của Backend chạy graph một lần cho mỗi variant (10 mỗi phiên).
     target_count: int = Field(default=1, ge=1, le=1)
     seed: int | None = Field(default=None, ge=0)
-    # Submissions checked per run; the simulation feedback usually needs a few rounds.
+    # Số lần nộp được kiểm tra mỗi lượt chạy; phản hồi từ mô phỏng thường cần vài vòng.
     max_proposal_attempts: int = Field(default=5, ge=1, le=5)
     ego_blueprint_id: str | None = None
     weather_preset: str | None = None
     weather_conditions: list[str] = Field(default_factory=list)
     lighting: str | None = None
-    # Kind of road user the form locked for the one causing the incident (motorcycle, car, truck, bicycle...).
+    # Loại phương tiện mà form đã chốt cho đối tượng gây ra sự cố (motorcycle, car, truck, bicycle...).
     actor_type: str | None = None
-    # Unset: the scenario is only returned, not stored (tests, local runs).
+    # Không đặt: scenario chỉ được trả về, không lưu (test, chạy local).
     save_to: SaveTarget | None = None
-    # The project's Bridge: a valid scenario runs on its CARLA (no-brain ego) before the save. None: no CARLA check.
+    # Bridge của project: scenario hợp lệ chạy trên CARLA của nó (ego không "não") trước khi lưu.
+    # None: không kiểm tra CARLA.
     validator_bridge_uid: str | None = Field(default=None, max_length=64)
-    # The user's own key and model; None: the service's OPENAI_API_KEY / AGENT_MODEL_NAME.
+    # Key và model riêng của người dùng; None: dùng OPENAI_API_KEY / AGENT_MODEL_NAME của service.
     llm: LLMOverride | None = None
-    # What this case must be (the planner's output). None: the run plans its one case first.
+    # Case này phải là gì (đầu ra của planner). None: lượt chạy tự lập kế hoạch cho case duy nhất của nó trước.
     case_plan: CasePlan | None = None
-    # Difficulty level the case must reach (app.scenario.check.LEVELS); None: any kept level.
+    # Mức độ khó mà case phải đạt (app.scenario.check.LEVELS); None: bất kỳ mức nào được giữ.
     difficulty: Literal["LOW", "MEDIUM", "HIGH", "CRITICAL"] | None = None
 
     @model_validator(mode="after")
@@ -71,25 +72,25 @@ class GenerationRequest(BaseModel):
 
 
 class FormChoices(BaseModel):
-    """Values the user ticked for one map on the Builder form; empty lists leave the choice to the planner."""
+    """Các giá trị người dùng đã chọn cho một map trên form Builder; danh sách rỗng thì để planner tự chọn."""
 
     actor_types: list[str] = Field(default_factory=list, max_length=50)
     environment_codes: list[str] = Field(default_factory=list, max_length=50)
 
 
 class BuilderRunRequest(BaseModel):
-    """One Test Case Builder session: the pairwise cases of the description (app.scenario.coverage), composed by the
-    LLM once per family and tuned by simulation for the family's other cases."""
+    """Một phiên Test Case Builder: các case pairwise của mô tả (app.scenario.coverage). LLM soạn mỗi family một lần,
+    rồi mô phỏng tinh chỉnh cho các case còn lại của family."""
 
     session_id: str = Field(min_length=1, max_length=100)
     prompt: str = Field(min_length=3, max_length=4000)
     selected_snapshots: list[SelectedSnapshot] = Field(min_length=1, max_length=20)
-    # Difficulty levels the cases spread over; empty: the default (HIGH).
+    # Các mức độ khó mà các case trải ra; rỗng: mặc định (HIGH).
     difficulty_levels: list[Literal["LOW", "MEDIUM", "HIGH", "CRITICAL"]] = Field(default_factory=list, max_length=4)
     seed: int | None = Field(default=None, ge=0)
     max_proposal_attempts: int = Field(default=5, ge=1, le=5)
     ego_blueprint_id: str | None = None
-    # map name -> what the user ticked for it.
+    # tên map -> những gì người dùng đã chọn cho map đó.
     form: dict[str, FormChoices] = Field(default_factory=dict)
     save_to: SaveTarget | None = None
     validator_bridge_uid: str | None = Field(default=None, max_length=64)
@@ -112,18 +113,19 @@ class GeneratedScenario(BaseModel):
     scenario_id: str = Field(min_length=1)
     variant_no: int = Field(ge=1)
     snapshot: SnapshotRef
-    # Ego start "road:lane:s".
+    # Điểm xuất phát của ego "road:lane:s".
     site_id: str = Field(min_length=1)
     plan: ScenarioPlan
-    # The planner's frame of this case (test scenario + test objective); None for older callers without a plan.
+    # Khung của planner cho case này (test scenario + test objective); None với các caller cũ không có plan.
     case_plan: CasePlan | None = None
     xosc: str = Field(min_length=1)
     xosc_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
-    # Id of the Backend ScenarioGeneration row the save node wrote; None when the request had no save_to.
+    # Id của dòng ScenarioGeneration trên Backend mà node save đã ghi; None khi request không có save_to.
     generation_id: int | None = None
-    # The CARLA run with the no-brain ego (app.bridges.CarlaVerdict.as_metrics); None when it was not attempted.
+    # Lần chạy CARLA với ego không "não" (app.bridges.CarlaVerdict.as_metrics); None khi không thử chạy.
     carla_validation: dict[str, Any] | None = None
-    # Its trace.v1 (gzip + base64), sent only to the Backend's save endpoint (not in API answers: it can be large).
+    # trace.v1 của lần chạy đó (gzip + base64), chỉ gửi tới endpoint save của Backend
+    # (không có trong phản hồi API vì có thể rất lớn).
     carla_trace: str | None = Field(default=None, exclude=True)
 
     @model_validator(mode="after")
@@ -161,16 +163,16 @@ class GenerationResponse(BaseModel):
 
 
 class GraphState(TypedDict):
-    """Per-run state. Nodes update only the keys they produce."""
+    """State của mỗi lượt chạy. Mỗi node chỉ cập nhật các key do nó tạo ra."""
 
     session_id: str
     seed: int
-    # OpenAI chat messages: system, user, then assistant tool calls and their tool results.
+    # Các chat message của OpenAI: system, user, rồi các lệnh gọi tool của assistant và kết quả tool tương ứng.
     messages: list[dict[str, Any]]
     llm_turns: int
     usage: dict[str, int]
     submit_attempts: int
-    # The submit_scenario call waiting for build_xosc: {"id": ..., "arguments": "<json>"}.
+    # Lệnh gọi submit_scenario đang chờ build_xosc: {"id": ..., "arguments": "<json>"}.
     pending_submit: NotRequired[dict[str, str] | None]
     scenario: NotRequired[GeneratedScenario | None]
     map_failures: list[MapFailure]
@@ -178,14 +180,14 @@ class GraphState(TypedDict):
 
 
 class GraphContext(TypedDict):
-    """Runtime-only data, available to nodes but excluded from checkpoints."""
+    """Dữ liệu chỉ có lúc chạy: node dùng được nhưng không nằm trong checkpoint."""
 
     selected_snapshots: list[SelectedSnapshot]
     request: GenerationRequest
     llm: Any
-    # Backend endpoints (app.llm.tools.CatalogApi): the catalog reads behind the tools, and the save.
+    # Các endpoint của Backend (app.llm.tools.CatalogApi): các lệnh đọc catalog phía sau tool, và bước lưu.
     catalog_api: Any
-    # Lane graph of each selected map (app.scenario.lanes.LaneGraph), built once per run from its waypoints.
+    # Lane graph của từng map được chọn (app.scenario.lanes.LaneGraph), dựng một lần mỗi lượt chạy từ waypoint của map.
     lane_graphs: Any
-    # app.bridges.CarlaCheck, or None when valid scenarios are not run on CARLA.
+    # app.bridges.CarlaCheck, hoặc None khi scenario hợp lệ không được chạy trên CARLA.
     carla: Any

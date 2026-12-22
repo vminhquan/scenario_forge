@@ -24,7 +24,7 @@ class NumberRange(BaseModel):
 
 
 class OddDeclaration(BaseModel):
-    """What the system under test is designed for. Every list is the allowed set for that dimension."""
+    """Phạm vi mà hệ thống đang thử được thiết kế cho. Mỗi danh sách là tập giá trị cho phép của chiều đó."""
 
     catalog_snapshot_ids: list[int] = Field(min_length=1, max_length=20)
     road_types: list[RoadCategory] = Field(min_length=1)
@@ -44,7 +44,7 @@ class OddDeclaration(BaseModel):
 
 
 class MapCapability(BaseModel):
-    """What one CARLA snapshot can host, derived from its lane data and blueprints."""
+    """Những gì một CARLA snapshot dựng được, suy ra từ dữ liệu lane và blueprint của nó."""
 
     snapshot_id: int
     map_name: str
@@ -76,7 +76,7 @@ class OddCheckResponse(BaseModel):
 
 
 class PlanForm(BaseModel):
-    """Structured form with multi-valued ODD dimensions; the planner spreads N cases over them."""
+    """Form có cấu trúc với các chiều ODD nhiều giá trị; planner phân bổ N case lên đó."""
 
     goal: str = Field(default="", max_length=2000)
     scenario_type: ScenarioKind = "cut_in"
@@ -98,7 +98,7 @@ MAX_PLAN_CASES = 20
 
 class PlanRequest(BaseModel):
     form: PlanForm
-    # None = automatic: the fewest cases that cover every feasible pair of ODD values (capped at MAX_PLAN_CASES).
+    # None = tự động: số case ít nhất phủ mọi cặp giá trị ODD khả thi (tối đa MAX_PLAN_CASES).
     count: int | None = Field(default=None, ge=1, le=MAX_PLAN_CASES)
 
 
@@ -107,14 +107,14 @@ class PlannedCase(BaseModel):
     catalog_snapshot_id: int
     map_name: str
     cell: dict[str, str]
-    # Legacy ScenarioSpec of the case; no endpoint consumes it any more.
+    # ScenarioSpec cũ của case; không endpoint nào còn dùng nó.
     spec: dict[str, Any]
 
 
 class PlanResponse(BaseModel):
     cases: list[PlannedCase]
     auto: bool = False
-    # value -> number of cases, per dimension
+    # giá trị -> số case, theo từng chiều
     coverage: dict[str, dict[str, int]]
     pairs_total: int
     pairs_covered: int

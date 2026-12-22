@@ -30,7 +30,7 @@ const scenarioStatusLabel: Record<ScenarioStatus, string> = {
   DISCARDED: "Đã loại bỏ",
   FAILED: "Sinh lỗi",
 };
-// Badge palette: grey = generating/discarded, blue = waiting, green = approved, red = rejected/failed.
+// Màu badge: xám = đang sinh/đã loại bỏ, xanh dương = đang chờ, xanh lá = đã duyệt, đỏ = bị từ chối/lỗi.
 const SCENARIO_BADGE: Record<ScenarioStatus, string> = { GENERATING: "DRAFT", PENDING: "PENDING", APPROVED: "APPROVED", REJECTED: "REJECTED", DISCARDED: "DISCARDED", FAILED: "REJECTED" };
 const BATCH_ERRORS: Record<string, string> = {
   NOT_PENDING: "không còn chờ duyệt",
@@ -39,7 +39,7 @@ const BATCH_ERRORS: Record<string, string> = {
   TEST_CASE_LOCKED: "đã đưa vào chạy",
 };
 
-/** "Đã phê duyệt 8 · bỏ qua 2 (…)" from a batch response. */
+/** Dựng chuỗi "Đã phê duyệt 8 · bỏ qua 2 (…)" từ response của thao tác hàng loạt. */
 function batchSummary(verb: string, results: BatchItemResult[]) {
   const done = results.filter((item) => !item.error).length;
   const skipped = results.filter((item) => item.error);
@@ -74,7 +74,7 @@ function Heading({ title, description, actions }: { title: ReactNode; descriptio
     </section>
   );
 }
-/** Polls `load` every few seconds while `active` is true. */
+/** Gọi `load` vài giây một lần khi `active` là true. */
 function usePolling(active: boolean, load: () => void) {
   useEffect(() => {
     if (!active) return;
@@ -86,7 +86,7 @@ function usePolling(active: boolean, load: () => void) {
 type SessionFilters = { q: string; status: string[]; createdBy: string[]; mapCode: string[]; dates: DateRange };
 const NO_FILTERS: SessionFilters = { q: "", status: [], createdBy: [], mapCode: [], dates: { from: "", to: "" } };
 
-/** Query string for GET /builder-sessions; dates are whole local days (the "to" day is included). */
+/** Query string cho GET /builder-sessions; ngày tính trọn ngày theo giờ địa phương (gồm cả ngày "to"). */
 function sessionQuery(filters: SessionFilters) {
   const query = new URLSearchParams();
   if (filters.q.trim()) query.set("q", filters.q.trim());
@@ -97,7 +97,7 @@ function sessionQuery(filters: SessionFilters) {
   return query;
 }
 
-/** `value`, updated only after it has stopped changing for `ms` (typing in the search box). */
+/** Trả về `value`, chỉ cập nhật khi nó đã ngừng thay đổi trong `ms` (lúc gõ ô tìm kiếm). */
 function useDebounced<T>(value: T, ms: number) {
   const [debounced, setDebounced] = useState(value);
   useEffect(() => {
@@ -107,7 +107,7 @@ function useDebounced<T>(value: T, ms: number) {
   return debounced;
 }
 
-/* /test-case-builder — every Builder session of the project, searched and filtered on the server. */
+/* /test-case-builder — mọi phiên Builder của project, tìm kiếm và lọc ở phía server. */
 export function AgentSessionListScreen() {
   const p = useProjectPath();
   const { session, can } = useSession();
@@ -121,7 +121,7 @@ export function AgentSessionListScreen() {
   const filtered = Boolean(filters.q.trim() || filters.status.length || filters.createdBy.length || filters.mapCode.length
     || filters.dates.from || filters.dates.to);
 
-  // A string, so `load` (and the request) changes only when the query does; typing waits for the debounce.
+  // Dùng chuỗi để `load` (và request) chỉ đổi khi query đổi; lúc gõ thì chờ debounce.
   const query = sessionQuery({ ...filters, q }).toString();
   const load = useCallback(() => {
     if (!token) return;
@@ -216,7 +216,7 @@ export function AgentSessionListScreen() {
   );
 }
 
-/* /test-case-builder/create — full-width input form; submitting creates the session and opens its detail page. */
+/* /test-case-builder/create — form nhập toàn chiều rộng; gửi form sẽ tạo phiên và mở trang chi tiết của phiên. */
 export function AgentSessionCreateScreen() {
   const p = useProjectPath();
   const { session, can } = useSession();
@@ -238,7 +238,7 @@ export function AgentSessionCreateScreen() {
       router.push(p(`/test-case-builder/${created.id}`));
     } catch (reason) {
       if (reason instanceof ApiError && reason.code === "LLM_KEY_REQUIRED") {
-        // The system gives no key and the user has none: ask for it in Cài đặt AI (the composer shows the notice).
+        // Hệ thống không cấp key và người dùng cũng chưa có: yêu cầu nhập trong Cài đặt AI (khung soạn hiện thông báo).
         setKeyRequired(true);
         void llm.reload();
         openLlmSettings();
@@ -262,13 +262,13 @@ export function AgentSessionCreateScreen() {
 
 type ScenarioItem = { no: number; map_code: string; status: ScenarioStatus; testCase?: TestCase; error?: BuilderError };
 
-/** One row per planned variant (1..target): saved test case, failure, or still generating. */
+/** Mỗi biến thể dự kiến (1..target) một dòng: test case đã lưu, lỗi, hoặc đang sinh. */
 function scenarioItems(detail: BuilderSessionDetail): ScenarioItem[] {
-  // variant_no 0: the whole session failed before any case (the planner rejected the description, the Agent was down).
+  // variant_no 0: cả phiên lỗi trước khi có case nào (planner từ chối mô tả, hoặc Agent không chạy).
   const sessionError = detail.errors.find((item) => item.variant_no === 0);
   return Array.from({ length: detail.target_count }, (_, index) => {
     const no = index + 1;
-    // The Agent's planner picks each case's map: unknown until the case is saved or fails.
+    // Planner của Agent chọn bản đồ cho từng case: chưa biết cho tới khi case được lưu hoặc bị lỗi.
     const plannedMap = "";
     const testCase = detail.test_cases.find((item) => item.builder_variant_no === no);
     if (testCase) return { no, map_code: testCase.map_code, status: testCase.status, testCase };
@@ -312,7 +312,7 @@ function ScenarioRow({ sessionId, item, filter, selected, onToggle, onDecided }:
   }
 
   const title = testCase?.title ?? `Biến thể #${item.no}`;
-  // The detail page walks the same list (session + tab) with Trước / Sau.
+  // Trang chi tiết duyệt cùng danh sách này (phiên + tab) bằng Trước / Sau.
   const detailHref = testCase
     ? withFrom(p(`/test-cases/${testCase.id}?session=${sessionId}&filter=${filter}`), p(`/test-case-builder/${sessionId}`))
     : "";
@@ -327,7 +327,7 @@ function ScenarioRow({ sessionId, item, filter, selected, onToggle, onDecided }:
             </div>
             <div className="muted">
               <span className="session-code">{testCase ? testCase.case_key : `#${item.no}`}</span>
-              {/* The map is the planner's choice: shown once the Agent answers. */}
+              {/* Bản đồ do planner chọn: chỉ hiện khi Agent đã trả lời. */}
               {item.status !== "GENERATING" && item.map_code && <> · {item.map_code}</>}
               {testCase?.locked_at && <> · <span title="Đã đưa vào chạy mô phỏng, không sửa được nữa">🔒 đã khóa</span></>}
             </div>
@@ -377,7 +377,6 @@ function ScenarioReviewList({ detail, onChanged }: { detail: BuilderSessionDetai
   const decidable = chosen.filter((item) => item.can.includes("decide"));
   const discardable = chosen.filter((item) => item.can.includes("discard"));
   const selectableVisible = visible.map((item) => item.testCase).filter((item): item is TestCase => !!item && (item.can.includes("decide") || item.can.includes("discard")));
-
 
   function toggle(id: number) {
     setSelected((current) => {
@@ -477,7 +476,7 @@ function ScenarioReviewList({ detail, onChanged }: { detail: BuilderSessionDetai
   );
 }
 
-/* /test-case-builder/[id] — left: the inputs of this session (read-only), right: generated test cases to review. */
+/* /test-case-builder/[id] — bên trái: thông tin đầu vào của phiên (chỉ đọc), bên phải: các test case đã sinh để duyệt. */
 export function AgentSessionDetailScreen() {
   const p = useProjectPath();
   const { session } = useSession();

@@ -36,7 +36,7 @@ async def creator_names(session: AsyncSession, ids: set[int]) -> dict[int, str]:
 
 
 async def pending_counts(session: AsyncSession, project_id: int, builder_ids: list[int]) -> dict[int, int]:
-    """PENDING cases per session (what reviewers still have to look at)."""
+    """Số case PENDING theo session (những gì reviewer còn phải xem)."""
     if not builder_ids:
         return {}
     rows = await session.execute(
@@ -81,8 +81,8 @@ async def create_builder_session(
     session: AsyncSession = Depends(get_session),
     agent: AgentPort = Depends(get_agent),
 ) -> BuilderSessionSummary:
-    """Store the session and start generating in the background; poll GET /builder-sessions/{id} for progress."""
-    # No usable OpenAI key (system off, none saved): refuse now instead of failing every variant (409 LLM_KEY_REQUIRED).
+    """Lưu session và bắt đầu sinh ở nền; poll GET /builder-sessions/{id} để xem tiến độ."""
+    # Không có OpenAI key dùng được (hệ thống tắt, chưa lưu key): từ chối ngay thay vì để mọi variant lỗi (409 LLM_KEY_REQUIRED).
     await resolve_llm(session, actor.id)
     builder = await create_session(session, actor, body)
     start_run(builder.id, actor, agent)
@@ -101,10 +101,10 @@ async def list_builder_sessions(
     actor: Principal = Depends(require("testcase:read")),
     session: AsyncSession = Depends(get_session),
 ) -> list[BuilderSessionSummary]:
-    """Sessions of the project, newest first. Every filter is optional; values of one filter are OR-ed, filters are AND-ed."""
+    """Các session của project, mới nhất trước. Mọi bộ lọc đều tùy chọn; các giá trị trong một bộ lọc nối bằng OR, các bộ lọc nối bằng AND."""
     stmt = select(BuilderSession).where(BuilderSession.project_id == actor.project_id)
-    # Each word must appear somewhere in the session; matching ignores case and diacritics ("mua" finds "mưa").
-    # normalize() leaves only [a-z0-9 ], so the words never carry LIKE wildcards.
+    # Mỗi từ phải xuất hiện đâu đó trong session; so khớp không phân biệt hoa thường và dấu ("mua" tìm ra "mưa").
+    # normalize() chỉ giữ [a-z0-9 ], nên các từ không bao giờ chứa ký tự đại diện của LIKE.
     for word in normalize(q or "").split():
         stmt = stmt.where(BuilderSession.search_text.contains(word))
     if session_status:
@@ -112,7 +112,7 @@ async def list_builder_sessions(
     if created_by:
         stmt = stmt.where(BuilderSession.created_by.in_(created_by))
     if map_code:
-        # Maps the cases were generated on (frozen at the end), not the picked ones: sessions still GENERATING never match.
+        # Map mà các case đã được sinh trên đó (chốt lúc kết thúc), không phải map đã chọn: session còn GENERATING không bao giờ khớp.
         stmt = stmt.where(or_(*(BuilderSession.generated_maps.contains([{"map_code": code}]) for code in map_code)))
     if created_from:
         stmt = stmt.where(BuilderSession.created_at >= created_from)
@@ -132,7 +132,7 @@ async def builder_session_facets(
     actor: Principal = Depends(require("testcase:read")),
     session: AsyncSession = Depends(get_session),
 ) -> BuilderSessionFacets:
-    """Options for the list filters: everyone who created a session and every map cases were generated on."""
+    """Lựa chọn cho bộ lọc danh sách: mọi người đã tạo session và mọi map đã sinh case."""
     creator_ids = set(
         (await session.scalars(
             select(BuilderSession.created_by).where(BuilderSession.project_id == actor.project_id).distinct()

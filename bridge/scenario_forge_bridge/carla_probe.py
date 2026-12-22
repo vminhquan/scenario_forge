@@ -1,4 +1,7 @@
-"""CARLA reachability check: a TCP connect to the simulator's RPC port (2000 by default). No `carla` package needed."""
+"""Kiểm tra CARLA có kết nối được không: mở TCP tới cổng RPC của simulator (mặc định 2000).
+
+Không cần gói `carla`.
+"""
 from __future__ import annotations
 
 import socket
@@ -14,10 +17,10 @@ class CarlaProbe:
     port: int
     reachable: bool
     error: str | None = None
-    version: str | None = None  # server version, when asked through the carla client
+    version: str | None = None  # phiên bản server, khi hỏi qua carla client
 
     def payload(self) -> dict:
-        """Shape sent to the backend (the error text and version stay local)."""
+        """Dữ liệu gửi lên backend. Nội dung lỗi và phiên bản chỉ giữ ở máy."""
         data = asdict(self)
         data.pop("error")
         data.pop("version")

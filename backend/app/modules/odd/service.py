@@ -1,4 +1,4 @@
-"""ODD declaration storage, per-map capabilities (cached Agent map profile) and ODD-vs-CARLA gaps."""
+"""Lưu khai báo ODD, capability theo từng map (map profile của Agent được cache) và gap giữa ODD với CARLA."""
 from __future__ import annotations
 
 from sqlalchemy import select
@@ -11,11 +11,11 @@ from app.modules.odd.schemas import MapCapability, OddDeclaration, OddGap
 from app.shared.domain.errors import AgentUnavailable, GenerationRejected
 from app.shared.infrastructure.models import CarlaCatalogSnapshot, OddProfile
 
-# Agent map-profile road types -> ODD road categories.
+# Loại đường trong map profile của Agent -> nhóm loại đường của ODD.
 ROAD_CATEGORIES = {
     "intersection_4way": "intersection", "intersection_3way": "intersection", "urban_straight": "straight",
     "urban_curve": "curve", "highway_straight": "highway", "highway_merge": "highway",
-    # agent CasePlan.road, written as scenario_ir.ego.road_type by generation/agent_client.py.
+    # CasePlan.road của agent, được generation/agent_client.py ghi thành scenario_ir.ego.road_type.
     "straight": "straight", "curve": "curve", "junction_approach": "intersection", "intersection_4way_approach": "intersection",
 }
 
@@ -30,7 +30,7 @@ async def get_odd(session: AsyncSession, project_id: int) -> OddProfile | None:
 
 
 async def capabilities(session: AsyncSession, project_id: int, agent: AgentPort | None) -> list[MapCapability]:
-    """One entry per visible snapshot. Map profiles are computed by the Agent once and cached on the row."""
+    """Mỗi snapshot nhìn thấy được có một mục. Map profile do Agent tính một lần và cache trên dòng."""
     catalog = CarlaCatalogSnapshot.catalog
     rows = (await session.execute(
         select(CarlaCatalogSnapshot, catalog["vehicles"], catalog["walkers"])
@@ -66,12 +66,12 @@ async def capabilities(session: AsyncSession, project_id: int, agent: AgentPort 
             ego_vehicles=[item["code"] for item in options["ego_vehicles"]],
             error=error,
         ))
-    await session.commit()  # persist freshly computed map profiles
+    await session.commit()  # lưu các map profile vừa tính
     return result
 
 
 def odd_gaps(declaration: OddDeclaration, caps: list[MapCapability]) -> list[OddGap]:
-    """What the declared ODD asks for but the selected CARLA data cannot host."""
+    """Những gì ODD đã khai báo yêu cầu nhưng dữ liệu CARLA đã chọn không dựng được."""
     by_id = {cap.snapshot_id: cap for cap in caps}
     gaps = [OddGap(dimension="catalog_snapshot_ids", value=str(item), reason="Dữ liệu CARLA không tồn tại hoặc không thuộc Project")
             for item in declaration.catalog_snapshot_ids if item not in by_id]

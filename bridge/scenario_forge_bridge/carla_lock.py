@@ -1,9 +1,10 @@
-"""One Bridge per CARLA server on a machine.
+"""Mỗi CARLA server trên một máy chỉ có một Bridge.
 
-Two Bridges on one CARLA (for example the systemd service of the default machine and a `pair` in a terminal) break
-each other's runs: each one empties the world before its case (CLEANUP_CODE) and so destroys the other's ego mid-run.
-The lock is a file in the system temp folder, shared by every user, keyed by the CARLA address; the OS drops it when
-the process exits, even on a crash.
+Hai Bridge trên cùng một CARLA làm hỏng lần chạy của nhau. Ví dụ: systemd service của máy mặc định và một lệnh `pair`
+trong terminal. Mỗi Bridge dọn sạch world trước case của nó (CLEANUP_CODE), nên xoá mất ego của Bridge kia giữa chừng.
+
+Lock là một file trong thư mục temp của hệ thống, dùng chung cho mọi user, đặt tên theo địa chỉ CARLA. OS tự nhả lock
+khi tiến trình thoát, kể cả khi crash.
 """
 from __future__ import annotations
 
@@ -15,7 +16,7 @@ from pathlib import Path
 
 
 class CarlaBusy(Exception):
-    """Another Bridge process holds this CARLA."""
+    """Một tiến trình Bridge khác đang giữ CARLA này."""
 
 
 def lock_path(host: str, port: int) -> Path:
@@ -23,7 +24,8 @@ def lock_path(host: str, port: int) -> Path:
 
 
 def _open(path: Path) -> int:
-    # Open an existing file without O_CREAT first: Ubuntu's fs.protected_regular refuses O_CREAT on another user's file in /tmp.
+    # Mở file có sẵn không kèm O_CREAT trước: fs.protected_regular của Ubuntu từ chối O_CREAT trên file của user
+    # khác trong /tmp.
     for flags in (os.O_RDWR, os.O_RDONLY):
         try:
             return os.open(path, flags)
@@ -33,14 +35,14 @@ def _open(path: Path) -> int:
             continue
     fd = os.open(path, os.O_RDWR | os.O_CREAT, 0o666)
     try:
-        os.chmod(path, 0o666)  # the other user's Bridge must be able to open it too
+        os.chmod(path, 0o666)  # Bridge của user khác cũng phải mở được file
     except OSError:
         pass
     return fd
 
 
 def acquire(host: str, port: int) -> int:
-    """Locks CARLA host:port for this process and returns the descriptor to keep open. Raises CarlaBusy."""
+    """Khoá CARLA host:port cho tiến trình này và trả về descriptor cần giữ mở. Ném CarlaBusy nếu đã bị khoá."""
     path = lock_path(host, port)
     fd = _open(path)
     try:

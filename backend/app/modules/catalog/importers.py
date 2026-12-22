@@ -1,9 +1,9 @@
-"""Convert raw CARLA dumps into catalog.v1.
+"""Chuyển dữ liệu CARLA thô thành catalog.v1.
 
-Supported inputs:
-- the per-chapter export written by P-065 `connect_carla/carla_export.py` (directory, or the same folder zipped);
-- the `context` payload of P-065 `src/services/carla_worker.py` (JSON), which the future Worker can reuse;
-- a catalog.v1 JSON document as is.
+Các đầu vào được hỗ trợ:
+- bản export theo từng chương do P-065 `connect_carla/carla_export.py` ghi ra (thư mục, hoặc chính thư mục đó đã nén zip);
+- payload `context` của P-065 `src/services/carla_worker.py` (JSON), Worker sau này có thể dùng lại;
+- một document JSON catalog.v1 giữ nguyên.
 
 CLI:  python -m app.modules.catalog.importers <export_dir> <out.json>
 """
@@ -23,7 +23,7 @@ from app.modules.catalog.contract import CATALOG_FORMAT, CatalogV1
 from app.shared.domain.errors import ValidationFailed
 
 _ATTRIBUTE_VALUE = re.compile(r"value=([^()]*)\(")
-# Fallback when a dump has blueprint ids only (worker context): infer CARLA base_type from the id.
+# Dự phòng khi dữ liệu chỉ có id blueprint (worker context): suy ra base_type của CARLA từ id.
 _BASE_TYPE_HINTS: tuple[tuple[str, str], ...] = (
     ("yamaha", "motorcycle"), ("kawasaki", "motorcycle"), ("harley", "motorcycle"), ("vespa", "motorcycle"),
     ("crossbike", "bicycle"), ("century", "bicycle"), ("omafiets", "bicycle"),
@@ -89,7 +89,7 @@ EXPORT_REQUIRED = ("01_server.json", "03_available_maps.json", "04_blueprints.js
 
 
 def from_carla_export(read: Callable[[str], bytes | None]) -> CatalogV1:
-    """Build a catalog from export files; `read(name)` returns a file of 02_server_actor_state/ or None."""
+    """Dựng catalog từ các file export. `read(name)` trả về một file trong 02_server_actor_state/ hoặc None."""
     missing = [name for name in EXPORT_REQUIRED if read(name) is None]
     if missing:
         raise ValidationFailed(f"CARLA export is missing {', '.join(missing)} (folder {EXPORT_STATE_DIR}/)")
@@ -126,7 +126,7 @@ def from_carla_export_dir(directory: Path) -> CatalogV1:
 
 
 def from_carla_export_zip(content: bytes) -> CatalogV1:
-    """The export folder zipped as-is (any nesting); only 02_server_actor_state/ files are read."""
+    """Thư mục export được nén zip nguyên trạng (lồng ở mức nào cũng được). Chỉ đọc các file trong 02_server_actor_state/."""
     try:
         archive = zipfile.ZipFile(io.BytesIO(content))
     except zipfile.BadZipFile as exc:
@@ -166,12 +166,12 @@ def from_worker_context(context: dict[str, Any]) -> CatalogV1:
 
 
 def from_upload(filename: str, content: bytes) -> CatalogV1:
-    """Recognise what the user uploaded and turn it into a catalog.v1 document."""
+    """Nhận diện file người dùng upload và chuyển thành document catalog.v1."""
     try:
         return _from_upload(filename, content)
     except ValidationFailed:
         raise
-    except (KeyError, TypeError, ValueError) as exc:  # malformed export/context files
+    except (KeyError, TypeError, ValueError) as exc:  # file export/context sai định dạng
         raise ValidationFailed(f"CARLA data file is malformed ({type(exc).__name__}: {str(exc)[:200]})") from exc
 
 

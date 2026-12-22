@@ -1,7 +1,7 @@
-"""Metadata choices (map, ego vehicle, adversary, environment) derived from the CARLA catalogs a project can see.
+"""Các lựa chọn metadata (map, xe ego, adversary, môi trường) suy ra từ các CARLA catalog mà project nhìn thấy.
 
-Pure functions over the light parts of each catalog (no waypoints), so the lists always reflect whatever
-data is installed: shipped defaults, admin/creator imports, and later Worker syncs.
+Là các hàm thuần trên phần nhẹ của mỗi catalog (không có waypoints), nên danh sách luôn phản ánh dữ liệu
+đang được cài: mặc định đi kèm, dữ liệu admin/người tạo import, và các lần Worker sync sau này.
 """
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Any
 
-# Matches generation/mapping.py: what the Agent writes into adversary_type / environment_code.
+# Khớp với generation/mapping.py: giá trị Agent ghi vào adversary_type / environment_code.
 ADVERSARY_FROM_BASE_TYPE = {"car": "car", "van": "van", "truck": "truck", "bus": "bus", "motorcycle": "motorcycle", "bicycle": "cyclist"}
 ADVERSARY_LABELS = {
     "car": "Ô tô", "van": "Xe van", "truck": "Xe tải", "bus": "Xe buýt",
@@ -18,7 +18,7 @@ ADVERSARY_LABELS = {
 ADVERSARY_ORDER = ["pedestrian", "motorcycle", "cyclist", "car", "truck", "van", "bus"]
 EGO_BASE_TYPES = ("car", "van", "truck", "bus")
 
-# Conditions the Agent generates (WeatherPreset); available on every CARLA install.
+# Các điều kiện Agent sinh ra (WeatherPreset); có trên mọi bản cài CARLA.
 STANDARD_ENVIRONMENTS = [
     ("clear", "Trời quang"), ("rain", "Mưa"), ("heavy_rain", "Mưa lớn"),
     ("fog", "Sương mù"), ("night", "Ban đêm"), ("dusk", "Hoàng hôn"),
@@ -56,8 +56,14 @@ class _Merged:
     snapshot_ids: set[int] = field(default_factory=set)
 
 
+def _merge(target: dict[str, _Merged], key: str, origin: str, snapshot_id: int) -> None:
+    merged = target.setdefault(key, _Merged())
+    merged.sources.add(origin)
+    merged.snapshot_ids.add(snapshot_id)
+
+
 def build_options(rows: list[dict[str, Any]]) -> dict[str, Any]:
-    """rows: one dict per snapshot with id, source, is_default, map_name, carla_version, label,
+    """rows: mỗi snapshot một dict gồm id, source, is_default, map_name, carla_version, label,
     vehicles, walkers, available_maps, weather_presets."""
     maps: dict[str, dict[str, Any]] = {}
     vehicles: dict[str, dict[str, Any]] = {}
@@ -78,30 +84,24 @@ def build_options(rows: list[dict[str, Any]]) -> dict[str, Any]:
         for vehicle in row.get("vehicles") or []:
             base = (vehicle.get("base_type") or "").lower()
             if base in ADVERSARY_FROM_BASE_TYPE:
-                merged = adversaries.setdefault(ADVERSARY_FROM_BASE_TYPE[base], _Merged())
-                merged.sources.add(origin)
-                merged.snapshot_ids.add(row["id"])
+                _merge(adversaries, ADVERSARY_FROM_BASE_TYPE[base], origin, row["id"])
             if base in EGO_BASE_TYPES:
                 item = vehicles.setdefault(vehicle["id"], {"code": vehicle["id"], "label": vehicle_label(vehicle["id"]), "base_type": base,
                                                            "snapshot_ids": set(), "max_brake_mps2": None})
                 item["snapshot_ids"].add(row["id"])
-                # Rows come newest first: the latest measurement wins.
+                # Các dòng đến theo thứ tự mới nhất trước: số đo mới nhất được dùng.
                 item["max_brake_mps2"] = item["max_brake_mps2"] or vehicle.get("max_brake_mps2")
         if row.get("walkers"):
-            merged = adversaries.setdefault("pedestrian", _Merged())
-            merged.sources.add(origin)
-            merged.snapshot_ids.add(row["id"])
+            _merge(adversaries, "pedestrian", origin, row["id"])
         for preset in row.get("weather_presets") or []:
             if preset != "Default":
-                merged = presets.setdefault(preset, _Merged())
-                merged.sources.add(origin)
-                merged.snapshot_ids.add(row["id"])
+                _merge(presets, preset, origin, row["id"])
 
     def finish(item: dict[str, Any]) -> dict[str, Any]:
         return {**item, **{key: sorted(value) for key, value in item.items() if isinstance(value, set)}}
 
     def finish_map(item: dict[str, Any]) -> dict[str, Any]:
-        # A map with lane data reports the CARLA versions of that data, not of servers that merely list it.
+        # Map có dữ liệu lane báo phiên bản CARLA của dữ liệu đó, không phải của server chỉ liệt kê tên map.
         versions = item.pop("lane_versions") if item["has_lane_data"] else item.pop("listed_versions")
         item.pop("lane_versions", None)
         item.pop("listed_versions", None)

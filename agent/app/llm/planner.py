@@ -1,12 +1,12 @@
-"""The planner in front of the composing loop: is the description complete, and which test cases does it make?
+"""Planner đứng trước vòng lặp soạn scenario: mô tả đã đủ chưa, và nó sinh ra những test case nào?
 
-1. assess_prompt (one narrow LLM step per session): quote the actor and the situation from the description, name the
-   actor kinds and behaviours they mean and the context it states. The description is valid only when both quotes are
-   really in it and the situation means at least one behaviour (context such as the road, the speed or the weather is
-   never required). Otherwise the run stops with what is missing.
-2. The cases, by code (app.scenario.coverage): a pairwise table over the families those behaviours and actor kinds
-   make on the picked maps, the weather, the lighting, the speed band and the difficulty levels; what the description
-   states or the form ticks holds every case.
+1. assess_prompt (mỗi session một bước LLM hẹp): trích actor và tình huống từ mô tả, nêu các loại actor và behaviour
+   mà chúng mang nghĩa, cùng bối cảnh mà mô tả nêu. Mô tả chỉ hợp lệ khi cả hai trích dẫn thật sự có trong mô tả và
+   tình huống mang nghĩa ít nhất một behaviour (bối cảnh như loại đường, tốc độ hay thời tiết không bao giờ bắt buộc).
+   Nếu không, run dừng lại và báo phần còn thiếu.
+2. Các case, do code sinh (app.scenario.coverage): một bảng pairwise trên các họ mà những behaviour và loại actor đó
+   tạo ra trên các map đã chọn, thời tiết, ánh sáng, dải tốc độ và các mức độ khó. Những gì mô tả nêu hoặc form đánh
+   dấu được giữ cố định cho mọi case.
 """
 
 from __future__ import annotations
@@ -71,13 +71,13 @@ empty) and `capabilities` (what the system can build).
    for exactly the missing part; otherwise [].
 Infer nothing the prompt does not say. When the prompt is ambiguous or contradicts itself, quote only what it states."""
 
-# How each occluded case reads, for the feedback on an assessment that misses it.
+# Cách đọc từng case bị che khuất, dùng làm phản hồi khi bản đánh giá bỏ sót nó.
 OCCLUDED_HOW = ("người đi bộ bị xe đỗ che rồi lao ra: occluded_pedestrian (actor = người đi bộ, occluder = xe đỗ); xe ở làn "
                 "bên bị xe lớn che rồi chuyển vào làn ego: occluded_cut_in (actor = xe chuyển làn, occluder = xe lớn); xe "
                 "phía trước chuyển làn làm lộ xe đứng yên hoặc chạy chậm: cut_out_reveal (actor = xe đứng yên/chạy chậm, "
                 "occluder = xe chuyển làn)")
 
-# Words that say a road user is hidden or revealed: the description is then an occluded case, whatever the LLM reads.
+# Từ cho biết một người tham gia giao thông bị che hoặc lộ ra: khi đó mô tả là case bị che khuất, dù LLM đọc thế nào.
 OCCLUSION_WORDS = ("khuất", "để lộ", "lộ ra", "hidden", "occlud", "reveal")
 REVEAL_WORDS = ("để lộ", "lộ ra", "reveal")
 
@@ -122,7 +122,7 @@ class AssessPrompt(BaseModel):
     requirement_ref: str | None = Field(description=QUOTE.format("a requirement id or name (e.g. REQ-AEB-01)"))
 
     def fixed(self, prompt: str) -> dict[str, Any]:
-        """The context the description really states (its quote is in the description), as values to hold every case to."""
+        """Bối cảnh mà mô tả thật sự nêu (trích dẫn của nó có trong mô tả), dưới dạng giá trị giữ cố định cho mọi case."""
         values = {"weather": (self.weather_quote, self.weather or None), "lighting": (self.lighting_quote, self.lighting),
                   "road": (self.road_quote, self.road), "side": (self.side_quote, self.side),
                   "ego_speed_kmh": (self.speed_quote, self.ego_speed_kmh),
@@ -146,32 +146,37 @@ class PlanResult:
     cases: list[CasePlan] = field(default_factory=list)
     from_prompt: list[str] = field(default_factory=list)
     rejection: Rejection | None = None
-    # The planner itself failed (LLM error, no valid assessment after the turns, no case the maps can host).
+    # Chính planner thất bại (lỗi LLM, hết lượt mà chưa có đánh giá hợp lệ, không map nào dựng được case nào).
     failure: tuple[str, str] | None = None
     usage: dict[str, int] = field(default_factory=lambda: {"input_tokens": 0, "cached_input_tokens": 0,
                                                            "output_tokens": 0, "total_tokens": 0})
 
 
+def _normal(text: str | None) -> str:
+    """Chữ thường, gộp mọi khoảng trắng thành một dấu cách."""
+    return " ".join((text or "").lower().split())
+
+
 def _quoted(quote: str | None, prompt: str) -> bool:
-    text = " ".join((quote or "").lower().split())
-    return bool(text) and text in " ".join(prompt.lower().split())
+    text = _normal(quote)
+    return bool(text) and text in _normal(prompt)
 
 
 def _form_actor_types(form: dict[str, dict], maps: list[str]) -> list[str]:
-    """Actor types ticked on every map (only then is the actor given by the form)."""
+    """Các loại actor được đánh dấu trên mọi map (chỉ khi đó form mới cho biết actor)."""
     if not maps or not all((form.get(name) or {}).get("actor_types") for name in maps):
         return []
     return sorted({kind for name in maps for kind in form[name]["actor_types"]})
 
 
 def _occluder_problem(assessment: AssessPrompt) -> str | None:
-    """Every way the road user that hides or reveals the actor is read wrong (an occlusion word for a vehicle, taken
-    for the actor, a kind nothing fits, a behaviour without one), all at once: the LLM fixes what it is told; or None."""
-    occluder = " ".join(assessment.occluder_quote.lower().split())
-    actor = " ".join((assessment.actor_quote or "").lower().split())
+    """Mọi cách đọc sai người/xe che hoặc làm lộ actor (lấy từ chỉ việc che thay cho chiếc xe, nhầm nó là actor, loại
+    không khớp gì, behaviour không có occluder), báo cùng lúc vì LLM sửa đúng những gì được nói. Không sai thì None."""
+    occluder = _normal(assessment.occluder_quote)
+    actor = _normal(assessment.actor_quote)
     problems = []
     if any(word in occluder for word in OCCLUSION_WORDS):
-        # Seen live: occluder_quote='khuất', the truck that hides the motorcycle kept as the actor.
+        # Đã gặp thực tế: occluder_quote='khuất', còn chiếc xe tải che xe máy lại bị giữ làm actor.
         problems.append(f"occluder_quote={assessment.occluder_quote!r} là từ chỉ việc che/làm lộ: occluder_quote phải là "
                         "cụm từ nêu chính chiếc xe che khuất hoặc tránh ra để lộ tác nhân")
     if actor and (actor in occluder or occluder in actor):
@@ -187,11 +192,11 @@ def _occluder_problem(assessment: AssessPrompt) -> str | None:
 
 
 def _occluded(assessment: AssessPrompt, prompt: str) -> AssessPrompt:
-    """The occluded behaviour a well-read occluder means, when the LLM kept a plain one (seen live: a hidden child read
-    as pedestrian_crossing three times): a pedestrian steps out from behind it; a vehicle it moves away from is
-    revealed; a cut-in comes out from behind it."""
-    occluder = " ".join((assessment.occluder_quote or "").lower().split())
-    actor = " ".join((assessment.actor_quote or "").lower().split())
+    """Behaviour bị che khuất mà một occluder đọc đúng mang nghĩa, khi LLM vẫn giữ behaviour thường (đã gặp thực tế:
+    đứa trẻ bị che bị đọc thành pedestrian_crossing ba lần): người đi bộ bước ra từ sau occluder; xe mà occluder tránh
+    ra thì bị lộ ra; cut-in đi ra từ sau occluder."""
+    occluder = _normal(assessment.occluder_quote)
+    actor = _normal(assessment.actor_quote)
     chosen = set(assessment.situation_behaviours)
     if (not occluder or not assessment.occluder_kinds or chosen & set(OCCLUDER_KINDS)
             or any(word in occluder for word in OCCLUSION_WORDS) or (actor and (actor in occluder or occluder in actor))):
@@ -208,7 +213,7 @@ def _occluded(assessment: AssessPrompt, prompt: str) -> AssessPrompt:
 
 
 def assessment_verdict(assessment: AssessPrompt, prompt: str, form_actor_types: list[str]) -> tuple[Rejection | None, str | None]:
-    """(rejection, None) for an invalid prompt; (None, problem) when the assessment itself is malformed; (None, None) ok."""
+    """(rejection, None) khi prompt không hợp lệ; (None, problem) khi chính bản đánh giá sai dạng; (None, None) khi ổn."""
     for name, quote in (("actor_quote", assessment.actor_quote), ("situation_quote", assessment.situation_quote),
                         ("occluder_quote", assessment.occluder_quote),
                         ("unsupported", assessment.unsupported), ("objective_quote", assessment.objective_quote),
@@ -216,7 +221,7 @@ def assessment_verdict(assessment: AssessPrompt, prompt: str, form_actor_types: 
                         ("requirement_ref", assessment.requirement_ref)):
         if quote is not None and not _quoted(quote, prompt):
             return None, f"{name}={quote!r} không phải nguyên văn trong mô tả: chỉ trích cụm từ có trong mô tả, không có thì null."
-    # A quote nothing fits is something the system cannot build: it must be reported as unsupported.
+    # Trích dẫn không khớp gì là thứ hệ thống không dựng được: phải báo vào unsupported.
     if assessment.actor_quote is not None and not assessment.actor_kinds and not assessment.unsupported:
         return None, (f"actor_quote={assessment.actor_quote!r} nhưng actor_kinds rỗng: nêu loại xe cụm từ đó có nghĩa (xem "
                       "also_called), hoặc chép cụm từ vào unsupported nếu không loại nào đúng, hoặc actor_quote=null nếu "
@@ -231,7 +236,7 @@ def assessment_verdict(assessment: AssessPrompt, prompt: str, form_actor_types: 
             return None, problem
     said = next((word for word in OCCLUSION_WORDS if word in prompt.lower()), None)
     if said and assessment.situation_quote and not set(assessment.situation_behaviours) & set(OCCLUDER_KINDS):
-        # Seen live: the truck hiding a motorcycle read as the actor, with the occluder dropped on the retry.
+        # Đã gặp thực tế: xe tải che xe máy bị đọc thành actor, và occluder bị bỏ mất ở lần thử lại.
         return None, (f"mô tả nói có thứ bị che khuất hoặc lộ ra ({said!r}) nhưng situation_behaviours="
                       f"{assessment.situation_behaviours}: {OCCLUDED_HOW}.")
     missing = ([] if assessment.actor_quote or form_actor_types else ["actor"]) + (
@@ -260,7 +265,7 @@ def _ask(llm: Any, messages: list[dict[str, Any]], tool: type[BaseModel], name: 
 
 
 def _answers(message: dict[str, Any], first: dict[str, Any]) -> list[dict[str, Any]]:
-    """A tool message for every call of the turn: the feedback for the first, a reminder for any other."""
+    """Một tool message cho mỗi call trong lượt: phản hồi cho call đầu, lời nhắc cho các call còn lại."""
     other = json.dumps({"error": "Chỉ một lần gọi mỗi lượt."}, ensure_ascii=False)
     return [{"role": "tool", "tool_call_id": call["id"],
              "content": json.dumps(first, ensure_ascii=False) if index == 0 else other}
@@ -269,7 +274,7 @@ def _answers(message: dict[str, Any], first: dict[str, Any]) -> list[dict[str, A
 
 def _turns(llm: Any, messages: list[dict[str, Any]], tool: type[BaseModel], name: str, turns: int, result: PlanResult,
            session: str, judge) -> tuple[Any, list[str]]:
-    """Ask for `tool` up to `turns` times; `judge(parsed)` returns (value, None) to stop or (None, problems) to retry."""
+    """Hỏi `tool` tối đa `turns` lần. `judge(parsed)` trả (value, None) để dừng hoặc (None, problems) để thử lại."""
     problems: list[str] = []
     for turn in range(1, turns + 1):
         message = _ask(llm, messages, tool, name, result, session)
@@ -290,7 +295,7 @@ def _turns(llm: Any, messages: list[dict[str, Any]], tool: type[BaseModel], name
 
 def assess(llm: Any, prompt: str, actor_types: list[str], result: PlanResult,
            session: str) -> tuple[tuple[AssessPrompt, Rejection | None] | None, list[str]]:
-    """The assessment and its verdict, or None and the problems left after the turns."""
+    """Bản đánh giá và kết luận của nó, hoặc None cùng các vấn đề còn lại sau khi hết lượt."""
     assess_input = {"prompt": prompt, "form_actor_types": actor_types, "capabilities": capabilities()}
     messages = [{"role": "system", "content": ASSESS_SYSTEM},
                 {"role": "user", "content": json.dumps(assess_input, ensure_ascii=False)}]
@@ -308,8 +313,9 @@ def plan_cases(llm: Any, *, session: str, prompt: str, snapshots: list[SelectedS
                seed: int = 0) -> PlanResult:
     form = form or {}
     result = PlanResult()
-    actor_types = _form_actor_types(form, [item.ref.map_name for item in snapshots])
-    log(session, "── [planner] maps=%s · độ khó=%s", [item.ref.map_name for item in snapshots], levels)
+    maps = [item.ref.map_name for item in snapshots]
+    actor_types = _form_actor_types(form, maps)
+    log(session, "── [planner] maps=%s · độ khó=%s", maps, levels)
     try:
         verdict, problems = assess(llm, prompt, actor_types, result, session)
     except LLMCallError as exc:
@@ -329,8 +335,8 @@ def plan_cases(llm: Any, *, session: str, prompt: str, snapshots: list[SelectedS
     objective = assessment.objective_quote if _quoted(assessment.objective_quote, prompt) else None
     behaviours = list(assessment.situation_behaviours)
     if assessment.occluder_quote or set(behaviours) & set(OCCLUDER_KINDS):
-        # A road user hides or reveals the actor: only the behaviours with one match the description (seen live: a
-        # plain cut-in built for "the car ahead changes lane to reveal a broken-down car").
+        # Có người/xe che hoặc làm lộ actor: chỉ các behaviour có occluder mới khớp mô tả (đã gặp thực tế: dựng
+        # cut-in thường cho "xe phía trước chuyển làn để lộ một xe chết máy").
         behaviours = [item for item in behaviours if item in OCCLUDER_KINDS]
     result.cases = coverage.cases(
         behaviours=behaviours, actor_kinds=list(assessment.actor_kinds), fixed=fixed,

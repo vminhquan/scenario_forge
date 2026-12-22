@@ -1,11 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone
-
-try:
-    from datetime import UTC
-except ImportError:  # Python 3.10
-    UTC = timezone.utc
+from datetime import UTC, datetime
 
 import jwt
 from fastapi import APIRouter, Depends, Request, Response, status
@@ -92,7 +87,6 @@ async def project_summaries(session: AsyncSession, user_id: int) -> list[Project
     ]
 
 
-
 async def issue_session(
     session: AsyncSession,
     user: User,
@@ -137,7 +131,7 @@ def active_project_from_token(credentials: HTTPAuthorizationCredentials | None) 
 
 
 def guest_id_from_token(credentials: HTTPAuthorizationCredentials | None) -> int | None:
-    """The user in a valid access token sent along with sign-up: a guest there is claimed (`claim_guest` checks)."""
+    """User trong access token hợp lệ gửi kèm khi đăng ký: nếu đó là khách thì khách được nhận (`claim_guest` kiểm tra)."""
     if credentials is None:
         return None
     try:
@@ -156,14 +150,14 @@ def code_sent(email: str) -> CodeSent:
 
 @router.get("/auth/providers", response_model=AuthProviders)
 async def auth_providers() -> AuthProviders:
-    """Sign-in options the login page shows (read at runtime, so no frontend rebuild is needed)."""
+    """Các cách đăng nhập trang login hiển thị (đọc lúc chạy, nên không cần build lại frontend)."""
     settings = get_settings()
     return AuthProviders(google_client_id=settings.google_client_id or None, guest_enabled=settings.guest_enabled)
 
 
 @router.post("/auth/guest", response_model=TokenResponse, status_code=status.HTTP_201_CREATED)
 async def guest_login(request: Request, session: AsyncSession = Depends(get_session)) -> TokenResponse:
-    """"Dùng thử": a guest account with its own sandbox project, signed in right away."""
+    """"Dùng thử": tài khoản khách có project sandbox riêng, được đăng nhập ngay."""
     user = await create_guest(session, request.client.host if request.client else "unknown")
     token = await issue_session(session, user)
     await session.commit()
@@ -175,12 +169,12 @@ async def register(
     body: RegisterRequest,
     session: AsyncSession = Depends(get_session),
 ) -> CodeSent:
-    """Step 1: mail a code to prove the address exists and is the user's. Calling again resends it."""
+    """Bước 1: gửi mail mã để chứng minh địa chỉ tồn tại và thuộc về người dùng. Gọi lại thì gửi lại mã."""
     email = body.email.lower()
     user = await session.scalar(select(User).where(User.email == email))
     if user is not None and user.account_status is not AccountStatus.PENDING_REGISTRATION:
         raise Conflict("Email is already registered")
-    # Nothing changes on the account (an invited user may be PENDING) until the code is confirmed.
+    # Tài khoản không đổi gì (user được mời có thể đang PENDING) cho đến khi mã được xác nhận.
     await issue_code(session, email, EmailCodePurpose.REGISTER, {
         "password_hash": hash_password(body.password), "display_name": body.display_name,
     })
@@ -194,9 +188,9 @@ async def verify_registration(
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer),
     session: AsyncSession = Depends(get_session),
 ) -> TokenResponse:
-    """Step 2: the mailed code activates the account and signs the user in.
+    """Bước 2: mã đã gửi mail kích hoạt tài khoản và đăng nhập người dùng.
 
-    Sent with a guest's access token, the guest becomes this account and keeps its sandbox project."""
+    Nếu gửi kèm access token của khách, khách trở thành tài khoản này và giữ project sandbox."""
     email = body.email.lower()
     code = await consume_code(session, email, EmailCodePurpose.REGISTER, body.code)
     user = await session.scalar(select(User).where(User.email == email).with_for_update())
@@ -229,14 +223,14 @@ async def forgot_password(
     body: ForgotPasswordRequest,
     session: AsyncSession = Depends(get_session),
 ) -> CodeSent:
-    """Mails a reset code. The answer is the same whether or not the email has an account (no account probing)."""
+    """Gửi mail mã đặt lại. Response giống nhau dù email có tài khoản hay không (chống dò tài khoản)."""
     email = body.email.lower()
     user = await session.scalar(select(User).where(User.email == email))
     if user is not None and user.account_status is AccountStatus.ACTIVE:
         try:
             await issue_code(session, email, EmailCodePurpose.RESET_PASSWORD)
         except TooManyRequests:
-            # A code was mailed moments ago; answering 429 only for real accounts would reveal them.
+            # Vừa gửi mã cách đây ít lâu; chỉ trả 429 cho tài khoản thật sẽ làm lộ chúng.
             return code_sent(email)
         await session.commit()
     return code_sent(email)
@@ -253,7 +247,7 @@ async def reset_password(
     if user is None or user.account_status is not AccountStatus.ACTIVE:
         raise ValidationFailed("Mã đã hết hạn hoặc không tồn tại. Hãy gửi lại mã mới.")
     user.password_hash = hash_password(body.new_password)
-    # Whoever knew the old password is signed out everywhere.
+    # Ai biết mật khẩu cũ đều bị đăng xuất ở mọi nơi.
     await session.execute(
         update(AuthSession)
         .where(AuthSession.user_id == user.id, AuthSession.revoked_at.is_(None))
@@ -270,8 +264,8 @@ async def google_login(
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer),
     session: AsyncSession = Depends(get_session),
 ) -> TokenResponse:
-    """Sign in with a Google ID token; a verified Google email that has no account yet gets one
-    (the signed-in guest's, when a guest's access token is sent along)."""
+    """Đăng nhập bằng Google ID token. Email Google đã xác minh mà chưa có tài khoản thì được tạo tài khoản
+    (dùng tài khoản khách đang đăng nhập, khi có gửi kèm access token của khách)."""
     identity = await verify_google_credential(body.credential)
     user = await session.scalar(
         select(User).where(User.email == identity.email).options(selectinload(User.project_links)).with_for_update()
@@ -288,7 +282,7 @@ async def google_login(
         session.add(user)
         await session.flush()
     elif user.account_status is AccountStatus.PENDING_REGISTRATION:
-        # Invited before signing up: Google has verified the address, so the invitation is claimed.
+        # Được mời trước khi đăng ký: Google đã xác minh địa chỉ, nên lời mời được nhận.
         user.account_status = AccountStatus.ACTIVE
         user.display_name = user.display_name or identity.name
     elif user.account_status is not AccountStatus.ACTIVE:
@@ -315,7 +309,7 @@ async def login(body: LoginRequest, session: AsyncSession = Depends(get_session)
         or not verify_password(body.password, user.password_hash)
     ):
         raise Unauthorized("Invalid email or password")
-    # Signing in changes no project data, so it is not written to the audit log.
+    # Đăng nhập không đổi dữ liệu project, nên không ghi vào audit log.
     token = await issue_session(session, user)
     await session.commit()
     return token
@@ -341,7 +335,7 @@ async def select_project(
         )
         if previous is not None:
             previous.revoked_at = datetime.now(UTC)
-    # Opening a project changes nothing, so it is not written to the audit log.
+    # Mở một project không đổi gì, nên không ghi vào audit log.
     await session.commit()
     return token
 
@@ -368,8 +362,8 @@ async def refresh(body: RefreshRequest, session: AsyncSession = Depends(get_sess
     try:
         token = await issue_session(session, user, auth_session.project_id)
     except Forbidden:
-        # The session's project was archived or the membership revoked: keep the user signed in and
-        # fall back to their first active project instead of failing every future refresh.
+        # Project của session đã bị archive hoặc quyền thành viên bị thu hồi: giữ user đăng nhập và
+        # chuyển sang project active đầu tiên, thay vì để mọi lần refresh sau đều lỗi.
         token = await issue_session(session, user, None)
     await session.commit()
     return token

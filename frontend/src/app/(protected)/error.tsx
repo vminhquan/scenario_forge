@@ -1,14 +1,15 @@
-"use client"; // Error boundaries must be Client Components
+"use client"; // Error boundary phải là Client Component
 
 import { useEffect } from "react";
 
-/** Shows what broke instead of Next's built-in "This page couldn't load", which hides the message. */
+/** Hiện lỗi cụ thể thay cho trang "This page couldn't load" mặc định của Next, vốn giấu thông báo lỗi. */
 export default function ProtectedError({ error, retry }: { error: Error & { digest?: string }; retry: () => void }) {
   useEffect(() => {
     console.error(error);
   }, [error]);
 
-  // After a new deploy an open tab can ask for JavaScript chunks that no longer exist: only a full reload helps.
+  // Sau một lần deploy mới, tab đang mở có thể tải chunk JavaScript không còn tồn tại.
+  // Khi đó chỉ tải lại cả trang mới khắc phục được.
   const staleBuild = /ChunkLoadError|Loading chunk|Failed to fetch dynamically imported module/i.test(`${error.name} ${error.message}`);
   return (
     <div className="panel" style={{ maxWidth: 720, margin: "48px auto", padding: 24 }}>

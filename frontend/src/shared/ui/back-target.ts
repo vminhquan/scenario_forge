@@ -1,5 +1,6 @@
-// Test case details are opened from several lists (often in a new tab, so history.back() is empty).
-// The opening list passes its own URL (/projects/{id}/…) as `?from=`, and the detail pages link back to it.
+// Trang chi tiết test case được mở từ nhiều danh sách (thường ở tab mới, nên history.back() rỗng).
+// Danh sách mở trang truyền URL của chính nó (/projects/{id}/…) qua `?from=`.
+// Trang chi tiết dùng URL đó để tạo link quay lại.
 
 import { innerPath } from "@/shared/ui/project-path";
 
@@ -9,24 +10,27 @@ const ORIGINS: { prefix: string; label: string }[] = [
   { prefix: "/simulator-runs", label: "Phiên chạy" },
 ];
 
-/** Adds `from` to a detail link; `from` is the current list URL (path + query). */
+/** Thêm `from` vào link chi tiết; `from` là URL của danh sách hiện tại (path + query). */
 export function withFrom(href: string, from: string | null | undefined) {
   if (!from) return href;
   return `${href}${href.includes("?") ? "&" : "?"}${new URLSearchParams({ from }).toString()}`;
 }
 
-/** Only same-app paths of a known list are accepted, so `from` cannot redirect elsewhere. */
-export function safeFrom(value: string | null) {
-  if (!value || !value.startsWith("/") || value.startsWith("//")) return null;
+/** Danh sách nguồn ứng với URL (bỏ phần query), nếu có. */
+function originOf(value: string) {
   const path = innerPath(value.split("?")[0]);
-  return ORIGINS.some(({ prefix }) => path === prefix || path.startsWith(`${prefix}/`)) ? value : null;
+  return ORIGINS.find(({ prefix }) => path === prefix || path.startsWith(`${prefix}/`));
 }
 
-/** Where "back" goes: the list in `from`, else the project's Test Suite (`toProject` builds project links). */
+/** Chỉ nhận đường dẫn trong app thuộc một danh sách đã biết, để `from` không chuyển hướng ra ngoài. */
+export function safeFrom(value: string | null) {
+  if (!value || !value.startsWith("/") || value.startsWith("//")) return null;
+  return originOf(value) ? value : null;
+}
+
+/** Đích của nút "quay lại": danh sách trong `from`, nếu không có thì Test Suite của project (`toProject` tạo link project). */
 export function backTarget(from: string | null, toProject: (path: string) => string) {
   const safe = safeFrom(from);
   if (!safe) return { href: toProject("/test-suite"), label: "Test Suite" };
-  const path = innerPath(safe.split("?")[0]);
-  const origin = ORIGINS.find(({ prefix }) => path === prefix || path.startsWith(`${prefix}/`));
-  return { href: safe, label: origin?.label ?? "Test Suite" };
+  return { href: safe, label: originOf(safe)?.label ?? "Test Suite" };
 }

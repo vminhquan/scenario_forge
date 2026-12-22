@@ -46,7 +46,7 @@ const emptyLoad = <T,>(): LoadState<T> => ({
 function errorText(reason: unknown, fallback: string) {
   return reason instanceof ApiError ? reason.message : fallback;
 }
-/** Why agent measured this difficulty level (from t_avail), when the case came from the Agent. */
+/** Lý do agent đo ra mức độ khó này (từ t_avail), khi test case đến từ Agent. */
 function dangerReason(input: Record<string, unknown>): string | null {
   const danger = input?.danger as { reason?: unknown } | null | undefined;
   return typeof danger?.reason === "string" && danger.reason ? danger.reason : null;
@@ -90,7 +90,7 @@ function metadataOf(testCase: TestCase): CaseMetadata {
   };
 }
 
-/** Keyboard shortcuts must not fire while typing or while a dialog is open. */
+/** Phím tắt không được chạy khi đang gõ hoặc khi có dialog đang mở. */
 function shortcutBlocked(event: KeyboardEvent) {
   if (event.metaKey || event.ctrlKey || event.altKey) return true;
   const target = event.target as HTMLElement | null;
@@ -154,7 +154,7 @@ function CaseEditForm({ testCase, onSaved, onCancel }: { testCase: TestCase; onS
       const updated = await api.updateCase(session.access_token, testCase.id, {
         expected_revision: testCase.revision,
         title: title.trim(),
-        // Empty clears the description (null would keep it).
+        // Chuỗi rỗng xoá mô tả (null sẽ giữ nguyên mô tả).
         description: description.trim(),
         ...metadata,
         tag_names: parseTags(tagsText),
@@ -218,10 +218,10 @@ function readAutoNext() {
   try { return localStorage.getItem(AUTO_NEXT_KEY) !== "0"; } catch { return true; }
 }
 function saveAutoNext(value: boolean) {
-  try { localStorage.setItem(AUTO_NEXT_KEY, value ? "1" : "0"); } catch { /* per-viewer convenience only */ }
+  try { localStorage.setItem(AUTO_NEXT_KEY, value ? "1" : "0"); } catch { /* chỉ là tiện ích riêng cho từng người xem */ }
 }
 
-// Toasts outlive the page (auto-next remounts it on the next case): "Hoàn tác" calls the undo of the page now open.
+// Toast sống lâu hơn trang (auto-next mount lại trang ở test case kế tiếp): "Hoàn tác" gọi hàm undo của trang đang mở.
 let liveUndo: ((id: number) => Promise<void>) | null = null;
 
 export function TestCaseDetailScreen() {
@@ -236,7 +236,7 @@ export function TestCaseDetailScreen() {
   const navFilter = search.get("filter") ?? "ALL";
   const { confirm, dialog } = useConfirm();
   const [state, setState] = useState<LoadState<{ testCase: TestCase; decisions: TestCaseDecision[] }>>(emptyLoad());
-  // Cases of the same Builder session (and tab) for Trước / Sau.
+  // Các test case cùng phiên Builder (và cùng tab) cho Trước / Sau.
   const [siblings, setSiblings] = useState<number[]>([]);
   const [editing, setEditing] = useState(false);
   const [autoNext, setAutoNext] = useState(readAutoNext);
@@ -290,12 +290,12 @@ export function TestCaseDetailScreen() {
     if (!session || !testCase || busy) return;
     setBusy(true);
     setError("");
-    // Pick the next case from the list as it was before the decision (the tab may drop this case).
+    // Chọn test case kế tiếp từ danh sách như trước khi quyết định (tab có thể bỏ test case này).
     const target = nextId;
     try {
       await api.decideCase(session.access_token, testCase.id, decision, testCase.revision);
       const decidedId = testCase.id;
-      // The toast store is global, so it stays visible when auto-next moves to another case.
+      // Toast store là global nên toast vẫn hiện khi auto-next chuyển sang test case khác.
       toast(`${DECISION_LABEL[decision]} ${testCase.case_key}`, { action: { label: "Hoàn tác", onClick: () => void liveUndo?.(decidedId) } });
       if (autoNext && target) go(target);
       else await Promise.all([load(), loadSiblings()]);
@@ -355,7 +355,7 @@ export function TestCaseDetailScreen() {
     }
   }
 
-  // A = phê duyệt, R = không phê duyệt, J / K = sau / trước, E = sửa.
+  // Phím tắt: A = phê duyệt, R = không phê duyệt, J / K = sau / trước, E = sửa.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (shortcutBlocked(event) || editing) return;

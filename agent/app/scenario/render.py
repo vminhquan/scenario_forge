@@ -1,25 +1,25 @@
-"""Deterministic OpenSCENARIO 1.0 export of a checked ScenarioPlan.
+"""Export OpenSCENARIO 1.0 tất định cho một ScenarioPlan đã kiểm tra.
 
-Any number of vehicles, each teleported to its resolved lane position with its start speed, then its timed actions:
-speed changes (linear over the time the rate needs), lane changes (by distance, as ScenarioRunner drives them) and
-braking to a stop. A pedestrian or a parked vehicle off the lanes, and the background, stand at their world pose
-(WorldPosition: OpenSCENARIO's right-handed frame, so y and the heading are CARLA's negated, the heading in radians); a
-pedestrian walks the way it faces at the speed its actions set (ScenarioRunner's PedestrianControl), at once. The LLM
-never writes XML or coordinates.
+Bao nhiêu xe cũng được. Mỗi xe được teleport tới vị trí lane đã xác định với tốc độ xuất phát, rồi tới các action có
+thời điểm: đổi tốc độ (tuyến tính trong khoảng thời gian mà rate cần), lane change (theo quãng đường, đúng cách
+ScenarioRunner điều khiển) và phanh tới khi dừng. Người đi bộ hoặc xe đỗ nằm ngoài lane, và background, đứng tại pose
+world của chúng (WorldPosition: hệ toạ độ thuận tay phải của OpenSCENARIO, nên y và heading là của CARLA đổi dấu,
+heading tính bằng radian). Người đi bộ đi theo hướng nó quay mặt, ở tốc độ mà action của nó đặt (PedestrianControl của
+ScenarioRunner), ngay lập tức. LLM không bao giờ viết XML hay toạ độ.
 
-A plan with a lead-in starts every moving vehicle that much earlier on its lane and shifts every time by it: the
-vehicles drive steadily into the checked scenario, so the ego has settled before the hazard. Actions keep time
-triggers, the timeline the simulation and the difficulty were measured on. The scenario ends at its time limit, on
-any collision of the ego, or once the ego has stood still (it stopped short of the hazard).
+Plan có lead-in thì mọi xe đang chạy xuất phát sớm hơn chừng ấy trên lane của nó, và mọi mốc thời gian bị dời đi đúng
+chừng ấy: các xe chạy đều vào kịch bản đã kiểm tra, nên ego đã ổn định trước hazard. Action vẫn dùng trigger theo thời
+gian, tức timeline mà simulation và độ khó đã được đo trên đó. Kịch bản kết thúc khi hết thời gian, khi ego va chạm bất
+kỳ, hoặc khi ego đã đứng yên (nó dừng lại trước hazard).
 
-Two global parameters, unused by the storyboard, tell the Bridge how to judge a run: critical_actor (the
-ScenarioObject, so the CARLA role_name, of the vehicle that causes the incident) and incident_start_s (T0, when the
-hazard starts: app.scenario.check.hazard_s; the critical actor's first action in plans without it).
+Hai tham số global, storyboard không dùng, cho Bridge biết cách chấm một lần chạy: critical_actor (ScenarioObject, tức
+role_name trong CARLA, của xe gây sự cố) và incident_start_s (T0, lúc hazard bắt đầu: app.scenario.check.hazard_s; với
+plan không có giá trị đó thì là action đầu tiên của critical actor).
 
-Two more serve a run with a driving system under test (ADS), which starts from standstill (app.scenario.ads): sf_ads,
-JSON of the plan's AdsStart (its standing start, the gate and every vehicle's pace), and sf_t0_elapsed, the seconds
-since the ego reached the gate at the prompt's speed. The Bridge rewrites the storyboard of such a run to start each
-action on sf_t0_elapsed instead of the simulation time; a no-brain run ignores both.
+Hai tham số nữa phục vụ lần chạy có hệ thống lái cần kiểm thử (ADS), xuất phát từ đứng yên (app.scenario.ads): sf_ads
+là JSON của AdsStart trong plan (điểm xuất phát đứng yên, gate và nhịp chạy của mọi xe), còn sf_t0_elapsed là số giây
+kể từ khi ego tới gate ở tốc độ của prompt. Với lần chạy như vậy, Bridge viết lại storyboard để mỗi action bắt đầu theo
+sf_t0_elapsed thay vì thời gian simulation; lần chạy no-brain bỏ qua cả hai.
 """
 
 from __future__ import annotations
@@ -32,12 +32,12 @@ import xml.etree.ElementTree as ET
 from app.scenario.physics import LIMITS
 from app.scenario.spec import ResolvedAction, ResolvedActor, ScenarioPlan
 
-# ScenarioRunner names each CARLA actor after its ScenarioObject (role_name = name): "hero" is what CARLA tools, and
-# the Bridge's follow camera, look for as the ego.
+# ScenarioRunner đặt tên mỗi CARLA actor theo ScenarioObject của nó (role_name = name): "hero" là tên mà các công cụ
+# CARLA, và camera bám theo của Bridge, tìm để nhận ra ego.
 EGO = "hero"
-# ScenarioRunner turns storyboard stop conditions named criteria_* into its test criteria; without any it prints
-# "Nothing to analyze" and writes no --json report. Kept in their own ConditionGroup (groups are OR-ed), so they
-# never hold back the time-based end of the scenario.
+# ScenarioRunner biến các stop condition của storyboard có tên criteria_* thành test criteria của nó; nếu không có cái
+# nào, nó in "Nothing to analyze" và không ghi báo cáo --json. Chúng nằm trong ConditionGroup riêng (các group được OR
+# với nhau), nên không bao giờ cản việc kịch bản kết thúc theo thời gian.
 CRITERIA = ("CollisionTest", "KeepLaneTest", "RunningRedLightTest", "RunningStopTest", "OnSidewalkTest", "WrongLaneTest")
 
 
@@ -45,18 +45,30 @@ def _number(value: float) -> str:
     return format(value, ".6f").rstrip("0").rstrip(".") or "0"
 
 
-def _time_trigger(parent: ET.Element, name: str, seconds: float) -> None:
-    condition = ET.SubElement(ET.SubElement(parent, "ConditionGroup"), "Condition", {
-        "name": name, "delay": "0", "conditionEdge": "rising",
-    })
+def _simulation_time(condition: ET.Element, seconds: float) -> None:
     ET.SubElement(ET.SubElement(condition, "ByValueCondition"), "SimulationTimeCondition", {
         "value": _number(seconds), "rule": "greaterThan",
     })
 
 
-# sf_t0_elapsed until the ego reaches the gate (app.scenario.ads): no action waits for a time this far back.
+def _ego_condition(condition: ET.Element) -> ET.Element:
+    """ByEntityCondition do ego kích hoạt; trả về EntityCondition để gắn điều kiện cụ thể vào."""
+    by_entity = ET.SubElement(condition, "ByEntityCondition")
+    ET.SubElement(ET.SubElement(by_entity, "TriggeringEntities", {"triggeringEntitiesRule": "any"}),
+                  "EntityRef", {"entityRef": EGO})
+    return ET.SubElement(by_entity, "EntityCondition")
+
+
+def _time_trigger(parent: ET.Element, name: str, seconds: float) -> None:
+    condition = ET.SubElement(ET.SubElement(parent, "ConditionGroup"), "Condition", {
+        "name": name, "delay": "0", "conditionEdge": "rising",
+    })
+    _simulation_time(condition, seconds)
+
+
+# Giá trị của sf_t0_elapsed cho tới khi ego tới gate (app.scenario.ads): không action nào chờ một mốc lùi xa tới vậy.
 T0_NOT_YET = -1e6
-# The ego standing still this long ends the scenario (a driving system stopped short of the hazard).
+# Ego đứng yên lâu chừng này thì kịch bản kết thúc (hệ thống lái đã dừng lại trước hazard).
 STAND_STILL_S = 2.0
 
 
@@ -64,27 +76,20 @@ def _stand_still_trigger(parent: ET.Element, name: str, after_s: float = 0.0) ->
     group = ET.SubElement(parent, "ConditionGroup")
     if after_s > 0:
         after = ET.SubElement(group, "Condition", {"name": f"{name}AfterIncident", "delay": "0", "conditionEdge": "rising"})
-        ET.SubElement(ET.SubElement(after, "ByValueCondition"), "SimulationTimeCondition", {
-            "value": _number(after_s), "rule": "greaterThan",
-        })
+        _simulation_time(after, after_s)
     condition = ET.SubElement(group, "Condition", {
         "name": name, "delay": "0", "conditionEdge": "rising",
     })
-    by_entity = ET.SubElement(condition, "ByEntityCondition")
-    ET.SubElement(ET.SubElement(by_entity, "TriggeringEntities", {"triggeringEntitiesRule": "any"}),
-                  "EntityRef", {"entityRef": EGO})
-    ET.SubElement(ET.SubElement(by_entity, "EntityCondition"), "StandStillCondition", {"duration": _number(STAND_STILL_S)})
+    ET.SubElement(_ego_condition(condition), "StandStillCondition", {"duration": _number(STAND_STILL_S)})
 
 
 def _collision_trigger(parent: ET.Element, name: str) -> None:
-    """End on any collision involving the ego; a separate group makes it an alternative to the time limit."""
+    """Kết thúc khi có bất kỳ va chạm nào liên quan tới ego; group riêng khiến nó là lựa chọn thay thế cho giới hạn
+    thời gian."""
     condition = ET.SubElement(ET.SubElement(parent, "ConditionGroup"), "Condition", {
         "name": name, "delay": "0", "conditionEdge": "rising",
     })
-    by_entity = ET.SubElement(condition, "ByEntityCondition")
-    ET.SubElement(ET.SubElement(by_entity, "TriggeringEntities", {"triggeringEntitiesRule": "any"}),
-                  "EntityRef", {"entityRef": EGO})
-    ET.SubElement(ET.SubElement(by_entity, "EntityCondition"), "CollisionCondition")
+    ET.SubElement(_ego_condition(condition), "CollisionCondition")
 
 
 def _criteria(stop_trigger: ET.Element) -> None:
@@ -96,7 +101,8 @@ def _criteria(stop_trigger: ET.Element) -> None:
         })
 
 
-# A walker starts this far above the ground under its pose (ScenarioRunner adds 0.2 m) and settles: never inside a kerb.
+# Walker xuất phát cao hơn mặt đất dưới pose của nó chừng này (ScenarioRunner cộng thêm 0.2 m) rồi rơi xuống: không
+# bao giờ bị kẹt trong bó vỉa.
 WALKER_DROP_M = 1.0
 
 
@@ -104,12 +110,16 @@ def _pedestrian(parent: ET.Element, name: str, actor: ResolvedActor) -> None:
     pedestrian = ET.SubElement(ET.SubElement(parent, "ScenarioObject", {"name": name}), "Pedestrian", {
         "name": actor.blueprint_id, "model": actor.blueprint_id, "mass": "70", "pedestrianCategory": "pedestrian",
     })
-    box = ET.SubElement(pedestrian, "BoundingBox")
+    _bounding_box(pedestrian, actor)
+    ET.SubElement(ET.SubElement(pedestrian, "Properties"), "Property", {"name": "role_name", "value": "scenario"})
+
+
+def _bounding_box(parent: ET.Element, actor: ResolvedActor) -> None:
+    box = ET.SubElement(parent, "BoundingBox")
     ET.SubElement(box, "Center", {"x": "0", "y": "0", "z": _number(actor.height_m / 2)})
     ET.SubElement(box, "Dimensions", {
         "width": _number(actor.width_m), "length": _number(actor.length_m), "height": _number(actor.height_m),
     })
-    ET.SubElement(ET.SubElement(pedestrian, "Properties"), "Property", {"name": "role_name", "value": "scenario"})
 
 
 def _entity(parent: ET.Element, name: str, actor: ResolvedActor) -> None:
@@ -124,11 +134,7 @@ def _vehicle(parent: ET.Element, name: str, actor: ResolvedActor, *, ego: bool) 
     vehicle = ET.SubElement(ET.SubElement(parent, "ScenarioObject", {"name": name}), "Vehicle", {
         "name": actor.blueprint_id, "vehicleCategory": limits.category,
     })
-    box = ET.SubElement(vehicle, "BoundingBox")
-    ET.SubElement(box, "Center", {"x": "0", "y": "0", "z": _number(actor.height_m / 2)})
-    ET.SubElement(box, "Dimensions", {
-        "width": _number(actor.width_m), "length": _number(actor.length_m), "height": _number(actor.height_m),
-    })
+    _bounding_box(vehicle, actor)
     ET.SubElement(vehicle, "Performance", {
         "maxSpeed": _number(limits.max_speed_kmh / 3.6), "maxAcceleration": _number(limits.max_accel_mps2),
         "maxDeceleration": _number(limits.max_decel_mps2),
@@ -141,7 +147,7 @@ def _vehicle(parent: ET.Element, name: str, actor: ResolvedActor, *, ego: bool) 
             "positionX": _number(x), "positionZ": "0.3",
         })
     properties = ET.SubElement(vehicle, "Properties")
-    # ScenarioRunner takes only `type = ego_vehicle` as the ego, and builds every criteria_* test for the egos.
+    # ScenarioRunner chỉ coi `type = ego_vehicle` là ego, và dựng mọi test criteria_* cho các ego.
     ET.SubElement(properties, "Property", {"name": "type", "value": "ego_vehicle" if ego else "simulation"})
     ET.SubElement(properties, "Property", {"name": "role_name", "value": "hero" if ego else "scenario"})
 
@@ -164,13 +170,12 @@ def _init_actor(parent: ET.Element, name: str, actor: ResolvedActor, plan: Scena
             "z": _number(pose.z + (WALKER_DROP_M if actor.kind == "pedestrian" else 0.0)),
             "h": _number(round(-math.radians(pose.yaw), 6)), "p": "0", "r": "0",
         })
-        _speed_action(ET.SubElement(private, "PrivateAction"), actor.speed_kmh / 3.6, 0.0)
-        return
-    start = plan.lead_in_starts.get(actor.id)
-    road_id, lane_id, s = (start.road_id, start.lane_id, start.s) if start else (actor.road_id, actor.lane_id, actor.s)
-    ET.SubElement(ET.SubElement(teleport, "Position"), "LanePosition", {
-        "roadId": str(road_id), "laneId": str(lane_id), "s": _number(s), "offset": "0",
-    })
+    else:
+        start = plan.lead_in_starts.get(actor.id)
+        road_id, lane_id, s = (start.road_id, start.lane_id, start.s) if start else (actor.road_id, actor.lane_id, actor.s)
+        ET.SubElement(ET.SubElement(teleport, "Position"), "LanePosition", {
+            "roadId": str(road_id), "laneId": str(lane_id), "s": _number(s), "offset": "0",
+        })
     _speed_action(ET.SubElement(private, "PrivateAction"), actor.speed_kmh / 3.6, 0.0)
 
 
@@ -181,7 +186,7 @@ def _event(maneuver: ET.Element, index: int, action: ResolvedAction, limits, lea
     start_mps = action.speed_at_start_kmh / 3.6
     if action.type == "lane_change":
         lane_change = ET.SubElement(ET.SubElement(private, "LateralAction"), "LaneChangeAction")
-        # ScenarioRunner drives lane changes by distance: the distance covered at the actor's speed over the duration.
+        # ScenarioRunner điều khiển lane change theo quãng đường: quãng actor chạy được ở tốc độ của nó trong thời lượng đó.
         ET.SubElement(lane_change, "LaneChangeActionDynamics", {
             "dynamicsShape": "linear", "dynamicsDimension": "distance",
             "value": _number(max(start_mps * float(action.duration_s or 0), 1.0)),
@@ -198,11 +203,11 @@ def _event(maneuver: ET.Element, index: int, action: ResolvedAction, limits, lea
 
 
 def _hold_until(act: ET.Element, seconds: float, speed_mps: float) -> None:
-    """ScenarioRunner ends an Act as soon as its maneuver groups are done, before the Act StopTrigger: this group's
-    event only starts at `seconds`, so the scenario lasts that long. Its action re-sets the ego's own speed."""
+    """ScenarioRunner kết thúc một Act ngay khi các maneuver group của nó xong, trước cả StopTrigger của Act: event của
+    group này chỉ bắt đầu tại `seconds`, nên kịch bản kéo dài đúng chừng đó. Action của nó đặt lại chính tốc độ của ego."""
     group = ET.SubElement(act, "ManeuverGroup", {"name": "Timeline", "maximumExecutionCount": "1"})
     ET.SubElement(ET.SubElement(group, "Actors", {"selectTriggeringEntities": "false"}), "EntityRef", {"entityRef": EGO})
-    # Names are unique across the storyboard: ScenarioRunner warns on a maneuver and an event sharing one.
+    # Tên là duy nhất trong cả storyboard: ScenarioRunner cảnh báo khi một maneuver và một event trùng tên.
     event = ET.SubElement(ET.SubElement(group, "Maneuver", {"name": "HoldManeuver"}), "Event",
                           {"name": "HoldUntilEnd", "priority": "parallel"})
     _speed_action(ET.SubElement(ET.SubElement(event, "Action", {"name": "KeepEgoSpeed"}), "PrivateAction"), speed_mps, 0.0)
@@ -232,7 +237,7 @@ def _environment(parent: ET.Element, plan: ScenarioPlan) -> None:
 
 
 def render_xosc(plan: ScenarioPlan, map_name: str) -> tuple[str, str]:
-    """Return (XML, SHA-256)."""
+    """Trả về (XML, SHA-256)."""
     root = ET.Element("OpenSCENARIO")
     ET.SubElement(root, "FileHeader", {
         "revMajor": "1", "revMinor": "0", "date": "2020-06-01T00:00:00",

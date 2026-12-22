@@ -1,7 +1,7 @@
-"""Map questions the LLM asks while composing: where the ego can start, and what lies around a lane position.
+"""Các câu hỏi về map mà LLM hỏi khi soạn kịch bản: ego có thể xuất phát ở đâu, và quanh một vị trí trên lane có gì.
 
-Answered from the lane graph of the snapshot the run received (the same stored snapshot, by content hash), so
-they cost no Backend round trip. Answers are small: lane references and a few numbers, no coordinates.
+Câu trả lời lấy từ lane graph của snapshot mà lần chạy nhận được (cùng snapshot đã lưu, theo content hash), nên không
+tốn một lượt gọi Backend nào. Câu trả lời nhỏ gọn: tham chiếu lane và vài con số, không có toạ độ.
 """
 
 from __future__ import annotations
@@ -11,10 +11,10 @@ from dataclasses import dataclass
 
 from app.scenario.lanes import LaneGraph
 
-SAMPLE_EVERY = 12  # waypoints (2 m apart): one candidate start every 24 m
+SAMPLE_EVERY = 12  # waypoint (cách nhau 2 m): cứ 24 m có một điểm xuất phát ứng viên
 LOOK_AHEAD_M = 300.0
 MAX_STARTS = 20
-# How far ahead the continuity of a neighbouring lane is followed (m).
+# Theo dõi tính liên tục của lane bên cạnh tới chừng này phía trước (m).
 ADJACENT_AHEAD_M = 150.0
 PROFILE_STEP_M = 20.0
 
@@ -30,7 +30,7 @@ class Start:
     junction_four_way: bool | None
     left_lanes: int
     right_lanes: int
-    # How far ahead of this point the same-direction lane on each side continues without a break (m, capped).
+    # Lane cùng chiều ở mỗi bên còn liền mạch bao xa phía trước điểm này (m, có giới hạn trên).
     left_ahead_m: float = 0.0
     right_ahead_m: float = 0.0
 
@@ -53,7 +53,7 @@ def _count(graph: LaneGraph, point, side: str) -> int:
 
 
 def _continues(graph: LaneGraph, path, side: str, start: float, end: float) -> float:
-    """Distance from `start` along `path` over which a same-direction lane exists on `side` without a break."""
+    """Quãng tính từ `start` dọc `path` mà ở phía `side` luôn có một lane cùng chiều, không bị đứt."""
     d = start
     while d <= min(end, path.length):
         if graph.neighbor(path.point_at(d), side) is None:
@@ -81,10 +81,7 @@ def describe(graph: LaneGraph, road_id: int, lane_id: int, s: float) -> Start | 
     left, right = _count(graph, point, "left"), _count(graph, point, "right")
     tags += [f"roadside_parking_{side}" for side in ("left", "right") if graph.can_park(point, side)]
     tags += [f"outer_lane_{side}" for side in ("left", "right") if graph.outer_lane(point, side)]
-    if left + right:
-        tags.append("multi_lane")
-    else:
-        tags.append("single_lane")
+    tags.append("multi_lane" if left + right else "single_lane")
     ahead = {side: _continues(graph, path, side, 0.0, ADJACENT_AHEAD_M) if count else 0.0
              for side, count in (("left", left), ("right", right))}
     return Start(point.road_id, point.lane_id, round(point.s, 1), tuple(tags), path.length,
@@ -92,9 +89,9 @@ def describe(graph: LaneGraph, road_id: int, lane_id: int, s: float) -> Start | 
 
 
 def lane_profile(graph: LaneGraph, road_id: int, lane_id: int, s: float, ahead_m: float, behind_m: float) -> dict | None:
-    """The ego's way around a position, every PROFILE_STEP_M: lanes on each side, junctions, curvature.
+    """Đường đi của ego quanh một vị trí, cứ mỗi PROFILE_STEP_M: số lane mỗi bên, giao lộ, độ cong.
 
-    ds_m is the same axis actors use (+ ahead of the ego, - behind), so the LLM can read where lane_offset ±1 exists."""
+    ds_m dùng cùng trục với actor (+ phía trước ego, - phía sau), để LLM đọc được chỗ nào có lane_offset ±1."""
     found = graph.locate(road_id, lane_id, s)
     if found is None:
         return None
@@ -142,7 +139,7 @@ def find_starts(graph: LaneGraph, *, tags: list[str] | None, min_path_m: float |
                 and _adjacent_fits(start, adjacent_lane, min_adjacent_m or 0.0)
                 and (max_junction_ahead_m is None
                      or (start.junction_ahead_m is not None and start.junction_ahead_m <= max_junction_ahead_m))]
-    # Stable per-seed order: parallel variants are offered different starts.
+    # Thứ tự ổn định theo từng seed: các biến thể chạy song song được đưa các điểm xuất phát khác nhau.
     matching.sort(key=lambda item: hashlib.sha256(f"{seed}:{item.road_id}:{item.lane_id}:{item.s}".encode()).hexdigest())
     count = max(1, min(limit or 10, MAX_STARTS))
     answer = {"total_matching": len(matching), "starts": [item.as_dict() for item in matching[:count]]}
@@ -157,12 +154,13 @@ def find_starts(graph: LaneGraph, *, tags: list[str] | None, min_path_m: float |
 
 
 def has_start(graph: LaneGraph, tags: set[str]) -> bool:
-    """Is there one place where the ego can start with all these tags together?"""
+    """Có chỗ nào ego xuất phát được mà có đủ tất cả các tag này cùng lúc không?"""
     return any(tags <= set(start.tags) for start in all_starts(graph))
 
 
 def capabilities(graph: LaneGraph) -> dict[str, bool]:
-    """What the map can host, alone and combined at one place: checked before accepting a prompt cannot be built."""
+    """Những gì map dựng được, riêng lẻ và kết hợp tại cùng một chỗ: kiểm tra trước, để không nhận một prompt không
+    dựng được."""
     return {
         "multi_lane": has_start(graph, {"multi_lane"}),
         "junction": has_start(graph, {"junction_approach"}),

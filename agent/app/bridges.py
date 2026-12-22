@@ -1,15 +1,15 @@
-"""Bridges dialled in over WebSocket, so the graph can run a valid XOSC on their CARLA with a no-brain ego.
+"""Các Bridge kết nối vào qua WebSocket, để graph chạy được XOSC hợp lệ trên CARLA của chúng với ego không "não".
 
-The Bridge sits next to CARLA behind NAT and cannot be called, so it opens this socket itself; the Backend hands
-it the URL and a signed token in bridge.welcome. XOSC and result then go agent ⇄ Bridge without the Backend.
+Bridge nằm cạnh CARLA sau NAT nên không gọi tới được; vì vậy Bridge tự mở socket này. Backend đưa cho nó URL
+và một token đã ký trong bridge.welcome. Sau đó XOSC và kết quả đi thẳng agent ⇄ Bridge, không qua Backend.
 
   agent → Bridge  {"type": "validate.request", "request_id", "xosc", "xosc_sha256", "timeout_s"}
   Bridge → agent  {"type": "validate.result", "request_id", "status": "ok" | "error", "collision",
                     "collision_count", "collision_with", "scenario_duration_s", "wall_time_ms", "error_code", "error_message",
-                    "trace_gz_b64", "invalid_reason"}  (trace.v1 of the run, gzip + base64; Bridge >= 0.9.0)
+                    "trace_gz_b64", "invalid_reason"}  (trace.v1 của lần chạy, gzip + base64; Bridge >= 0.9.0)
 
-The graph runs in a worker thread (sync endpoint); sockets live on the event loop, so `validate` hands the
-request to the loop and blocks the worker thread until the answer.
+Graph chạy trong một worker thread (endpoint đồng bộ); còn socket sống trên event loop. Vì vậy `validate` chuyển
+request sang loop và chặn worker thread cho tới khi có câu trả lời.
 """
 
 from __future__ import annotations
@@ -27,18 +27,18 @@ from fastapi import WebSocket, WebSocketDisconnect
 
 logger = logging.getLogger("agent.bridges")
 
-# Seconds agent waits beyond the Bridge's own run limit: map load, and a test run already holding CARLA.
+# Số giây agent chờ thêm ngoài giới hạn chạy của chính Bridge: tải map, và một lượt test khác đang giữ CARLA.
 WAIT_MARGIN_S = 60
 
 
 def sign_bridge_token(secret: str, bridge_uid: str, expires: int) -> str:
-    """`<bridge_uid>.<expires>.<hmac>`; the Backend signs it with the same BRIDGE_AGENT_SECRET."""
+    """`<bridge_uid>.<expires>.<hmac>`; Backend ký token này bằng cùng BRIDGE_AGENT_SECRET."""
     body = f"{bridge_uid}.{expires}"
     return f"{body}.{hmac.new(secret.encode(), body.encode(), hashlib.sha256).hexdigest()}"
 
 
 def verify_bridge_token(secret: str, token: str | None, now: float | None = None) -> str | None:
-    """The Bridge uid of a valid, unexpired token; None otherwise (and always without a secret)."""
+    """Bridge uid của một token hợp lệ, chưa hết hạn; ngược lại là None (và luôn là None khi không có secret)."""
     if not secret or not token or token.count(".") < 2:
         return None
     bridge_uid, expires, _ = token.rsplit(".", 2)
@@ -49,20 +49,23 @@ def verify_bridge_token(secret: str, token: str | None, now: float | None = None
 
 @dataclass(frozen=True)
 class CarlaVerdict:
-    """One CARLA run of the XOSC with the no-brain ego. `ran` False: no answer to judge (Bridge away, CARLA down)."""
+    """Một lần chạy XOSC trên CARLA với ego không "não".
+
+    `ran` False: không có câu trả lời để đánh giá (Bridge vắng, CARLA sập)."""
 
     ran: bool
     collision: bool = False
     collision_count: int = 0
-    # What the ego hit first (role_name or type_id); `collision` is True only when that is the critical actor.
+    # Thứ ego đâm vào đầu tiên (role_name hoặc type_id); `collision` chỉ True khi đó là critical actor.
     collision_with: str | None = None
     scenario_duration_s: float | None = None
     wall_time_ms: int | None = None
     code: str | None = None
     message: str | None = None
-    # Why a collision did not count (e.g. before the hazard started); Bridge's judge.
+    # Lý do một va chạm không được tính (vd. xảy ra trước khi hazard bắt đầu); do Bridge đánh giá.
     invalid_reason: str | None = None
-    # The run's trace.v1 (gzip + base64) for the test case preview. Never in as_metrics: those go to the LLM.
+    # trace.v1 của lần chạy (gzip + base64) cho phần xem trước test case.
+    # Không bao giờ nằm trong as_metrics vì as_metrics được gửi cho LLM.
     trace_gz_b64: str | None = None
 
     def as_metrics(self) -> dict[str, Any]:
@@ -77,7 +80,7 @@ class Validator(Protocol):
 
 @dataclass(frozen=True)
 class CarlaCheck:
-    """How build_xosc uses CARLA: optional skips when no verdict comes back, required fails the run."""
+    """Cách build_xosc dùng CARLA: optional thì bỏ qua khi không có verdict trả về, required thì đánh trượt lượt chạy."""
 
     validator: Validator
     mode: Literal["optional", "required"]
@@ -113,7 +116,7 @@ class _Link:
 
 
 class BridgeRegistry:
-    """The Bridges connected to this process, by uid (one uvicorn worker: in-memory is the whole picture)."""
+    """Các Bridge đang kết nối với process này, theo uid (chỉ một worker uvicorn nên bộ nhớ trong là toàn bộ bức tranh)."""
 
     def __init__(self) -> None:
         self._links: dict[str, _Link] = {}
@@ -122,7 +125,7 @@ class BridgeRegistry:
         return bridge_uid in self._links
 
     async def serve(self, bridge_uid: str, websocket: WebSocket) -> None:
-        """Accepted socket of one Bridge until it closes; a newer socket of the same Bridge replaces it."""
+        """Phục vụ socket đã accept của một Bridge cho tới khi nó đóng; socket mới hơn của cùng Bridge sẽ thay thế nó."""
         link = _Link(websocket)
         previous = self._links.get(bridge_uid)
         self._links[bridge_uid] = link
@@ -138,7 +141,7 @@ class BridgeRegistry:
                     link.resolve(message)
         except WebSocketDisconnect:
             pass
-        except Exception:  # noqa: BLE001 - a malformed frame closes this Bridge only
+        except Exception:  # noqa: BLE001 - frame lỗi định dạng chỉ đóng Bridge này
             logger.exception("Bridge %s socket failed", bridge_uid)
         finally:
             link.drop()
@@ -147,7 +150,7 @@ class BridgeRegistry:
             logger.info("Bridge %s disconnected", bridge_uid)
 
     def validate(self, bridge_uid: str, xosc: str, xosc_sha256: str, timeout_s: float) -> CarlaVerdict:
-        """Blocking, from a worker thread (never from the event loop): run the XOSC on that Bridge's CARLA."""
+        """Chặn, gọi từ worker thread (không bao giờ từ event loop): chạy XOSC trên CARLA của Bridge đó."""
         link = self._links.get(bridge_uid)
         if link is None:
             return CarlaVerdict(ran=False, code="BRIDGE_NOT_CONNECTED", message=f"Bridge {bridge_uid} chưa kết nối agent.")

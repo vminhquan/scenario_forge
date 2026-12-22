@@ -1,13 +1,13 @@
-"""Road users off the driving lanes: where a pedestrian or a parked vehicle stands at a road edge, and the background.
+"""Người và xe nằm ngoài các lane chạy xe: chỗ người đi bộ hoặc xe đỗ đứng ở mép đường, và background.
 
-A road edge is the outer edge of the driving lanes on one side of the ego's travel (app.scenario.lanes.road_edge),
-measured from the real lane widths of the map. Beyond it: a shoulder or parking lane (a vehicle can park there), a
-pavement, or nothing the map describes.
+Mép đường là mép ngoài của các lane chạy xe ở một bên hướng đi của ego (app.scenario.lanes.road_edge), đo theo bề
+rộng lane thật của bản đồ. Phía ngoài mép là lề hoặc lane đỗ xe (xe có thể đỗ ở đó), vỉa hè, hoặc chỗ bản đồ không
+mô tả gì.
 
-The background is what the description asks for around the incident (CasePlan.parked_vehicles, bystanders) and
-nothing more: vehicles parked at the roadside and people standing on the pavement, facing the road. They are static,
-off the ego's lanes, clear of junctions and of every scenario actor, so they never take part in the incident; a CARLA
-run where the ego hits one first is INVALID (Bridge runner.judge). Only as many as fit are placed.
+Background là đúng những gì mô tả yêu cầu quanh sự cố (CasePlan.parked_vehicles, bystanders), không hơn: xe đỗ ở lề
+đường và người đứng trên vỉa hè, quay mặt ra đường. Chúng đứng yên, nằm ngoài các lane của ego, tránh xa giao lộ và
+mọi actor của kịch bản, nên không bao giờ tham gia vào sự cố. Lần chạy CARLA mà ego đâm vào một trong số chúng trước
+là INVALID (Bridge runner.judge). Chỉ đặt được bao nhiêu thì đặt bấy nhiêu.
 """
 
 from __future__ import annotations
@@ -21,28 +21,29 @@ from app.scenario.physics import blueprints, kind_of, size
 from app.scenario.plan import CasePlan
 from app.scenario.spec import ResolvedActor
 
-# Beyond these a pedestrian can stand (None: the map describes nothing there, as at a kerb).
+# Người đi bộ có thể đứng ở phía ngoài các loại này (None: bản đồ không mô tả gì ở đó, như ở bó vỉa).
 WALKABLE = (None, "NONE", "Shoulder", "Parking", "Sidewalk", "Border", "Curb")
-PARK_CLEARANCE_M = 0.2  # between a parked vehicle and the driving lane
-# A pedestrian about to dash across starts this far beyond the driving lanes (its run-up, m): ActorSpec.run_up_m
-# within RUN_UP_RANGE_M, else RUN_UP_M. A longer run-up gives the ego more time (a lower level).
+PARK_CLEARANCE_M = 0.2  # khoảng hở giữa xe đỗ và lane chạy xe
+# Người đi bộ sắp lao qua đường xuất phát cách các lane chạy xe chừng này (quãng run-up của nó, m): ActorSpec.run_up_m
+# nếu nằm trong RUN_UP_RANGE_M, không thì RUN_UP_M. Run-up dài hơn cho ego nhiều thời gian hơn (level thấp hơn).
 RUN_UP_M = 2.5
 RUN_UP_RANGE_M = (0.6, 4.0)
-SIDEWALK_M = 1.2  # bystanders stand this far onto the pavement
-ASSUMED_ROADSIDE_M = 2.5  # width of a shoulder or parking lane the catalog does not give
-# Background along the ego's way: from this far ahead of its start, up to what it drives in the scenario.
+SIDEWALK_M = 1.2  # bystander đứng lùi vào vỉa hè chừng này
+ASSUMED_ROADSIDE_M = 2.5  # bề rộng lề hoặc lane đỗ xe khi catalog không cho
+# Background dọc đường đi của ego: từ chừng này phía trước điểm xuất phát, tới hết quãng nó chạy trong kịch bản.
 FIRST_M, MAX_REACH_M = 8.0, 150.0
 PARKED_GAP_M, BYSTANDER_STEP_M = 1.5, 2.5
 JUNCTION_CLEAR_M = 5.0
 ACTOR_CLEAR_M = 2.0
-# No parked background on the critical pedestrian's side this far before it: the case says whether it is hidden.
+# Không đặt xe đỗ background ở phía của người đi bộ chính trong quãng này trước nó: case mới quyết định nó có bị
+# che khuất hay không.
 CROSSING_CLEAR_M = 15.0
 
 
 def lateral(graph: LaneGraph, point: LaneWaypoint, side: str, what: str, width: float = 0.0,
             run_up: float | None = None) -> float | None:
-    """Sideways distance from the centre of `point`'s lane at which `what` (pedestrian, parked, bystander) stands on
-    `side` (a pedestrian `run_up` metres beyond the edge); None when that edge cannot host it."""
+    """Khoảng cách ngang từ tâm lane của `point` tới chỗ `what` (pedestrian, parked, bystander) đứng ở phía `side`
+    (người đi bộ đứng cách mép `run_up` mét). None khi mép đó không chứa được nó."""
     edge, beyond, beyond_width = graph.road_edge(point, side)
     if what == "parked":
         if not graph.can_park(point, side):
@@ -56,8 +57,8 @@ def lateral(graph: LaneGraph, point: LaneWaypoint, side: str, what: str, width: 
 
 
 def pose(point: LaneWaypoint, side: str, offset: float, *, across: bool) -> Pose:
-    """`offset` metres to `side` of `point` (CARLA: the right of yaw is (-sin, cos)); facing along the lane, or across
-    it towards the road."""
+    """Cách `point` `offset` mét về phía `side` (CARLA: bên phải của yaw là (-sin, cos)). Quay mặt dọc theo lane,
+    hoặc quay ngang về phía mặt đường."""
     yaw = math.radians(point.yaw)
     sign = 1.0 if side == "right" else -1.0
     heading = point.yaw + ((-90.0 if side == "right" else 90.0) if across else 0.0)
@@ -77,7 +78,8 @@ def background(plan: CasePlan, graph: LaneGraph, catalog: CatalogV1, ego: Resolv
     known = blueprints(catalog)
     cars = sorted(item.id for item in catalog.vehicles if kind_of(item) == "car")
     walkers = sorted(item.id for item in catalog.walkers)
-    # Spots taken along the ego's way: (side or None for a lane actor, ds, half length).
+    # Các chỗ đã có người/xe dọc đường đi của ego: (side, hoặc None với actor trên lane; ds; nửa chiều dài; có phải
+    # người đi bộ băng qua đường không).
     taken = []
     for actor in actors:
         found = graph.locate(actor.road_id, actor.lane_id, actor.s)

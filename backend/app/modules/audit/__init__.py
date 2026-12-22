@@ -1,1 +1,1 @@
-"""Append-only administrative audit query surface."""
+"""Giao diện truy vấn audit quản trị, chỉ ghi thêm."""

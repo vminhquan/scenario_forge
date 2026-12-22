@@ -14,15 +14,15 @@ function errorText(reason: unknown, fallback: string) {
 
 type Tab = "profile" | "password";
 
-/** Opened from the avatar above the logout button: display name and password. */
+/** Mở từ avatar phía trên nút đăng xuất: tên hiển thị và mật khẩu. */
 export function AccountDialog({ onClose }: { onClose: () => void }) {
   const { session } = useSession();
   const [tab, setTab] = useState<Tab>("profile");
   const [busy, setBusy] = useState(false);
   if (!session) return null;
-  // Accounts created with Google have no password yet: they set one without a current password.
+  // Tài khoản tạo bằng Google chưa có mật khẩu: họ đặt mật khẩu mà không cần mật khẩu hiện tại.
   const hasPassword = session.user.has_password !== false;
-  // Guests have no real email to sign in with: registering gives them a password.
+  // Khách không có email thật để đăng nhập: đăng ký sẽ cho họ một mật khẩu.
   const guest = session.user.account_status === "GUEST";
   const formId = `account-${tab}`;
 
@@ -46,7 +46,7 @@ export function AccountDialog({ onClose }: { onClose: () => void }) {
         )}
       </div>
       {tab === "profile"
-        // Re-keyed on the saved name, so the field restarts from it after a save.
+        // Key theo tên đã lưu, nên ô nhập bắt đầu lại từ tên đó sau khi lưu.
         ? <ProfileForm key={session.user.display_name ?? ""} id={formId} onBusy={setBusy} />
         : <PasswordForm id={formId} hasPassword={hasPassword} onBusy={setBusy} />}
     </Modal>

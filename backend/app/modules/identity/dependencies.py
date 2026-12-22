@@ -25,7 +25,7 @@ from app.shared.infrastructure.security import decode_access_token
 
 bearer = HTTPBearer(auto_error=False)
 
-# Accounts that may hold a session: guests use the app like members until they register or expire.
+# Các tài khoản được giữ session: khách dùng app như thành viên cho đến khi đăng ký hoặc hết hạn.
 SIGNED_IN_STATUSES = frozenset({AccountStatus.ACTIVE, AccountStatus.GUEST})
 
 
@@ -77,7 +77,7 @@ async def current_user(
 
 
 def project_path_param(project_id: int = Path(ge=1, description="Project the request belongs to")) -> int:
-    """Declared on every project-scoped router (/projects/{project_id}/…) so the id is validated and documented."""
+    """Khai báo trên mọi router theo project (/projects/{project_id}/…) để id được kiểm tra và có trong tài liệu."""
     return project_id
 
 
@@ -87,8 +87,8 @@ async def current_principal(
     session: AsyncSession = Depends(get_session),
 ) -> Principal:
     user, payload = await _authenticated_user(credentials, session)
-    # The project in the URL decides which project the request acts on (membership is checked below);
-    # routes outside /projects/{project_id}/ fall back to the project selected in the token.
+    # Project trong URL quyết định request tác động lên project nào (quyền thành viên được kiểm tra bên dưới).
+    # Các route ngoài /projects/{project_id}/ dùng project đã chọn trong token.
     try:
         project_id = int(request.path_params.get("project_id") or payload["project_id"])
     except (KeyError, TypeError, ValueError) as exc:
@@ -97,15 +97,15 @@ async def current_principal(
 
 
 async def principal_from_token(session: AsyncSession, token: str | None, project_id: int) -> Principal:
-    """Same checks as `current_principal` for callers that cannot send headers (browser WebSockets)."""
+    """Kiểm tra giống `current_principal`, dành cho bên gọi không gửi được header (WebSocket của trình duyệt)."""
     credentials = HTTPAuthorizationCredentials(scheme="Bearer", credentials=token) if token else None
     user, _ = await _authenticated_user(credentials, session)
     return await _project_principal(session, user, project_id)
 
 
 async def _project_principal(session: AsyncSession, user: AuthenticatedUser, project_id: int) -> Principal:
-    # Role and responsibilities are read on every request so admin changes apply immediately,
-    # not when the access token expires.
+    # Role và responsibilities được đọc ở mọi request để thay đổi của admin có hiệu lực ngay,
+    # không phải đợi access token hết hạn.
     row = (
         await session.execute(
             select(ProjectUser, Project.created_by)
@@ -133,7 +133,7 @@ async def _project_principal(session: AsyncSession, user: AuthenticatedUser, pro
 
 
 def ensure_not_guest(actor: AuthenticatedUser | Principal) -> None:
-    """Guests keep to their sandbox: no new projects, members, own Bridge or password."""
+    """Khách chỉ ở trong sandbox: không tạo project, thành viên, Bridge riêng hay mật khẩu."""
     if actor.is_guest:
         raise Forbidden("Tài khoản khách không dùng được tính năng này: hãy đăng ký để tiếp tục", {"reason": "GUEST"})
 
@@ -164,7 +164,7 @@ def to_user_response(user: User) -> UserResponse:
 
 
 def membership_view(project: Project, membership: ProjectUser) -> dict:
-    """Role, responsibilities and effective permissions of one member, for API responses."""
+    """Role, responsibilities và quyền thực tế của một thành viên, dùng cho response của API."""
     responsibilities = membership.responsibilities
     is_owner = project.created_by == membership.user_id
     return {

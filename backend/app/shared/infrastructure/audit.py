@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.shared.infrastructure.models import AuditLog
 
-# Set per HTTP request by the request-id middleware so every audit row can be traced to its request.
+# Middleware request-id gán giá trị này cho mỗi HTTP request. Nhờ đó mỗi dòng audit truy được về request của nó.
 current_request_id: ContextVar[str | None] = ContextVar("current_request_id", default=None)
 
 

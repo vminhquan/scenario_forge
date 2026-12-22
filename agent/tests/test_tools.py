@@ -46,7 +46,7 @@ def test_find_locations_filters_on_what_any_behaviour_may_need():
     assert junction["total_matching"] > 0 and all(item["junction_ahead_m"] <= 50 for item in junction["starts"])
     single = json.loads(tool_result(run, "find_locations", json.dumps({**FIND, "tags": ["single_lane"]})))
     assert all(item["left_lanes_same_direction"] + item["right_lanes_same_direction"] == 0 for item in single["starts"])
-    # The seed orders the answers, so parallel cases are offered different places.
+    # Seed quyết định thứ tự câu trả lời, nên các case chạy song song được đề xuất những vị trí khác nhau.
     other = json.loads(tool_result(tools(seed=9), "find_locations", json.dumps(FIND)))
     assert other["starts"] != every["starts"]
 

@@ -1,18 +1,17 @@
-"""Did a CARLA run play the checked scenario as planned? Measured on the run's trace.v1 at the hazard moment (T0).
+"""Lần chạy CARLA có phát đúng kịch bản đã kiểm tra như plan không? Đo trên trace.v1 của lần chạy tại hazard moment (T0).
 
-As in Euro NCAP, a run counts only while the vehicles keep their planned speeds and gaps up to T0: the ego's mean
-speed over the second before T0, and at T0 the critical actor's speed along the ego's heading and its gap from the
-ego's front to its rear
-along the road the ego then drives (a straight line along its heading cuts a bend short). Off by more than the
-tolerances, the run is no evidence about this scenario either way.
+Giống Euro NCAP, một lần chạy chỉ được tính khi các xe giữ đúng tốc độ và khoảng cách đã plan cho tới T0: tốc độ trung
+bình của ego trong một giây trước T0, và tại T0 là tốc độ của critical actor theo hướng của ego cùng khoảng cách từ đầu
+ego tới đuôi critical actor, đo dọc con đường ego chạy sau đó (đường thẳng theo hướng ego sẽ cắt ngắn khúc cua). Lệch
+quá dung sai thì lần chạy không chứng minh được gì về kịch bản này, theo chiều nào cũng vậy.
 
-A pedestrian walks across the ego's way from T0 on: its own speed counts, the highest over the second after T0 (the
-walker gets going over a few frames).
+Người đi bộ băng ngang đường đi của ego từ T0 trở đi: tính tốc độ của chính nó, lấy giá trị cao nhất trong một giây
+sau T0 (walker cần vài frame để tăng tốc).
 
-Trace times start at the recorder's first sample, a little before ScenarioRunner's first tick: the scenario starts at
-the first sample where the ego drives at least START_SHARE of its planned speed (its controller sets it at once).
-When the recorder starts late, the ego already driving at that sample, the start is moved back by the time it took to
-get there from its planned spawn.
+Thời gian trong trace bắt đầu ở mẫu đầu tiên của recorder, sớm hơn tick đầu tiên của ScenarioRunner một chút: kịch bản
+bắt đầu ở mẫu đầu tiên mà ego chạy được ít nhất START_SHARE tốc độ đã plan (controller của nó đặt tốc độ ngay lập tức).
+Khi recorder bắt đầu muộn, lúc mẫu đó ego đã chạy rồi, thì mốc bắt đầu được lùi lại đúng bằng thời gian ego cần để
+tới đó từ điểm spawn đã plan.
 """
 
 from __future__ import annotations
@@ -29,7 +28,7 @@ from app.scenario.spec import ScenarioPlan
 
 EGO_WINDOW_S = 1.0
 START_SHARE = 0.9
-# A pedestrian must be hit by the ego's front: its centre at most this far behind the ego's front bumper.
+# Người đi bộ phải bị đầu xe ego chạm vào: tâm của nó nằm sau cản trước của ego không quá chừng này.
 FRONT_HIT_M = 1.0
 
 
@@ -43,7 +42,7 @@ def unpack(packed_b64: str | None) -> dict[str, Any] | None:
 
 
 def deviations(plan: ScenarioPlan, trace: dict[str, Any]) -> list[str] | None:
-    """What the run did differently from the plan up to T0 ([] when nothing); None when the trace cannot tell."""
+    """Những gì lần chạy làm khác plan cho tới T0 ([] khi không có gì); None khi trace không đủ để kết luận."""
     actors = trace.get("actors") or {}
     frames = trace.get("frames") or []
     ego = next((key for key, item in actors.items() if item.get("role") in ("hero", "ego", "ego_vehicle")), None)
@@ -76,7 +75,7 @@ def deviations(plan: ScenarioPlan, trace: dict[str, Any]) -> list[str] | None:
         cspeed = max((found[critical][4] for found, t in rows if t0 <= t <= t0 + EGO_WINDOW_S and critical in found),
                      default=cspeed)
     else:
-        # As planned: its speed along the ego's way where it is (a lane change turns part of it sideways).
+        # Như plan: tốc độ của nó dọc đường đi của ego tại chỗ nó đứng (lane change làm một phần tốc độ quay sang ngang).
         cspeed *= math.cos(math.radians(cyaw - way_yaw))
     gap -= (float(actors[ego].get("length") or 0) + float(actors[critical].get("length") or 0)) / 2
     want_gap = plan.metrics.get("hazard_gap_m")
@@ -93,9 +92,9 @@ def deviations(plan: ScenarioPlan, trace: dict[str, Any]) -> list[str] | None:
 
 
 def _late_recorder_s(plan: ScenarioPlan, rows, ego: str, start: float) -> float:
-    """How long the ego had already driven at its speed when the recorder's first sample came: the distance from its
-    planned spawn along its heading at that sample, over its speed (0 when it was still standing there). Seen on
-    CARLA at 100 Hz: 1.0-4.3 m, so T0 came 0.06-0.26 s late and the ego looked up to 1.4 m closer to a slower actor."""
+    """Ego đã chạy ở tốc độ của nó được bao lâu khi recorder lấy mẫu đầu tiên: quãng từ điểm spawn đã plan theo hướng
+    của nó tại mẫu đó, chia cho tốc độ (0 khi nó vẫn còn đứng đó). Quan sát trên CARLA ở 100 Hz: 1.0-4.3 m, nên T0 đến
+    muộn 0.06-0.26 s và ego trông như gần actor chậm hơn tới 1.4 m."""
     spawn = plan.start_poses.get(plan.ego.id)
     first = next(((found[ego], t) for found, t in rows if ego in found), None)
     if spawn is None or first is None or first[1] != start or plan.ego.speed_kmh <= 0:
@@ -107,8 +106,8 @@ def _late_recorder_s(plan: ScenarioPlan, rows, ego: str, start: float) -> float:
 
 def _front_hit(trace: dict[str, Any], rows, ego: str, critical: str, ego_length: float, t0: float,
                plan: ScenarioPlan) -> list[str]:
-    """A pedestrian hit anywhere but the ego's front (the ego already alongside when it steps in) is no corner case:
-    where it was along the ego at the ego's first contact with it, and how far it had walked in the second after T0."""
+    """Người đi bộ bị chạm ở bất cứ đâu ngoài đầu xe ego (ego đã ở ngang nó khi nó bước vào) thì không phải corner case:
+    trả về vị trí của nó dọc thân ego lúc ego chạm nó lần đầu, và quãng nó đã đi trong một giây sau T0."""
     hit = next((float(event["t"]) for event in trace.get("events") or []
                 if event.get("type") == "collision" and str(event.get("other")) == critical), None)
     if hit is None:
@@ -126,7 +125,7 @@ def _front_hit(trace: dict[str, Any], rows, ego: str, critical: str, ego_length:
     end = next(((row[0][critical][1], row[0][critical][2]) for row in rows if row[1] >= t0 + EGO_WINDOW_S
                 and critical in row[0]), None)
     walked = math.hypot(end[0] - start[0], end[1] - start[1]) if start and end else None
-    # As planned: from standing at T0, up to its speed at WALKER_ACCEL_MPS2.
+    # Như plan: từ đứng yên tại T0, tăng lên tốc độ của nó với WALKER_ACCEL_MPS2.
     run = (plan.metrics.get("hazard_critical_kmh") or 0) / 3.6
     ramp = min(run / WALKER_ACCEL_MPS2, EGO_WINDOW_S)
     planned = WALKER_ACCEL_MPS2 * ramp ** 2 / 2 + run * (EGO_WINDOW_S - ramp)
@@ -135,14 +134,13 @@ def _front_hit(trace: dict[str, Any], rows, ego: str, critical: str, ego_length:
 
 
 def _gap_parts(plan: ScenarioPlan, rows, ego: str, critical: str, start: float, t0: float) -> str:
-    """Where an off gap comes from: how far the ego drove from the scenario start to T0 against the plan, and for an
-    actor placed at a world pose (road edge), where it first appeared against that pose, along and across the ego's
-    heading."""
+    """Khoảng cách bị lệch đến từ đâu: ego đã chạy bao xa từ lúc kịch bản bắt đầu tới T0 so với plan, và với actor đặt
+    theo pose world (ở mép đường) thì nó xuất hiện lần đầu ở đâu so với pose đó, theo chiều dọc và chiều ngang hướng
+    của ego."""
     driven = [found[ego] for found, t in rows if start <= t <= t0 and ego in found]
     planned = plan.ego.speed_kmh / 3.6 * (t0 - start)
-    actual = sum(math.hypot(b[1] - a[1], b[2] - a[2]) for a, b in zip(driven, driven[1:]))
-    before = [found[ego] for found, t in rows if t <= start and ego in found]
-    early = sum(math.hypot(b[1] - a[1], b[2] - a[2]) for a, b in zip(before, before[1:]))
+    actual = _length(driven)
+    early = _length([found[ego] for found, t in rows if t <= start and ego in found])
     parts = [f"ego chạy {actual:.1f} m từ lúc bắt đầu tới T0, kế hoạch {planned:.1f} m; trước lúc bắt đầu (chưa đạt "
              f"{START_SHARE:.0%} tốc độ) đã chạy {early:.1f} m"]
     spawn = plan.start_poses.get(plan.ego.id)
@@ -162,9 +160,14 @@ def _gap_parts(plan: ScenarioPlan, rows, ego: str, critical: str, start: float, 
     return " (" + "; ".join(parts) + ")"
 
 
+def _length(poses: list) -> float:
+    """Tổng quãng đường nối các pose liên tiếp (m)."""
+    return sum(math.hypot(b[1] - a[1], b[2] - a[2]) for a, b in zip(poses, poses[1:]))
+
+
 def _along_ego_path(poses: list[list[float]], x: float, y: float) -> tuple[float, float]:
-    """(distance the ego drives from poses[0] until (x, y) is abreast of it, i.e. no longer ahead along its heading;
-    the ego's yaw there). When the trace ends first, the rest is measured straight ahead from the last pose."""
+    """(quãng ego chạy từ poses[0] cho tới khi (x, y) ngang hàng với nó, tức là không còn ở phía trước theo hướng của
+    nó; yaw của ego tại đó). Khi trace kết thúc trước, phần còn lại được đo thẳng về phía trước từ pose cuối."""
     driven = 0.0
     for index, (_, ex, ey, eyaw, _) in enumerate(poses):
         ahead = (x - ex) * math.cos(math.radians(eyaw)) + (y - ey) * math.sin(math.radians(eyaw))

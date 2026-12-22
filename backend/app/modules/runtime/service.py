@@ -1,4 +1,4 @@
-"""Project runtime mode and the shared CARLA machine (docs/07-bridge-va-chay-kich-ban.md)."""
+"""Runtime mode của project và máy CARLA dùng chung (docs/07-bridge-va-chay-kich-ban.md)."""
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -36,7 +36,7 @@ async def shared_bridge(session: AsyncSession) -> Bridge | None:
 
 
 def unfinished_shared_runs():
-    """SHARED runs with test cases left, oldest first: the global queue of the shared machine."""
+    """Các run SHARED còn test case chưa chạy, cũ nhất trước: hàng đợi chung của máy dùng chung."""
     return (
         select(TestSuiteRun)
         .where(
@@ -52,7 +52,7 @@ async def shared_queue_ids(session: AsyncSession) -> list[int]:
 
 
 async def shared_maps(session: AsyncSession) -> list[dict[str, Any]]:
-    """Newest snapshot per map synced by the shared machine."""
+    """Snapshot mới nhất của từng map do máy dùng chung đồng bộ."""
     rows = (
         await session.scalars(
             select(CarlaCatalogSnapshot)
@@ -85,7 +85,7 @@ async def shared_status(session: AsyncSession, *, with_maps: bool = True) -> dic
 
 
 async def publish_shared_status(session: AsyncSession) -> None:
-    """Every page of a SHARED project hears when the shared machine goes on/offline or its queue moves."""
+    """Mọi trang của project SHARED được báo khi máy dùng chung online/offline hoặc hàng đợi của nó dịch chuyển."""
     status = await shared_status(session, with_maps=False)
     message = {"type": "shared.status", **{key: status[key] for key in ("online", "carla_reachable", "queue_length")}}
     project_ids = (await session.scalars(select(Project.id).where(Project.runtime_mode == RuntimeMode.SHARED, Project.deleted_at.is_(None)))).all()
@@ -103,14 +103,14 @@ async def runs_requested_last_hour(session: AsyncSession, user_id: int) -> int:
     ) or 0
 
 
-# ---------------------------------------------------------------- switching
+# ---------------------------------------------------------------- chuyển chế độ
 
 
 @dataclass
 class SwitchResult:
     mode: RuntimeMode
     previous: RuntimeMode | None
-    # (run id, Bridge running it) for every run cancelled: the Bridge gets run.cancel.
+    # (run id, Bridge đang chạy nó) cho mọi run bị huỷ: Bridge đó nhận run.cancel.
     cancelled: list[tuple[int, int | None]] = field(default_factory=list)
     cancelled_jobs: int = 0
     revoked: BridgeConnection | None = None
@@ -118,7 +118,7 @@ class SwitchResult:
 
 def _unfinished_runs(project_id: int, mode: RuntimeMode):
     target = TestSuiteRun.target == mode
-    if mode is RuntimeMode.OWN:  # runs made before target existed
+    if mode is RuntimeMode.OWN:  # run tạo từ trước khi có cột target
         target = target | (TestSuiteRun.target.is_(None) & TestSuiteRun.bridge_connection_id.is_not(None))
     return select(TestSuiteRun).where(
         TestSuiteRun.project_id == project_id, target,
@@ -141,8 +141,8 @@ async def switch_preview(session: AsyncSession, project: Project, mode: RuntimeM
 
 
 async def switch_mode(session: AsyncSession, project: Project, mode: RuntimeMode, actor_user_id: int | None) -> SwitchResult:
-    """Turns `mode` on and the other one off: every unfinished run of the old mode is cancelled, and leaving OWN
-    revokes the project's Bridge connection. The caller commits, then calls `announce_switch`."""
+    """Bật `mode` và tắt chế độ còn lại: mọi run chưa xong của chế độ cũ bị huỷ, và rời OWN thì thu hồi
+    connection Bridge của project. Bên gọi commit, rồi gọi `announce_switch`."""
     result = SwitchResult(mode=mode, previous=project.runtime_mode)
     if project.runtime_mode is mode:
         return result
@@ -178,7 +178,7 @@ async def switch_mode(session: AsyncSession, project: Project, mode: RuntimeMode
 
 
 async def announce_switch(session: AsyncSession, project_id: int, result: SwitchResult) -> None:
-    """After commit: stop the cancelled runs on their Bridge and tell the project's pages."""
+    """Sau commit: dừng các run đã huỷ trên Bridge của chúng và báo cho các trang của project."""
     if result.previous is result.mode:
         return
     for run_id, bridge_id in result.cancelled:
@@ -193,7 +193,7 @@ async def announce_switch(session: AsyncSession, project_id: int, result: Switch
         project_id, {"type": "runtime.changed", "mode": result.mode.value, "cancelled_runs": [run_id for run_id, _ in result.cancelled]}
     )
     if any(bridge_id is not None for _, bridge_id in result.cancelled) and result.previous is RuntimeMode.SHARED:
-        # The shared machine's queue moved: the next run goes out and every SHARED page sees the new length.
+        # Hàng đợi của máy dùng chung đã dịch chuyển: gửi run kế tiếp và mọi trang SHARED thấy độ dài mới.
         from app.modules.bridge.runs import dispatch_shared
 
         await dispatch_shared()

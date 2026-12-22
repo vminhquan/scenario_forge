@@ -1,4 +1,4 @@
-"""HTTP calls to the Scenario Forge backend (pairing, catalog upload, run traces)."""
+"""Các lệnh gọi HTTP tới backend Scenario Forge: pair, gửi catalog, gửi trace của run."""
 from __future__ import annotations
 
 import gzip
@@ -47,7 +47,7 @@ def _headers(token: str | None) -> dict[str, str]:
 
 
 def pair(server: str, code: str, *, token: str | None, name: str, hostname: str, os: str, carla: CarlaProbe) -> dict:
-    """Redeems the 6-digit OTP. Returns {bridge_uid, device_token | None, connection{...}}."""
+    """Dùng mã OTP 6 số. Trả về {bridge_uid, device_token | None, connection{...}}."""
     payload = {"code": code, "name": name, "hostname": hostname, "os": os, "bridge_version": __version__, "carla": carla.payload()}
     try:
         response = httpx.post(f"{server.rstrip('/')}/bridge/pair", json=payload, headers=_headers(token), timeout=15)
@@ -68,7 +68,7 @@ def unpair(server: str, token: str, connection_uid: str) -> None:
 
 
 RETRY_DELAYS_S = (2, 5, 15)
-# Render / proxies answer these while an instance restarts or deploys: worth another try.
+# Render và proxy trả các mã này khi instance đang khởi động lại hoặc deploy: nên thử lại.
 RETRY_STATUS = {500, 502, 503, 504}
 
 
@@ -81,10 +81,11 @@ def upload_catalog(
     *,
     on_retry: Callable[[int, float, str], None] | None = None,
 ) -> dict:
-    """Sends one map's catalog.v1 (gzip) to the project of `connection_uid`. Returns {snapshot_id, map_name, created}.
-    `connection_uid` None (shared bridge, `sync --shared`): the field is left out and the backend stores a DEFAULT snapshot.
+    """Gửi catalog.v1 (gzip) của một map tới project của `connection_uid`. Trả về {snapshot_id, map_name, created}.
 
-    Network errors and 5xx are retried: the backend dedupes snapshots by content hash, so a repeat is harmless.
+    `connection_uid` là None (bridge shared, `sync --shared`): bỏ trường này, backend lưu một snapshot DEFAULT.
+
+    Lỗi mạng và 5xx được thử lại. Backend gộp snapshot trùng theo hash nội dung, nên gửi lặp không gây hại.
     """
     payload = {"request_id": request_id, "catalog": catalog}
     if connection_uid is not None:
@@ -100,7 +101,7 @@ def upload_catalog(
             headers["Content-Encoding"] = "gzip"
         problem: str
         try:
-            # A big map can still be a few MB: allow time on slow uplinks.
+            # Map lớn vẫn có thể vài MB: cho đủ thời gian khi đường lên chậm.
             response = httpx.post(f"{server.rstrip('/')}/bridge/catalog", content=compressed if use_gzip else body, headers=headers, timeout=180)
         except httpx.TransportError as exc:
             problem = str(exc) or exc.__class__.__name__
@@ -108,7 +109,7 @@ def upload_catalog(
             if response.status_code in (200, 201):
                 return response.json()
             message = _error_message(response)
-            # A backend older than the gzip support cannot parse the body: send it plain once.
+            # Backend cũ hơn bản hỗ trợ gzip không đọc được body: gửi lại một lần không nén.
             if use_gzip and response.status_code == 422 and "invalid catalog upload" in message.lower():
                 use_gzip = False
                 attempt -= 1
@@ -124,8 +125,9 @@ def upload_catalog(
         time.sleep(delay)
 
 
-# POST /bridge/runs/{run_id}/cases/{test_case_id}/trace answers 409 RESULT_NOT_READY until the backend has stored the
-# job.completed sent just before: retried TRACE_RETRIES times, TRACE_RETRY_DELAY_S apart (docs/07-bridge-va-chay-kich-ban.md).
+# POST /bridge/runs/{run_id}/cases/{test_case_id}/trace trả 409 RESULT_NOT_READY cho tới khi backend lưu xong
+# job.completed vừa gửi trước đó. Thử lại TRACE_RETRIES lần, cách nhau TRACE_RETRY_DELAY_S
+# (docs/07-bridge-va-chay-kich-ban.md).
 TRACE_RETRIES = 5
 TRACE_RETRY_DELAY_S = 3
 
@@ -139,9 +141,9 @@ def upload_trace(
     *,
     on_retry: Callable[[int, float, str], None] | None = None,
 ) -> dict:
-    """Sends one test case's trace.v1 (already gzip-compressed JSON). Returns {"stored": true}; a repeat is idempotent.
+    """Gửi trace.v1 của một test case (JSON đã nén gzip). Trả về {"stored": true}. Gửi lặp vẫn cho cùng kết quả.
 
-    409 (result not stored yet), 5xx and network errors are retried; other errors raise BridgeApiError at once.
+    409 (kết quả chưa lưu), 5xx và lỗi mạng được thử lại. Lỗi khác ném BridgeApiError ngay.
     """
     url = f"{server.rstrip('/')}/bridge/runs/{run_id}/cases/{test_case_id}/trace"
     headers = {**_headers(token), "Content-Type": "application/json", "Content-Encoding": "gzip"}

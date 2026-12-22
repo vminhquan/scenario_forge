@@ -47,17 +47,17 @@ settings = get_settings()
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    # Builder runs live in this process: sessions left GENERATING by a previous process can never finish.
+    # Builder chạy trong chính process này: session còn GENERATING từ process trước sẽ không bao giờ xong.
     try:
         await fail_interrupted_sessions()
-    except Exception:  # noqa: BLE001 - e.g. migrations not applied yet; never block startup
+    except Exception:  # noqa: BLE001 - ví dụ migration chưa chạy; không bao giờ chặn khởi động
         pass
-    # Search texts follow the current format (new fields re-embed only the cases whose text changed).
+    # Văn bản tìm kiếm theo định dạng hiện tại (trường mới chỉ embed lại các case có văn bản đổi).
     try:
         await refresh_search_documents()
-    except Exception:  # noqa: BLE001 - never block startup
+    except Exception:  # noqa: BLE001 - không bao giờ chặn khởi động
         logging.getLogger(__name__).exception("Refreshing search documents failed")
-    # Relay between backend processes (Bridge sockets, live page events) and Simulator Runner upkeep.
+    # Relay giữa các process backend (socket Bridge, sự kiện trang live) và bảo trì Simulator Runner.
     await hub.start(settings.database_url)
     maintenance = asyncio.create_task(maintenance_loop())
     embeddings = asyncio.create_task(embedding_loop())
@@ -75,7 +75,7 @@ app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origin_list, allo
 
 @app.middleware("http")
 async def request_id(request: Request, call_next):
-    # audit_logs.request_id is String(64); never trust client-supplied length.
+    # audit_logs.request_id là String(64); không tin độ dài do client gửi.
     request.state.request_id = (request.headers.get("X-Request-ID") or "").strip()[:64] or secrets.token_hex(16)
     token = current_request_id.set(request.state.request_id)
     try:
@@ -93,7 +93,7 @@ async def domain_error_handler(request: Request, exc: DomainError) -> JSONRespon
 
 @app.exception_handler(IntegrityError)
 async def integrity_error_handler(request: Request, exc: IntegrityError) -> JSONResponse:
-    # Concurrent inserts racing on unique constraints (email, tag name, ...) are conflicts, not server errors.
+    # Insert đồng thời đụng unique constraint (email, tên tag, ...) là xung đột, không phải lỗi server.
     return JSONResponse(status_code=409, content={"error": {"code": "CONFLICT", "message": "The request conflicts with existing data", "details": {}, "request_id": getattr(request.state, "request_id", None)}})
 
 
@@ -107,11 +107,11 @@ async def health_ready() -> dict[str, str]:
     return {"status": "ready"}
 
 
-# Account, project list/administration, the Bridge device endpoints and agent's catalog reads are not inside one project.
+# Tài khoản, danh sách/quản trị project, endpoint thiết bị Bridge và các lần agent đọc catalog không thuộc một project.
 for router in (auth_router, project_router, bridge_public_router, catalog_internal_router, llm_router):
     app.include_router(router, prefix=settings.api_prefix)
 
-# Everything else belongs to one project: /api/v1/projects/{project_id}/…
+# Mọi thứ khác thuộc một project: /api/v1/projects/{project_id}/…
 PROJECT_SCOPED_ROUTERS = (
     testcase_router, decisions_router, rag_search_router, testsuite_router, suite_runs_router,
     execution_router, storage_router, audit_router, dashboard_router, catalog_router, generation_router,

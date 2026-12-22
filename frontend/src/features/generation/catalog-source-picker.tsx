@@ -21,7 +21,7 @@ export function snapshotStats(item: CatalogSnapshot) {
   return `${item.spawn_point_count} điểm xuất phát · ${item.waypoint_count} điểm làn đường · ${item.vehicle_count} loại xe · ${item.walker_count} người đi bộ`;
 }
 
-/** Upload of the user's own CARLA data: the zipped export folder or a catalog .json. */
+/** Tải lên dữ liệu CARLA của chính người dùng: thư mục export đã nén zip hoặc file catalog .json. */
 export function ImportCatalogDialog({ onClose, onImported }: { onClose: () => void; onImported: (snapshot: CatalogSnapshot) => void }) {
   const { session } = useSession();
   const [file, setFile] = useState<File | null>(null);
@@ -101,7 +101,7 @@ export function ImportCatalogDialog({ onClose, onImported }: { onClose: () => vo
 
 type Choice = "DEFAULT" | "MINE";
 
-/** Step 1 of generation: pick the CARLA data the Agent grounds the scenario on. */
+/** Bước 1 khi sinh kịch bản: chọn dữ liệu CARLA mà Agent dựa vào để dựng kịch bản. */
 export function CatalogSourcePicker({
   snapshots,
   selectedId,

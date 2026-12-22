@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { api, ApiError, AuthProviders, Session } from "@/lib/api";
 
-/** The 6-digit code from the email; keeps digits only so a pasted "123 456" works. */
+/** Mã 6 chữ số trong email. Chỉ giữ chữ số để dán "123 456" vẫn được. */
 export function CodeInput({ value, onChange }: { value: string; onChange: (value: string) => void }) {
   return (
     <input
@@ -23,7 +23,7 @@ export function CodeInput({ value, onChange }: { value: string; onChange: (value
   );
 }
 
-/** "Gửi lại mã" disabled while the backend's resend cooldown runs. */
+/** Nút "Gửi lại mã" bị khoá trong thời gian chờ gửi lại của backend. */
 export function ResendCode({ seconds, onResend }: { seconds: number; onResend: () => Promise<void> }) {
   const [left, setLeft] = useState(seconds);
   const [busy, setBusy] = useState(false);
@@ -67,7 +67,7 @@ function loadGoogleScript() {
   return gisLoading;
 }
 
-/** Sign-in options the backend offers (Google, guest); null while loading or unreachable. */
+/** Các cách đăng nhập mà backend hỗ trợ (Google, khách). Là null khi đang tải hoặc không gọi được backend. */
 export function useAuthProviders() {
   const [providers, setProviders] = useState<AuthProviders | null>(null);
   useEffect(() => {
@@ -76,14 +76,14 @@ export function useAuthProviders() {
   return providers;
 }
 
-/** "Sign in with Google" (Google Identity Services); hidden while the backend has no GOOGLE_CLIENT_ID.
- * `guestToken`: the signed-in guest becomes this Google account and keeps its sandbox. */
+/** Nút "Sign in with Google" (Google Identity Services). Ẩn khi backend chưa có GOOGLE_CLIENT_ID.
+ * `guestToken`: tài khoản khách đang đăng nhập trở thành tài khoản Google này và giữ sandbox của mình. */
 export function GoogleButton({ text, clientId, guestToken, onSession, onError }: {
   text: "signin_with" | "signup_with"; clientId: string | null | undefined; guestToken?: string;
   onSession: (session: Session) => void; onError: (message: string) => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
-  // Latest callbacks without re-rendering Google's button on every parent render.
+  // Giữ callback mới nhất mà không render lại nút của Google mỗi lần component cha render.
   const handlers = useRef({ onSession, onError, guestToken });
   useEffect(() => { handlers.current = { onSession, onError, guestToken }; });
 

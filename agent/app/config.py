@@ -21,22 +21,23 @@ class Settings(BaseSettings):
         validation_alias="OPENAI_API_KEY",
     )
     agent_api_key: SecretStr | None = Field(default=None, validation_alias="AGENT_API_KEY")
-    # Backend base URL (e.g. http://backend:8000) for the catalog tool calls and the save; required to generate.
+    # Base URL của Backend (vd. http://backend:8000) cho các lệnh gọi tool catalog và bước lưu; bắt buộc để sinh scenario.
     backend_url: str | None = Field(default=None, validation_alias="BACKEND_URL")
     model_name: str = Field(
         default="gpt-4o-mini",
         validation_alias="AGENT_MODEL_NAME",
     )
-    # Run log (app.logs): INFO shows every turn, tool call and result; DEBUG adds the system prompt and the XOSC.
+    # Log của lượt chạy (app.logs): INFO ghi mọi lượt, lệnh gọi tool và kết quả; DEBUG thêm system prompt và XOSC.
     log_level: str = Field(default="INFO", validation_alias="AGENT_LOG_LEVEL")
-    # Longest text logged for one value; 0 logs tool results and arguments in full.
+    # Độ dài tối đa của văn bản ghi log cho một giá trị; 0 thì ghi đầy đủ kết quả và tham số của tool.
     log_max_chars: int = Field(default=4000, ge=0, validation_alias="AGENT_LOG_MAX_CHARS")
-    # Bridges dial /v1/bridge/ws with a token the Backend signs with this secret; empty: no Bridge can connect.
+    # Bridge gọi vào /v1/bridge/ws bằng token do Backend ký với secret này; để trống thì không Bridge nào kết nối được.
     bridge_agent_secret: SecretStr | None = Field(default=None, validation_alias="BRIDGE_AGENT_SECRET")
-    # A valid scenario also runs on the project's Bridge CARLA with the no-brain ego, which must collide.
-    # off: never; optional: skipped when no verdict comes back (Bridge away, CARLA down); required: then the run fails.
+    # Scenario hợp lệ còn được chạy trên CARLA của Bridge thuộc project, với ego không có "não"; ego này phải va chạm.
+    # off: không bao giờ chạy; optional: bỏ qua khi không có verdict trả về (Bridge vắng, CARLA sập);
+    # required: khi đó lượt chạy thất bại.
     carla_validation: Literal["off", "optional", "required"] = Field(default="optional", validation_alias="AGENT_CARLA_VALIDATION")
-    # Limit of one ScenarioRunner run on the Bridge (seconds); agent waits a minute longer for the queue and map load.
+    # Giới hạn thời gian của một lần chạy ScenarioRunner trên Bridge (giây); agent chờ thêm một phút cho hàng đợi và việc tải map.
     carla_validation_timeout_s: float = Field(default=120, gt=0, validation_alias="AGENT_CARLA_VALIDATION_TIMEOUT_S")
 
 

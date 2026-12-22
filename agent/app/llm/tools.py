@@ -1,14 +1,13 @@
-"""Tools of the composing LLM node. None of them contains an LLM, and none is tied to one kind of scenario.
+"""Các tool của node LLM soạn scenario. Không tool nào chứa LLM, và không tool nào gắn với một loại scenario.
 
-- find_locations: where the ego can start, filtered by what any behaviour may need (road kind, a neighbouring lane on
-  a side and how far it continues, a junction ahead, path length).
-- describe_location: the ego's way around a position, on the same ds_m axis the actors use: lanes on each side,
-  junctions, markings. Enough to place any actor on a real lane.
-Both are answered from the lane graph of the snapshot the run received, so they cost no Backend round trip.
+- find_locations: ego có thể xuất phát ở đâu, lọc theo những gì một behaviour bất kỳ có thể cần (loại đường, lane
+  bên cạnh ở một phía và lane đó còn kéo dài bao xa, nút giao phía trước, chiều dài quãng đường).
+- describe_location: đường đi của ego quanh một vị trí, trên cùng trục ds_m mà actor dùng: lane ở mỗi bên, nút giao,
+  vạch kẻ đường. Đủ để đặt bất kỳ actor nào lên một lane có thật.
+Cả hai đều trả lời từ lane graph của snapshot mà run nhận được, nên không tốn lượt gọi Backend nào.
 
-``submit_scenario`` (a ScenarioSpec) is how the LLM says it has enough information: the graph routes it to
-``build_xosc``, which checks it by simulation and renders the XOSC. Whether the prompt can be built at all was decided
-by the planner before this loop.
+``submit_scenario`` (một ScenarioSpec) là cách LLM báo đã đủ thông tin: graph chuyển nó tới ``build_xosc``, nơi
+kiểm tra bằng mô phỏng và render XOSC. Prompt có dựng được hay không đã do planner quyết định trước vòng lặp này.
 """
 
 from __future__ import annotations
@@ -24,7 +23,7 @@ from app.scenario.spec import ScenarioSpec
 from openai import pydantic_function_tool
 from pydantic import BaseModel, Field, ValidationError
 
-# Fields are all required with null meaning "not set": the API's strict tool schema does not allow defaults.
+# Mọi field đều bắt buộc, null nghĩa là "không đặt": tool schema strict của API không cho phép giá trị mặc định.
 
 SUBMIT_TOOL = "submit_scenario"
 LocationTag = Literal["straight", "gentle_curve", "curve", "junction_approach", "intersection_4way_approach",
@@ -77,7 +76,7 @@ class ToolError(RuntimeError):
 
 
 class CatalogApi:
-    """The Backend's internal endpoint for the Agent: the scenario save."""
+    """Endpoint nội bộ của Backend dành cho Agent: lưu scenario."""
 
     def __init__(self, base_url: str, api_key: str | None, *, timeout: float = 10.0, client: httpx.Client | None = None):
         headers = {"X-API-Key": api_key} if api_key else {}
@@ -110,7 +109,7 @@ def _arguments(model: type[BaseModel], arguments: str) -> BaseModel:
 
 
 class CatalogTools:
-    """Runs the map questions of this run on the lane graphs of the selected snapshots."""
+    """Trả lời các câu hỏi về bản đồ của run này trên lane graph của các snapshot đã chọn."""
 
     def __init__(self, refs: list[SnapshotRef], *, seed: int | None = None, graphs: dict[str, LaneGraph] | None = None):
         self._seed, self._graphs = seed, graphs or {}
@@ -143,7 +142,7 @@ class CatalogTools:
 
 
 def tool_result(tools: CatalogTools, name: str, arguments: str) -> str:
-    """JSON for the tool message; failures are reported to the model instead of aborting the generation."""
+    """JSON cho tool message. Lỗi được báo lại cho model thay vì hủy cả lần sinh scenario."""
     try:
         result = tools.run(name, arguments)
     except ToolError as exc:

@@ -10,14 +10,14 @@ const ACTOR_COLORS: Record<string, string> = {
 
 type Point = { x: number; y: number };
 
-/** Only the old Agent's grounding places every entity; agent sends {map_name, site_id, ego: {blueprint}}. */
+/** Chỉ grounding của Agent cũ mới đặt vị trí cho mọi entity; agent gửi {map_name, site_id, ego: {blueprint}}. */
 export function hasPlacedEntities(grounding: Grounding | null | undefined): grounding is Grounding {
   const placed = (entity: unknown) =>
     !!entity && typeof (entity as PlacedEntity).x === "number" && typeof (entity as PlacedEntity).y === "number";
   return !!grounding && placed(grounding.ego) && Array.isArray(grounding.actors) && grounding.actors.every(placed);
 }
 
-/** Top-down sketch in the ego frame (ego at the bottom, driving up). CARLA is left-handed: +y is to the right. */
+/** Sơ đồ nhìn từ trên xuống trong hệ toạ độ của ego (ego ở dưới, chạy lên trên). CARLA dùng hệ tay trái: +y hướng sang phải. */
 export function ScenePreview({ grounding }: { grounding: Grounding }) {
   const { ego } = grounding;
   const yaw = (ego.yaw_deg * Math.PI) / 180;
@@ -28,6 +28,7 @@ export function ScenePreview({ grounding }: { grounding: Grounding }) {
     const dy = p.y - ego.y;
     return { x: dx * right.x + dy * right.y, y: -(dx * fwd.x + dy * fwd.y) };
   };
+  const colorOf = (entity: PlacedEntity) => (entity === ego ? "var(--blue)" : ACTOR_COLORS[entity.actor_type] ?? "var(--muted)");
   const entities: PlacedEntity[] = [ego, ...grounding.actors];
   const points = entities.flatMap((entity) => [entity, ...(entity.preview_waypoints ?? [])].map(toLocal));
   const minX = Math.min(-12, ...points.map((p) => p.x)) - 6;
@@ -44,12 +45,12 @@ export function ScenePreview({ grounding }: { grounding: Grounding }) {
         {entities.map((entity) => {
           const path = (entity.preview_waypoints ?? []).map(toLocal);
           if (path.length < 2) return null;
-          return <polyline key={`${entity.entity_name}-path`} points={path.map((p) => `${p.x},${p.y}`).join(" ")} className="scene-path" stroke={entity === ego ? "var(--blue)" : ACTOR_COLORS[entity.actor_type] ?? "var(--muted)"} />;
+          return <polyline key={`${entity.entity_name}-path`} points={path.map((p) => `${p.x},${p.y}`).join(" ")} className="scene-path" stroke={colorOf(entity)} />;
         })}
         {entities.map((entity) => {
           const p = toLocal(entity);
           const heading = entity.yaw_deg - ego.yaw_deg;
-          const color = entity === ego ? "var(--blue)" : ACTOR_COLORS[entity.actor_type] ?? "var(--muted)";
+          const color = colorOf(entity);
           const walker = entity.actor_type === "pedestrian";
           return (
             <g key={entity.entity_name} transform={`translate(${p.x} ${p.y}) rotate(${heading})`}>

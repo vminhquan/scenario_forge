@@ -1,4 +1,4 @@
-"""Start up page: which runtime the project uses — the shared CARLA machine or the user's own (docs/07-bridge-va-chay-kich-ban.md)."""
+"""Trang Start up: project dùng runtime nào — máy CARLA dùng chung hay máy riêng của user (docs/07-bridge-va-chay-kich-ban.md)."""
 from __future__ import annotations
 
 from typing import Any, Literal
@@ -39,7 +39,7 @@ async def preview_switch(
     actor: Principal = Depends(require("testcase:read")),
     session: AsyncSession = Depends(get_session),
 ) -> dict[str, Any]:
-    """What switching would stop: unfinished runs of the current mode, and the paired Bridge when leaving OWN."""
+    """Những gì sẽ bị dừng khi chuyển: các run chưa xong của chế độ hiện tại, và Bridge đã pair khi rời OWN."""
     return await switch_preview(session, await _project(session, actor.project_id), RuntimeMode(mode))
 
 
@@ -50,7 +50,7 @@ async def put_runtime(
     session: AsyncSession = Depends(get_session),
 ) -> dict[str, Any]:
     if body.mode == "OWN":
-        # Guests run on the shared CARLA machine only.
+        # Guest chỉ chạy trên máy CARLA dùng chung.
         ensure_not_guest(actor)
     project = await _project(session, actor.project_id, locked=True)
     result = await switch_mode(session, project, RuntimeMode(body.mode), actor.id)

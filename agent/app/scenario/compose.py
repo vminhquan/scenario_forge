@@ -1,9 +1,9 @@
-"""A default structure for a case plan, used when the composing LLM ran out of attempts.
+"""Cấu trúc mặc định cho một case plan, dùng khi LLM soạn kịch bản đã hết số lần thử.
 
-Each behaviour's recipe (app.scenario.plan.BEHAVIOURS) as actors and actions, with rough numbers; the solver then
-finds the numbers that pass the checks at each place on the map that has what the plan needs. The plan stays the
-same (actor kinds, behaviour, side, road, ego speed, weather): only who stands where and when they move is written
-here instead of by the LLM.
+Recipe của từng behaviour (app.scenario.plan.BEHAVIOURS) được viết thành actor và action, với các con số ước chừng.
+Sau đó solver tìm những con số qua được các bước kiểm tra, tại từng chỗ trên map có đủ thứ plan cần. Plan giữ nguyên
+(loại actor, behaviour, side, road, tốc độ ego, thời tiết): chỉ có việc ai đứng ở đâu và khi nào di chuyển là do
+module này viết thay cho LLM.
 """
 
 from __future__ import annotations
@@ -32,13 +32,13 @@ def _action(actor: str, at: float, kind: str, **values) -> ActionSpec:
 
 
 def _lane_change_s(kind: str) -> float:
-    return math.ceil(LANE_WIDTH_M / LIMITS[kind].max_lateral_mps * 13) / 10  # 30 % above the shortest
+    return math.ceil(LANE_WIDTH_M / LIMITS[kind].max_lateral_mps * 13) / 10  # dài hơn mức ngắn nhất 30 %
 
 
 def structure(plan: CasePlan, request: GenerationRequest, snapshot: SelectedSnapshot, start: StartLane, side: int,
               rng: random.Random) -> ScenarioSpec | None:
-    """The plan's behaviour as actors and actions at `start`; `side` is the next lane used (+1 left, -1 right), or the
-    road edge a pedestrian stands at."""
+    """Behaviour của plan dưới dạng actor và action tại `start`. `side` là lane bên cạnh được dùng (+1 trái, -1 phải),
+    hoặc mép đường nơi người đi bộ đứng."""
     by_kind: dict[str, list[str]] = {}
     for blueprint in sorted(blueprints(snapshot.catalog).values(), key=lambda item: item.id):
         if (kind := kind_of(blueprint)) is not None:
@@ -112,12 +112,12 @@ def structure(plan: CasePlan, request: GenerationRequest, snapshot: SelectedSnap
             if not by_kind.get(parked):
                 return None
             add(f"{parked}2", parked, 0, ds, 0.0, road_edge=edge)
-            ds += LIMITS[parked].length_m / 2 + 1.0  # just beyond the parked vehicle's front
+            ds += LIMITS[parked].length_m / 2 + 1.0  # ngay phía trước đầu xe đỗ
         add(critical, kind, 0, ds, 0.0, road_edge=edge)
         actions.append(_action(critical, 2.0, "speed", target_speed_kmh=plan.critical_speed_kmh or 10.0))
     else:
         return None
-    # Supporting vehicles the plan still lists: in the other next lane when there is one, falling back behind.
+    # Các xe phụ mà plan vẫn còn liệt kê: đặt ở lane bên cạnh phía kia nếu có, lùi dần về phía sau.
     for number, extra in enumerate(supports, start=len(actors) + 1):
         if not by_kind.get(extra):
             return None
@@ -145,7 +145,8 @@ def _sides(plan: CasePlan, graph: LaneGraph, start: StartLane) -> list[int]:
 
 def compose(request: GenerationRequest, snapshot: SelectedSnapshot, graph: LaneGraph, *,
             time_limit_s: float = TIME_LIMIT_S) -> Iterator[tuple[ScenarioSpec, list[str]]]:
-    """Valid scenarios of the plan's default structure, one per place, best first: (spec, what was decided)."""
+    """Các kịch bản hợp lệ theo cấu trúc mặc định của plan, mỗi chỗ một kịch bản, tốt nhất trước: (spec, những gì đã
+    quyết định)."""
     plan = request.case_plan
     ctx = Context(request, snapshot, graph, time.perf_counter() + time_limit_s)
     rng = random.Random(f"{request.seed}:{plan.case_no}:{plan.behaviour}")

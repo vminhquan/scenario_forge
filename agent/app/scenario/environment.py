@@ -1,6 +1,6 @@
-"""CARLA weather presets as conditions, lighting and hour, and the road friction of a surface.
+"""Weather preset của CARLA quy ra điều kiện thời tiết, ánh sáng và giờ, cùng hệ số ma sát của mặt đường.
 
-The preset name is CARLA's; conditions and the hour are read from it (e.g. HardRainNight: rain, night, 22 h).
+Tên preset là của CARLA; điều kiện và giờ được đọc từ tên (ví dụ HardRainNight: rain, night, 22 h).
 """
 
 from __future__ import annotations
@@ -26,7 +26,7 @@ LIGHTING_HOUR = {"day": 12.0, "sunset": 18.0, "night": 22.0}
 class EnvironmentSelection(BaseModel):
     profile_id: str = Field(min_length=1)
     weather_conditions: list[str] = Field(default_factory=list)
-    # The CARLA preset when it is used as is; None when its lighting was replaced (e.g. DustStorm at night).
+    # Preset CARLA khi được dùng nguyên vẹn; None khi ánh sáng của nó đã bị thay (ví dụ DustStorm vào ban đêm).
     weather_preset: str | None = None
     base_preset: str | None = None
     lighting: str | None = None
@@ -36,7 +36,7 @@ class EnvironmentSelection(BaseModel):
 
 
 def preset(name: str) -> Preset | None:
-    """None for "Default" (whatever the map loaded with) and names that say nothing about the weather."""
+    """None cho "Default" (thời tiết sẵn có khi map được nạp) và cho những tên không nói gì về thời tiết."""
     if name == "Default":
         return None
     if name.endswith("Noon") or name == "DustStorm":
@@ -64,7 +64,7 @@ def preset(name: str) -> Preset | None:
 
 
 def environment(name: str, surface: str | None, lighting: str | None = None) -> EnvironmentSelection | None:
-    """The preset's weather, at the preset's light or at `lighting` (the XOSC sets weather and time of day itself)."""
+    """Thời tiết của preset, với ánh sáng của preset hoặc theo `lighting` (XOSC tự đặt thời tiết và giờ trong ngày)."""
     found = preset(name)
     if found is None:
         return None

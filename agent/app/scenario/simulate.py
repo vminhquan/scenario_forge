@@ -1,10 +1,11 @@
-"""Kinematic simulation of a composed scenario, assuming the ego does not react.
+"""Mô phỏng động học một kịch bản đã soạn, giả định ego không phản ứng.
 
-The ego keeps its lane and speed (or, to measure the difficulty, brakes at full force from a given time); every other actor follows its own lane and its timed actions (speed changes at a
-rate, lane changes moving linearly to the neighbouring lane). An actor off the lanes (a pedestrian, a parked vehicle)
-moves straight on the way it faces; a pedestrian speeds up or slows down at WALKER_ACCEL_MPS2, as a CARLA walker does whatever the action asks. Each step measures every actor against the ego's way:
-whether it is in the ego's path, the gap along the path, time-to-collision (TTC) and collisions. "The incident
-happens" is then a plain question on these numbers, for any kind of actor or manoeuvre.
+Ego giữ lane và tốc độ (hoặc, để đo độ khó, phanh hết lực từ một thời điểm cho trước). Mỗi actor khác đi theo lane
+của nó và các action hẹn giờ (đổi tốc độ với một gia tốc, đổi lane bằng cách dịch tuyến tính sang lane bên cạnh).
+Actor nằm ngoài lane (người đi bộ, xe đỗ) đi thẳng theo hướng nó quay mặt. Người đi bộ tăng hoặc giảm tốc với
+WALKER_ACCEL_MPS2, giống walker của CARLA dù action yêu cầu gì. Mỗi bước đo từng actor so với đường đi của ego:
+có nằm trên đường đi của ego không, khoảng cách dọc đường đi, time-to-collision (TTC) và va chạm. Câu hỏi
+"sự cố có xảy ra không" khi đó chỉ là một câu hỏi đơn giản trên các số này, cho mọi loại actor hay thao tác.
 """
 
 from __future__ import annotations
@@ -18,13 +19,13 @@ from app.scenario.physics import LIMITS, WALKER_ACCEL_MPS2
 from app.scenario.spec import ActionSpec, ResolvedActor
 
 DT_S = 0.1
-PATH_MARGIN_M = 0.1  # extra lateral clearance still counted as "in the ego's path"
-# A collision that counts for a corner case: the bodies overlap sideways by at least this share of the narrower one's
-# width (a graze at the edge may not happen on CARLA).
+PATH_MARGIN_M = 0.1  # khoảng hở ngang thêm vẫn tính là "trên đường đi của ego"
+# Va chạm được tính cho corner case: hai thân xe chồng lên nhau theo chiều ngang ít nhất bằng tỉ lệ này của bề rộng
+# thân hẹp hơn (một cú quệt ở mép có thể không xảy ra trên CARLA).
 SOLID_OVERLAP_SHARE = 0.3
-# A pedestrian counts as hit (solidly) only by the ego's front: its centre at most this far behind the front bumper.
+# Người đi bộ chỉ tính là bị đâm (chắc chắn) bởi đầu xe ego: tâm của họ nằm sau cản trước tối đa chừng này.
 FRONT_HIT_M = 1.0
-# An actor in the ego's path is "in view" from this bumper gap on.
+# Actor trên đường đi của ego được coi là "trong tầm nhìn" từ khoảng cách cản-cản này trở xuống.
 VIEW_M = 60.0
 
 
@@ -38,11 +39,12 @@ class SimulationError(ValueError):
 class Body:
     actor: ResolvedActor
     path: Path
-    d: float  # distance along `path`
-    v: float  # m/s along the lane
+    d: float  # quãng đường dọc theo `path`
+    v: float  # m/s dọc theo lane
     target_v: float | None = None
     rate: float = 0.0
-    # Lane change in progress: (target path, its distance at start, start time, duration, distance at start).
+    # Lane change đang diễn ra: (path đích, quãng đường trên path đích lúc bắt đầu, thời điểm bắt đầu, thời lượng,
+    # quãng đường lúc bắt đầu).
     change: tuple[Path, float, float, float, float] | None = None
 
     def position(self, t: float) -> tuple[float, float]:
@@ -69,30 +71,30 @@ class Body:
 
 @dataclass
 class Interaction:
-    """One actor measured against the ego over the whole run."""
+    """Số đo của một actor so với ego trong suốt lần chạy."""
 
     in_path_first_s: float | None = None
-    in_view_s: float | None = None  # first time in the ego's path ahead of it, at most VIEW_M away
-    entry_ttc_s: float | None = None  # first finite TTC once in the ego's path
+    in_view_s: float | None = None  # lần đầu ở trên đường đi phía trước ego, cách tối đa VIEW_M
+    entry_ttc_s: float | None = None  # TTC hữu hạn đầu tiên khi đã vào đường đi của ego
     min_ttc_s: float = math.inf
     min_ttc_at_s: float | None = None
     gap_at_min_m: float | None = None
     closing_at_min_kmh: float | None = None
     distance_at_min_m: float | None = None
     collision_at_s: float | None = None
-    solid_collision_at_s: float | None = None  # first collision with at least SOLID_OVERLAP_SHARE sideways overlap
+    solid_collision_at_s: float | None = None  # va chạm đầu tiên có chồng ngang ít nhất SOLID_OVERLAP_SHARE
     min_lateral_m: float = math.inf
-    # Every step, wherever the actor is: (t, gap from the ego's front to the actor's rear along the ego's way (m,
-    # negative once alongside or behind), the actor's speed along that way (m/s)).
-    # (A pedestrian's own speed instead: it walks across the way.)
+    # Mỗi bước, dù actor ở đâu: (t, khoảng cách từ đầu ego đến đuôi actor dọc đường đi của ego (m, âm khi đã ngang
+    # hàng hoặc ở phía sau), tốc độ của actor dọc đường đi đó (m/s)).
+    # (Với người đi bộ thì dùng tốc độ của chính họ: họ đi ngang qua đường.)
     track: list[tuple[float, float, float]] = field(default_factory=list)
-    ahead_at_entry: bool | None = None  # in front of the ego when it first entered the ego's path
-    # At that moment: centre-to-centre distance along the ego's way (+ ahead), both speeds along it (m/s).
+    ahead_at_entry: bool | None = None  # ở phía trước ego khi lần đầu vào đường đi của ego
+    # Tại thời điểm đó: khoảng cách tâm-tâm dọc đường đi của ego (+ là phía trước), tốc độ của cả hai dọc theo nó (m/s).
     entry_offset_m: float | None = None
     entry_actor_mps: float | None = None
     entry_ego_mps: float | None = None
-    entry_gap_m: float | None = None  # bumper-to-bumper gap along the ego's way when it first entered the path
-    # At the min TTC: whether the actor was in front of the ego, and how far the ego had driven from its start.
+    entry_gap_m: float | None = None  # khoảng cách cản-cản dọc đường đi của ego khi lần đầu vào đường đi
+    # Tại min TTC: actor có ở phía trước ego không, và ego đã đi được bao xa từ điểm xuất phát.
     ahead_at_min: bool | None = None
     ego_travel_at_min_m: float | None = None
 
@@ -108,7 +110,7 @@ class Interaction:
         }
 
     def at(self, t: float) -> tuple[float, float] | None:
-        """(gap ahead m, actor speed m/s) at the last step at or before `t`; None before the first step."""
+        """(khoảng cách phía trước m, tốc độ actor m/s) ở bước cuối cùng tại hoặc trước `t`; None nếu trước bước đầu."""
         found = None
         for step in self.track:
             if step[0] > t + 1e-9:
@@ -120,14 +122,14 @@ class Interaction:
 @dataclass
 class Outcome:
     interactions: dict[str, Interaction]
-    speed_at_action: list[float]  # km/h of the actor when each action starts, in action order
-    direction_at_action: list[str | None]  # side each lane change went, in action order
+    speed_at_action: list[float]  # km/h của actor khi mỗi action bắt đầu, theo thứ tự action
+    direction_at_action: list[str | None]  # phía mà mỗi lane change đã đi, theo thứ tự action
     ego_path_length_m: float
     initial_overlaps: list[tuple[str, str]] = field(default_factory=list)
 
 
 def _into_ego_lane(body: Body, graph: LaneGraph, ego_path: Path, t: float) -> str:
-    """The side of the actor on which the ego's lane is, where it is now."""
+    """Phía của actor mà lane của ego nằm ở đó, tại vị trí hiện tại."""
     here = body.path.point_at(body.d)
     if ego_path.project(here.x, here.y)[1] < 1.0:
         raise SimulationError("ALREADY_IN_EGO_LANE", f"{body.actor.id} lúc {t:g} s đã ở trong làn ego: không cần đổi làn vào.",
@@ -141,7 +143,7 @@ def _into_ego_lane(body: Body, graph: LaneGraph, ego_path: Path, t: float) -> st
 
 
 def _start_action(body: Body, action: ActionSpec, t: float, graph: LaneGraph, ego_path: Path) -> str | None:
-    """Start `action`; returns the side of a lane change."""
+    """Bắt đầu `action`; trả về phía của lane change."""
     limits = LIMITS[body.actor.kind]
     if action.type == "lane_change":
         here = body.path.point_at(body.d)
@@ -165,7 +167,7 @@ def _start_action(body: Body, action: ActionSpec, t: float, graph: LaneGraph, eg
 
 
 def _ego_motion(v0: float, brake: tuple[float, float], t: float) -> tuple[float, float]:
-    """(distance driven, speed) at `t` of an ego at `v0` that brakes at `brake` = (start time, deceleration) to a stop."""
+    """(quãng đường đã đi, tốc độ) tại `t` của ego chạy `v0`, phanh đến dừng theo `brake` = (thời điểm bắt đầu, gia tốc giảm)."""
     start, decel = brake
     if t <= start:
         return v0 * t, v0
@@ -175,9 +177,9 @@ def _ego_motion(v0: float, brake: tuple[float, float], t: float) -> tuple[float,
 
 def simulate(ego: ResolvedActor, actors: list[ResolvedActor], actions: list[ActionSpec], duration_s: float,
              graph: LaneGraph, ego_brake: tuple[float, float] | None = None) -> Outcome:
-    """`ego_brake`: (time, deceleration m/s²) at which the ego starts braking to a stop; None = it never reacts."""
-    # The ego's way reaches behind it (actors starting behind) and far ahead of it (actors placed far ahead are still
-    # measured); it is cut short only where the road really ends.
+    """`ego_brake`: (thời điểm, gia tốc giảm m/s²) ego bắt đầu phanh đến dừng; None = ego không bao giờ phản ứng."""
+    # Đường đi của ego kéo dài ra phía sau (cho actor xuất phát phía sau) và xa về phía trước (actor đặt xa phía trước
+    # vẫn được đo); nó chỉ bị cắt ngắn ở nơi đường thật sự hết.
     travel = max(ego.speed_kmh, *(actor.speed_kmh for actor in actors), 0.0) / 3.6 * duration_s
     ego_path = graph.path(ego.road_id, ego.lane_id, ego.s, ahead=travel + 400.0, behind=80.0)
     if ego_path is None:
@@ -221,14 +223,14 @@ def simulate(ego: ResolvedActor, actors: list[ResolvedActor], actions: list[Acti
         for body in bodies.values():
             body.advance(t)
         if ego_brake is not None:
-            # Exact between steps, so the braking time is not rounded to the step.
+            # Tính chính xác giữa các bước, để thời điểm phanh không bị làm tròn theo bước.
             driven, ego_body.v = _ego_motion(ego.speed_kmh / 3.6, ego_brake, t + DT_S)
             ego_body.d = ego_path.origin + driven
     return outcome
 
 
 def _straight(actor: ResolvedActor, length: float) -> Path:
-    """The way an actor off the lanes faces, from its pose."""
+    """Hướng mà actor ngoài lane quay mặt, lấy từ pose của nó."""
     pose, yaw = actor.pose, math.radians(actor.pose.yaw)
     ends = [(pose.x, pose.y), (pose.x + math.cos(yaw) * length, pose.y + math.sin(yaw) * length)]
     return Path([LaneWaypoint(x=x, y=y, z=pose.z, yaw=pose.yaw, road_id=actor.road_id, lane_id=actor.lane_id, s=actor.s,

@@ -6,7 +6,7 @@ import { Icon } from "@/shared/ui/icons";
 
 export type FilterOption = { value: string; label: string };
 
-/** Closes `open` on a click outside `ref` or on Escape. */
+/** Đóng `open` khi click ra ngoài `ref` hoặc khi nhấn Escape. */
 function useDismiss(open: boolean, close: () => void) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -20,7 +20,7 @@ function useDismiss(open: boolean, close: () => void) {
   return ref;
 }
 
-/** Trigger button + popover; the trigger shows the chosen value(s) so an active filter is visible while closed. */
+/** Nút mở + popover. Nút hiện giá trị đã chọn để thấy bộ lọc đang bật ngay cả khi popover đóng. */
 function FilterPopover({ icon, label, summary, active, children }: {
   icon: Parameters<typeof Icon>[0]["name"]; label: string; summary: string; active: boolean; children: (close: () => void) => ReactNode;
 }) {
@@ -46,7 +46,7 @@ function FilterPopover({ icon, label, summary, active, children }: {
   );
 }
 
-/** Multi-select checklist; values of one filter are OR-ed by the backend. */
+/** Danh sách chọn nhiều; backend kết hợp các giá trị của một bộ lọc bằng OR. */
 export function MultiFilter({ icon, label, options, selected, onChange, searchable = false }: {
   icon: Parameters<typeof Icon>[0]["name"]; label: string; options: FilterOption[]; selected: string[];
   onChange: (values: string[]) => void; searchable?: boolean;
@@ -84,7 +84,7 @@ export function MultiFilter({ icon, label, options, selected, onChange, searchab
 
 export type DateRange = { from: string; to: string };
 
-/** yyyy-mm-dd of today minus `days`, in local time (what <input type="date"> uses). */
+/** Ngày yyyy-mm-dd của hôm nay trừ `days`, theo giờ địa phương (giống <input type="date">). */
 function localDay(daysAgo: number) {
   const day = new Date();
   day.setDate(day.getDate() - daysAgo);
@@ -96,7 +96,7 @@ const PRESETS = [
   { label: "30 ngày qua", days: 29 },
 ];
 
-/** Sets `<prefix>_from` / `<prefix>_to` (exclusive: the day after `to`) for whole local days. */
+/** Đặt `<prefix>_from` / `<prefix>_to` theo trọn ngày địa phương. `<prefix>_to` không bao gồm: là ngày sau `to`. */
 export function appendDayRange(query: URLSearchParams, prefix: string, range: DateRange) {
   if (range.from) query.set(`${prefix}_from`, new Date(`${range.from}T00:00:00`).toISOString());
   if (range.to) {
@@ -119,7 +119,7 @@ export function dateRangeSummary(range: DateRange) {
   return range.to ? `Đến ${formatDay(range.to)}` : "";
 }
 
-/** Date filter: quick presets plus a custom from/to (both days included). */
+/** Bộ lọc ngày: các mốc chọn nhanh và khoảng từ/đến tùy chọn (tính cả hai ngày). */
 export function DateFilter({ value, onChange, label = "Ngày tạo" }: { value: DateRange; onChange: (range: DateRange) => void; label?: string }) {
   return (
     <FilterPopover icon="clock" label={label} summary={dateRangeSummary(value)} active={Boolean(value.from || value.to)}>
@@ -152,7 +152,8 @@ export function DateFilter({ value, onChange, label = "Ngày tạo" }: { value: 
 
 export type FilterChip = { key: string; label: string; onRemove: () => void };
 
-/** Result count + one removable chip per applied value + "clear all"; always rendered so the table never jumps. */
+/** Số kết quả, mỗi giá trị đang lọc một chip có thể bỏ, và nút "xóa tất cả".
+ * Luôn được render để bảng không bị nhảy. */
 export function AppliedFilters({ count, chips, onClearAll, children }: {
   count: ReactNode; chips: FilterChip[]; onClearAll: () => void; children?: ReactNode;
 }) {

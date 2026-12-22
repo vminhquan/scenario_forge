@@ -9,7 +9,7 @@ def hostname() -> str:
 
 
 def os_label() -> str:
-    """e.g. "Ubuntu 22.04.4 LTS" / "Windows 11 (10.0.22631)"."""
+    """Ví dụ "Ubuntu 22.04.4 LTS" / "Windows 11 (10.0.22631)"."""
     system = platform.system()
     if system == "Linux":
         try:

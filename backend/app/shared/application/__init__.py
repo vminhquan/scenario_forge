@@ -1,1 +1,1 @@
-"""Application-layer helpers."""
+"""Các helper của tầng application."""

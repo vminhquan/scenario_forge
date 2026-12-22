@@ -87,7 +87,7 @@ def test_a_users_own_key_and_model_drive_the_request_and_name_errors_as_theirs()
         "session_id": "s", "prompt": "xe máy cắt đầu", "selected_snapshots": [snapshot()],
         "llm": {"api_key": "sk-user-0123456789abcdefghij", "model": "gpt-4.1-mini"},
     })
-    assert "sk-user" not in repr(body)  # the key never shows in logs of the request
+    assert "sk-user" not in repr(body)  # key không bao giờ xuất hiện trong log của request
     llm = from_settings(None, body.llm)
     assert llm.model_name == "gpt-4.1-mini" and llm.user_key
 
@@ -137,5 +137,5 @@ def test_options_a_model_rejects_are_dropped_and_the_call_retried() -> None:
     llm = OpenAILLM(model_name="o4-mini", sdk_client=SimpleNamespace(chat=SimpleNamespace(completions=completions)))
     llm.chat([], CatalogTools.specs())
     llm.chat([], CatalogTools.specs())
-    assert len(completions.calls) == 4  # two refusals, then each chat sends neither option again
+    assert len(completions.calls) == 4  # hai lần bị từ chối, sau đó mỗi chat không gửi lại tùy chọn nào trong hai
     assert all("temperature" not in call and "parallel_tool_calls" not in call for call in completions.calls[2:])

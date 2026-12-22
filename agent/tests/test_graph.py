@@ -20,7 +20,7 @@ SAVE_TO = {"project_id": 3, "user_id": 8, "prompt": "Xe máy tạt đầu ô tô
 
 
 def tool_answers(llm: ScriptedLLM, turn: int) -> list[dict]:
-    """Tool results the LLM saw at the start of `turn` (1-based), parsed."""
+    """Các kết quả tool mà LLM thấy ở đầu `turn` (đếm từ 1), đã parse."""
     messages = llm.sent[turn - 1]["messages"]
     tail = []
     for message in reversed(messages):
@@ -38,14 +38,14 @@ def test_reads_in_parallel_then_submits_builds_and_saves() -> None:
     assert scenario.generation_id == 99 and "<OpenSCENARIO>" in scenario.xosc
     assert scenario.plan.ego.blueprint_id == "vehicle.tesla.model3" and scenario.plan.environment.weather_preset == "ClearNoon"
     assert scenario.site_id == "1:-1:20" and scenario.plan.metrics["min_ttc_s"] <= 3
-    # Both map questions of turn 1 were answered from the lane graph.
+    # Cả hai câu hỏi về bản đồ ở turn 1 đều được trả lời từ lane graph.
     found, around = tool_answers(llm, 2)
     assert found["total_matching"] > 0 and all(item["right_lane_continues_m"] >= 60 for item in found["starts"])
     assert around["location"]["road_id"] == 1 and any(row["lanes_right"] == 1 for row in around["profile"])
     saved = backend.saved[0]
     assert saved["save_to"] == SAVE_TO and saved["snapshot_id"] == 1 and saved["model_name"] == "test-llm"
     assert saved["scenario"]["xosc_sha256"] == scenario.xosc_sha256
-    # The planner's frame (test scenario + objective) travels with the saved scenario.
+    # Khung của planner (test scenario + objective) đi kèm scenario đã lưu.
     assert saved["scenario"]["case_plan"]["objective"]["category"] == "SOTIF"
 
 
@@ -56,13 +56,13 @@ def test_without_save_to_the_scenario_is_only_returned() -> None:
 
 
 def test_numbers_only_failures_are_tuned_by_simulation() -> None:
-    # FAR merges 250 m ahead: only numbers are wrong, so the system tunes them instead of spending LLM attempts.
+    # FAR nhập làn ở 250 m phía trước: chỉ có các con số sai, nên hệ thống tự tune chúng thay vì tốn lượt LLM.
     llm = ScriptedLLM([READS, [(SUBMIT_TOOL, FAR)]])
     result = generate(request(), llm, FakeBackend())
     assert result.status == "completed" and len(llm.sent) == 2
     tuning = result.scenarios[0].plan.tuning
     assert tuning and tuning[0].startswith("CUT_IN_TOO_FAR: moto1 xuất phát ds_m=")
-    # The structure stays the LLM's: same actor, same lane, same manoeuvre.
+    # Structure vẫn là của LLM: cùng actor, cùng lane, cùng thao tác.
     plan = result.scenarios[0].plan
     assert [actor.id for actor in plan.actors] == ["moto1"] and plan.actions[0].type == "lane_change"
 
@@ -90,13 +90,13 @@ def test_after_the_attempts_the_system_builds_the_planned_case_itself() -> None:
     assert result.status == "completed" and len(llm.sent) == 5
     plan = result.scenarios[0].plan
     assert plan.tuning[0].startswith("FALLBACK: hệ thống tự dựng theo case_plan (cut_in)")
-    # What the case plan fixed: a motorcycle merging from the next lane in front of the ego; the passive ego collides.
+    # Điều case plan đã chốt: một xe máy nhập từ lane bên cạnh vào trước ego; ego thụ động bị va chạm.
     assert [actor.kind for actor in plan.actors] == ["motorcycle"] and plan.actions[0].type == "lane_change"
     assert plan.metrics["collision"] is True
 
 
 def test_the_run_fails_when_the_map_cannot_host_the_plan_either() -> None:
-    # One lane per direction: no place for a cut-in, neither for the LLM nor for the default structure.
+    # Mỗi chiều một lane: không có chỗ cho cut-in, cả với LLM lẫn với structure mặc định.
     llm = ScriptedLLM([[(SUBMIT_TOOL, WRONG_LANE)]] * 5)
     result = generate(request(selected_snapshots=[snapshot("Town01", 7, presets=["ClearNoon"], single_lane=True)]), llm,
                       FakeBackend())
@@ -133,18 +133,18 @@ def test_the_first_message_carries_the_plan_the_limits_and_the_vehicles_it_needs
     generate(request(), llm, FakeBackend())
     facts = json.loads(llm.sent[0]["messages"][1]["content"])
     assert facts["case_plan"].items() >= PLAN.items() and "adjacent lane" in facts["behaviour_recipe"]
-    assert {item["kind"] for item in facts["catalog"]["vehicles"]} == {"motorcycle"}  # the kinds the plan uses
-    assert [item["id"] for item in facts["catalog"]["ego"]] == ["vehicle.tesla.model3"]  # the locked ego only
+    assert {item["kind"] for item in facts["catalog"]["vehicles"]} == {"motorcycle"}  # các loại mà plan dùng
+    assert [item["id"] for item in facts["catalog"]["ego"]] == ["vehicle.tesla.model3"]  # chỉ ego đã khóa
     assert facts["actor_limits"]["truck"]["min_lane_change_s"] == 2.9
     assert facts["incident_rules"]["critical_enters_ego_path_within_m"] == 60
-    # The composing LLM is offered map questions and the submit only: rejecting is the planner's.
+    # LLM soạn scenario chỉ được cấp các câu hỏi về bản đồ và submit: việc từ chối là của planner.
     assert llm.sent[0]["tools"] == ["find_locations", "describe_location", SUBMIT_TOOL]
 
 
 def test_without_a_plan_the_planner_makes_one_first() -> None:
     llm = ScriptedLLM([[(ASSESS_TOOL, ASSESSED)], READS, [(SUBMIT_TOOL, VALID)]])
     result = generate(request(case_plan=None), llm, FakeBackend())
-    assert result.status == "completed" and len(llm.sent) == 3  # the assessment, then the composing turns
+    assert result.status == "completed" and len(llm.sent) == 3  # phần assessment, rồi các turn soạn scenario
     composing = json.loads(llm.sent[1]["messages"][1]["content"])
     assert composing["case_plan"]["behaviour"] == "cut_in" and composing["case_plan"]["difficulty"] == "HIGH"
 
@@ -167,7 +167,7 @@ def test_usage_is_summed_across_llm_turns() -> None:
             return super().chat(messages, tools, tool_choice)
 
     result = generate(request(), MeteredLLM([READS, [(SUBMIT_TOOL, VALID)]]), FakeBackend())
-    # Two composing turns (100 + 200); the difficulty is measured, not asked.
+    # Hai turn soạn scenario (100 + 200); độ khó được đo, không hỏi LLM.
     assert result.usage == {"input_tokens": 300, "cached_input_tokens": 100, "output_tokens": 40, "total_tokens": 340}
 
 

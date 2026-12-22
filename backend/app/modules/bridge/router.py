@@ -67,10 +67,10 @@ from app.shared.infrastructure.models import (
 
 logger = logging.getLogger(__name__)
 
-# Any project member may pair, list, use and unpair the project's Bridge (no per-Bridge permissions).
-# A project uses one CARLA server: pairing another Bridge replaces the current one.
+# Mọi thành viên project đều có thể pair, xem, dùng và unpair Bridge của project (không phân quyền theo từng Bridge).
+# Mỗi project dùng một CARLA server: pair Bridge khác sẽ thay Bridge hiện tại.
 router = APIRouter(prefix="/bridges", tags=["bridges"])
-# Called by the Bridge itself (device token, not a user) and by browsers over WebSocket (token in the query).
+# Do chính Bridge gọi (device token, không phải user) và do trình duyệt gọi qua WebSocket (token nằm trong query).
 public_router = APIRouter(tags=["bridges"])
 
 
@@ -122,7 +122,7 @@ async def project_connections(session: AsyncSession, project_id: int) -> list[Br
 
 
 async def synced_maps(session: AsyncSession, project_id: int) -> dict[int, tuple[list[str], datetime | None]]:
-    """Maps each Bridge (worker_installation_id) synced into the project, with the newest snapshot time."""
+    """Các map mà từng Bridge (worker_installation_id) đã đồng bộ vào project, kèm thời điểm snapshot mới nhất."""
     rows = (
         await session.execute(
             select(CarlaCatalogSnapshot.worker_installation_id, CarlaCatalogSnapshot.map_name, func.max(CarlaCatalogSnapshot.created_at))
@@ -142,7 +142,7 @@ async def synced_maps(session: AsyncSession, project_id: int) -> dict[int, tuple
 
 
 async def publish_bridge_status(session: AsyncSession, bridge: Bridge, event: str) -> None:
-    """Tells every project linked to the Bridge that its state changed (online / offline / CARLA probe)."""
+    """Báo cho mọi project gắn với Bridge rằng trạng thái của nó đã đổi (online / offline / kết quả dò CARLA)."""
     if bridge.is_shared:
         await publish_shared_status(session)
         return
@@ -159,12 +159,12 @@ async def publish_bridge_status(session: AsyncSession, bridge: Bridge, event: st
         )
 
 
-# ---- Frontend (project-scoped REST) ----
+# ---- Frontend (REST theo project) ----
 
 
 @router.post("/pair-codes", response_model=PairCodeResponse, status_code=status.HTTP_201_CREATED)
 async def create_pair_code(actor: Principal = Depends(require("testcase:read")), session: AsyncSession = Depends(get_session)) -> PairCodeResponse:
-    # Guests run on the shared CARLA machine only.
+    # Guest chỉ chạy trên máy CARLA dùng chung.
     ensure_not_guest(actor)
     row, code = await issue_pair_code(session, actor.project_id, actor.id)
     await session.commit()
@@ -184,7 +184,7 @@ async def list_bridges(actor: Principal = Depends(require("testcase:read")), ses
 
 @router.get("/test-case-impact", response_model=ServerImpactResponse)
 async def test_case_impact(actor: Principal = Depends(require("testcase:read")), session: AsyncSession = Depends(get_session)) -> ServerImpactResponse:
-    """Shown before the project's CARLA server is changed, and after: which test cases its maps no longer cover."""
+    """Hiện trước và sau khi đổi CARLA server của project: những test case nào không còn được các map của server phủ."""
     rows = (
         await session.execute(
             select(TestCase.map_code, CarlaCatalogSnapshot.carla_version, func.count(TestCase.id))
@@ -252,7 +252,7 @@ async def sync_bridge_catalog(
     actor: Principal = Depends(require("testcase:read")),
     session: AsyncSession = Depends(get_session),
 ) -> CatalogSyncStarted:
-    """Asks the Bridge (through its WebSocket) to read every CARLA map and upload it to this project."""
+    """Yêu cầu Bridge (qua WebSocket của nó) đọc mọi map CARLA và upload lên project này."""
     connection = await active_project_connection(session, actor.project_id, connection_uid)
     current = hub.syncs.get(connection.uid)
     if current and not current.get("finished"):
@@ -284,7 +284,7 @@ async def active_project_connection(session: AsyncSession, project_id: int, conn
     return connection
 
 
-# ---- Bridge (device) ----
+# ---- Bridge (thiết bị) ----
 
 
 @public_router.post("/bridge/pair", response_model=BridgePairResponse)
@@ -294,7 +294,7 @@ async def pair_bridge(
     authorization: str | None = Header(default=None),
     session: AsyncSession = Depends(get_session),
 ) -> BridgePairResponse:
-    """`pair <code>` on the Bridge: redeems the OTP and links the machine to the code's project."""
+    """`pair <code>` trên Bridge: dùng OTP và gắn máy vào project của mã đó."""
     client = request.client.host if request.client else "unknown"
     limiter.check(client)
     try:
@@ -313,7 +313,7 @@ async def pair_bridge(
         entity_type="bridge_connection", entity_id=connection.id,
         after_data={"connection_uid": connection.uid, "bridge_uid": bridge.uid, "hostname": bridge.hostname},
     )
-    # Pairing turns the project's own CARLA on, and with it the shared machine off (its runs are cancelled).
+    # Pair sẽ bật CARLA riêng của project, đồng thời tắt máy dùng chung (các run trên đó bị huỷ).
     switched = await switch_mode(session, project, RuntimeMode.OWN, pair.created_by)
     await session.commit()
     limiter.reset(client)
@@ -325,12 +325,12 @@ async def pair_bridge(
         project.id,
         {"type": "bridge.paired", "pair_code_id": pair.id, "connection": paired.model_dump(mode="json") if paired else None},
     )
-    # The CARLA server this one replaced stops serving the project (it keeps its other projects).
+    # CARLA server bị thay thế ngừng phục vụ project này (vẫn giữ các project khác của nó).
     for item in replaced:
         hub.syncs.pop(item.uid, None)
         await hub.send_bridge(item.bridge_id, {"type": "connection.revoked", "connection_uid": item.uid, "project_id": project.id})
         await hub.publish_project(project.id, {"type": "bridge.unpaired", "connection_uid": item.uid})
-    # A Bridge already online (paired to other projects) starts serving this project without reconnecting.
+    # Bridge đang online (đã pair với project khác) bắt đầu phục vụ project này mà không cần kết nối lại.
     await hub.send_bridge(bridge.id, {"type": "connection.added", "connection": info.model_dump(mode="json")})
     return BridgePairResponse(bridge_uid=bridge.uid, device_token=new_token, connection=info)
 
@@ -339,7 +339,7 @@ async def pair_bridge(
 async def bridge_unpair(
     connection_uid: str, authorization: str | None = Header(default=None), session: AsyncSession = Depends(get_session)
 ) -> None:
-    """`unpair` on the Bridge: the machine leaves one project."""
+    """`unpair` trên Bridge: máy rời khỏi một project."""
     bridge = await bridge_from_token(session, bearer_token(authorization))
     connection = await session.scalar(
         select(BridgeConnection).where(
@@ -358,7 +358,7 @@ async def bridge_unpair(
 
 
 def gunzip_limited(data: bytes, limit: int) -> bytes:
-    """Bridges gzip catalogs (lane waypoints compress ~13x). Bounded so a tiny bomb cannot expand past `limit`."""
+    """Bridge nén gzip catalog (waypoint của lane nén được ~13x). Có giới hạn để một gzip bomb nhỏ không bung quá `limit`."""
     decompressor = zlib.decompressobj(16 + zlib.MAX_WBITS)
     try:
         out = decompressor.decompress(data, limit + 1)
@@ -373,9 +373,9 @@ def gunzip_limited(data: bytes, limit: int) -> bytes:
 async def bridge_upload_catalog(
     request: Request, authorization: str | None = Header(default=None), session: AsyncSession = Depends(get_session)
 ) -> BridgeCatalogStored:
-    """One map's catalog.v1 read from the user's CARLA, stored as a WORKER snapshot of the connection's project.
+    """catalog.v1 của một map đọc từ CARLA của user, lưu thành snapshot WORKER của project gắn với connection.
 
-    The shared machine uploads without a connection: its maps become DEFAULT snapshots for every SHARED project."""
+    Máy dùng chung upload không kèm connection: các map của nó thành snapshot DEFAULT cho mọi project SHARED."""
     bridge = await bridge_from_token(session, bearer_token(authorization))
     limit = get_settings().max_catalog_upload_bytes
     raw = await request.body()
@@ -396,7 +396,7 @@ async def bridge_upload_catalog(
         ) if body.connection_uid else None
         if connection is None:
             raise NotFound("Bridge connection not found")
-    # Some CARLA blueprints have no base_type attribute: infer it like the file importer does.
+    # Một số blueprint CARLA không có thuộc tính base_type: suy ra giống cách importer file làm.
     for vehicle in body.catalog.get("vehicles") or []:
         if isinstance(vehicle, dict) and not vehicle.get("base_type") and isinstance(vehicle.get("id"), str):
             vehicle["base_type"] = _hinted_base_type(vehicle["id"])
@@ -410,13 +410,12 @@ async def bridge_upload_catalog(
     )
     bridge.last_seen_at = now()
     await session.commit()
-    if connection is None:
-        return BridgeCatalogStored(snapshot_id=snapshot.id, map_name=snapshot.map_name, created=created)
-    await hub.publish_project(
-        connection.project_id,
-        {"type": "catalog.synced", "connection_uid": connection.uid, "request_id": body.request_id,
-         "snapshot": {"id": snapshot.id, "map_name": snapshot.map_name, "carla_version": snapshot.carla_version, "created": created}},
-    )
+    if connection is not None:
+        await hub.publish_project(
+            connection.project_id,
+            {"type": "catalog.synced", "connection_uid": connection.uid, "request_id": body.request_id,
+             "snapshot": {"id": snapshot.id, "map_name": snapshot.map_name, "carla_version": snapshot.carla_version, "created": created}},
+        )
     return BridgeCatalogStored(snapshot_id=snapshot.id, map_name=snapshot.map_name, created=created)
 
 
@@ -428,8 +427,8 @@ async def bridge_upload_trace(
     authorization: str | None = Header(default=None),
     session: AsyncSession = Depends(get_session),
 ) -> dict:
-    """trace.v1 recorded while the test case ran, sent after job.completed (Run Replay). Stored gzip as a TRACE
-    artifact of the run result; sending the same trace again changes nothing."""
+    """trace.v1 ghi lại trong lúc test case chạy, gửi sau job.completed (Run Replay). Lưu dạng gzip thành artifact
+    TRACE của run result; gửi lại cùng trace đó thì không thay đổi gì."""
     bridge = await bridge_from_token(session, bearer_token(authorization))
     limit = get_settings().max_trace_bytes
     raw = await request.body()
@@ -485,7 +484,7 @@ class ResultNotReady(Conflict):
 
 
 async def relay_sync(bridge_id: int, kind: str, message: dict) -> None:
-    """Bridge progress of a catalog sync: keep the latest state and forward it to the project's pages."""
+    """Tiến độ đồng bộ catalog từ Bridge: giữ trạng thái mới nhất và chuyển tiếp tới các trang của project."""
     connection_uid = str(message.get("connection_uid") or "")
     async with SessionFactory() as session:
         connection = await session.scalar(
@@ -518,7 +517,7 @@ async def relay_sync(bridge_id: int, kind: str, message: dict) -> None:
 
 @public_router.websocket("/bridge/ws")
 async def bridge_socket(websocket: WebSocket) -> None:
-    """Long-lived Bridge channel. Auth: `Authorization: Bearer <device token>`."""
+    """Kênh lâu dài của Bridge. Xác thực: `Authorization: Bearer <device token>`."""
     try:
         async with SessionFactory() as session:
             bridge = await bridge_from_token(session, bearer_token(websocket.headers.get("authorization")))
@@ -540,11 +539,11 @@ async def bridge_socket(websocket: WebSocket) -> None:
             welcome = {"type": "bridge.welcome", "bridge_uid": bridge.uid, "shared": bridge.is_shared,
                        "connections": [item.model_dump(mode="json") for item in connections]}
             if link := agent_link(bridge.uid):
-                # The Bridge's own channel to agent: generated XOSC are checked on its CARLA without this server.
+                # Kênh riêng của Bridge tới agent: XOSC sinh ra được kiểm tra trên CARLA của nó mà không qua server này.
                 welcome["agent"] = link
             await websocket.send_json(welcome)
             await publish_bridge_status(session, bridge, "bridge.online")
-        # Runs queued while the Bridge was away (or not finished before it dropped) go out now.
+        # Các run xếp hàng khi Bridge vắng mặt (hoặc chưa xong trước khi nó rớt) được gửi đi ngay.
         pending = asyncio.create_task(dispatch_pending(bridge_id))
         while True:
             message = await websocket.receive_json()
@@ -575,7 +574,7 @@ async def bridge_socket(websocket: WebSocket) -> None:
                 await websocket.send_json({"type": "error", "code": "UNSUPPORTED_MESSAGE", "ref_type": kind})
     except WebSocketDisconnect:
         pass
-    except Exception:  # noqa: BLE001 - malformed frames close this Bridge only
+    except Exception:  # noqa: BLE001 - frame hỏng chỉ đóng Bridge này
         logger.exception("Bridge %s socket failed", bridge_id)
     finally:
         if pending is not None:
@@ -587,7 +586,7 @@ async def bridge_socket(websocket: WebSocket) -> None:
                     bridge.online_since = None
                     await session.commit()
                     await publish_bridge_status(session, bridge, "bridge.offline")
-                    # A sync cannot finish without the socket: close it so the page stops waiting.
+                    # Không có socket thì lần đồng bộ không thể xong: đóng nó để trang thôi chờ.
                     for connection in await active_connections(session, bridge_id):
                         state = hub.syncs.get(connection.connection_uid)
                         if state and not state.get("finished"):
@@ -600,14 +599,14 @@ async def bridge_socket(websocket: WebSocket) -> None:
                             )
 
 
-# ---- Frontend live events ----
+# ---- Sự kiện trực tiếp cho frontend ----
 
 
 @public_router.websocket("/projects/{project_id}/bridges/events")
 async def bridge_events(websocket: WebSocket, project_id: int) -> None:
-    """Start up / Test Suite pages: pair success, online/offline and CARLA status of the project's Bridges.
+    """Trang Start up / Test Suite: pair thành công, online/offline và trạng thái CARLA của các Bridge trong project.
 
-    Browsers cannot set headers on WebSockets, so the access token comes in `?token=`.
+    Trình duyệt không đặt được header cho WebSocket, nên access token được gửi qua `?token=`.
     """
     try:
         async with SessionFactory() as session:
@@ -620,7 +619,7 @@ async def bridge_events(websocket: WebSocket, project_id: int) -> None:
     try:
         await websocket.send_json({"type": "ready"})
         while True:
-            # The page only listens; reading keeps the socket alive and notices the tab closing.
+            # Trang chỉ lắng nghe; việc đọc giữ socket sống và phát hiện khi tab đóng.
             message = await websocket.receive_text()
             if message == "ping":
                 await websocket.send_text("pong")

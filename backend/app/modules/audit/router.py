@@ -22,14 +22,14 @@ from app.shared.infrastructure.models import (
 
 router = APIRouter(prefix="/audit-logs", tags=["audit"])
 
-# Events that changed nothing and are no longer recorded; rows written before that are hidden.
+# Các sự kiện không thay đổi gì và không còn được ghi nữa; các dòng đã ghi từ trước thì bị ẩn.
 NON_CHANGE_ACTIONS = ("PROJECT_SELECTED", "USER_LOGIN_SUCCEEDED")
 
 
 class AuditLogResponse(BaseModel):
     id: int
     actor_user_id: int | None
-    # Readable names so the audit screen does not show raw ids to non-technical admins.
+    # Tên dễ đọc để màn hình audit không hiện id thô cho admin không rành kỹ thuật.
     actor_name: str | None = None
     actor_email: str | None = None
     action: str
@@ -78,7 +78,7 @@ async def _entity_labels(session: AsyncSession, logs: list[AuditLog]) -> dict[tu
         ):
             labels[("TEST_SUITE_RUN", row.id)] = f"Lượt chạy bộ “{row.name}”"
 
-    # Run jobs are described through the test case they ran.
+    # Run job được mô tả qua test case mà nó đã chạy.
     job_cases = {
         row.id: row.test_case_id
         for row in await session.execute(select(RunJob.id, RunJob.test_case_id).where(RunJob.id.in_(ids["RUN_JOB"])))
@@ -106,9 +106,12 @@ async def list_audit_logs(
         .order_by(AuditLog.created_at.desc())
     )
     for column, value in ((AuditLog.action, action), (AuditLog.actor_user_id, actor_user_id), (AuditLog.entity_type, entity_type), (AuditLog.entity_id, entity_id)):
-        if value is not None: statement = statement.where(column == value)
-    if from_time is not None: statement = statement.where(AuditLog.created_at >= from_time)
-    if to is not None: statement = statement.where(AuditLog.created_at <= to)
+        if value is not None:
+            statement = statement.where(column == value)
+    if from_time is not None:
+        statement = statement.where(AuditLog.created_at >= from_time)
+    if to is not None:
+        statement = statement.where(AuditLog.created_at <= to)
     statement = statement.offset((page - 1) * page_size).limit(page_size)
     logs = list((await session.scalars(statement)).all())
 

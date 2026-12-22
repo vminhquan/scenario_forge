@@ -1,7 +1,7 @@
-"""Users' own OpenAI key and model (Cài đặt AI, docs/03-backend.md).
+"""OpenAI key và model riêng của người dùng (Cài đặt AI, docs/03-backend.md).
 
-The key is encrypted at rest (Fernet), checked against OpenAI when saved, decrypted only to be sent to agent with one
-generation request, and never returned to a client, logged or audited.
+Key được mã hóa khi lưu (Fernet), được kiểm tra với OpenAI lúc lưu, chỉ được giải mã để gửi cho agent kèm một
+yêu cầu sinh kịch bản, và không bao giờ được trả về client, ghi log hay ghi audit.
 """
 from __future__ import annotations
 
@@ -23,9 +23,9 @@ from app.shared.domain.errors import Conflict, DomainError, TooManyRequests, Val
 from app.shared.infrastructure.models import AccountStatus, AgentCall, User, UserLlmCredential
 
 OPENAI_MODELS_URL = "https://api.openai.com/v1/models"
-# Offered in the model field; any other id may be typed. agent needs tool calling with parallel calls.
+# Được gợi ý trong ô model; có thể gõ id khác bất kỳ. agent cần tool calling có gọi song song.
 SUGGESTED_MODELS = ["gpt-4o-mini", "gpt-4o", "gpt-4.1-mini", "gpt-4.1", "gpt-4.1-nano"]
-# Models listed by /v1/models that cannot chat with tools (audio, images, embeddings...).
+# Các model do /v1/models liệt kê nhưng không chat kèm tool được (audio, ảnh, embedding...).
 NOT_CHAT = ("audio", "realtime", "transcribe", "tts", "image", "embedding", "moderation", "search", "instruct", "dall-e", "whisper", "davinci", "babbage")
 
 
@@ -49,7 +49,7 @@ class RateLimited(TooManyRequests):
     code = "RATE_LIMITED"
 
 
-# ---------------------------------------------------------------- encryption
+# ---------------------------------------------------------------- mã hóa
 
 
 def _fernet() -> Fernet:
@@ -64,7 +64,7 @@ def encrypt(api_key: str) -> str:
 
 
 def decrypt(token: str) -> str | None:
-    """None when the secret changed since the key was saved: the user has to enter it again."""
+    """None khi secret đã đổi kể từ lúc lưu key: người dùng phải nhập lại key."""
     try:
         return _fernet().decrypt(token.encode()).decode()
     except InvalidToken:
@@ -79,7 +79,7 @@ def hint(api_key: str) -> str:
 
 
 class _Limiter:
-    """Checks per user per minute (in memory): saving a key calls OpenAI."""
+    """Giới hạn số lần kiểm tra mỗi người dùng mỗi phút (trong bộ nhớ): lưu key sẽ gọi OpenAI."""
 
     def __init__(self, limit: int = 5, window_s: float = 60) -> None:
         self.limit, self.window = limit, window_s
@@ -104,7 +104,7 @@ def chat_models(ids: list[str]) -> list[str]:
 
 
 async def list_models(api_key: str) -> list[str]:
-    """Model ids the key may use; raises LlmKeyInvalid / LlmUnavailable."""
+    """Các model id mà key được dùng; ném LlmKeyInvalid / LlmUnavailable."""
     try:
         async with httpx.AsyncClient(timeout=15) as client:
             response = await client.get(OPENAI_MODELS_URL, headers={"Authorization": f"Bearer {api_key}"})
@@ -117,7 +117,7 @@ async def list_models(api_key: str) -> list[str]:
     return [item.get("id") for item in (response.json().get("data") or []) if isinstance(item, dict) and isinstance(item.get("id"), str)]
 
 
-# ---------------------------------------------------------------- stored settings
+# ---------------------------------------------------------------- cài đặt đã lưu
 
 
 async def credential(session: AsyncSession, user_id: int) -> UserLlmCredential | None:
@@ -138,13 +138,13 @@ def view(row: UserLlmCredential | None, guest_left: int | None = None) -> dict[s
         "source": source,
         "effective_model": row.model if row else settings.agent_model_name if system else None,
         "suggested_models": SUGGESTED_MODELS,
-        # Guests only: generations left on the system key (None for members).
+        # Chỉ cho khách: số lượt sinh còn lại trên key hệ thống (None với thành viên).
         "guest_quota_left": guest_left,
     }
 
 
 async def save(session: AsyncSession, user_id: int, api_key: str | None, model: str) -> tuple[UserLlmCredential, list[str]]:
-    """Checks the key (new one, or the stored one when only the model changes) and stores it with the model."""
+    """Kiểm tra key (key mới, hoặc key đã lưu khi chỉ đổi model) rồi lưu key cùng model."""
     row = await credential(session, user_id)
     key = (api_key or "").strip() or (decrypt(row.api_key_encrypted) if row else None)
     if not key:
@@ -165,7 +165,7 @@ async def save(session: AsyncSession, user_id: int, api_key: str | None, model: 
 
 
 async def guest_quota_left(session: AsyncSession, user_id: int) -> int | None:
-    """Generations a guest may still run on the system key (None: not a guest, no quota)."""
+    """Số lượt sinh khách còn được chạy trên key hệ thống (None: không phải khách, không có quota)."""
     status = await session.scalar(select(User.account_status).where(User.id == user_id))
     if status is not AccountStatus.GUEST:
         return None
@@ -176,8 +176,8 @@ async def guest_quota_left(session: AsyncSession, user_id: int) -> int | None:
 
 
 async def resolve(session: AsyncSession, user_id: int) -> tuple[dict[str, str] | None, str]:
-    """What generates for the user: ({api_key, model}, "user") with their own key, (None, "system") with the system's.
-    Raises LlmKeyRequired when the system lends no key and the user saved none."""
+    """Nguồn sinh cho người dùng: ({api_key, model}, "user") với key riêng, (None, "system") với key hệ thống.
+    Ném LlmKeyRequired khi hệ thống không cấp key và người dùng chưa lưu key nào."""
     row = await credential(session, user_id)
     if row is not None:
         key = decrypt(row.api_key_encrypted)

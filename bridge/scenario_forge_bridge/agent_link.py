@@ -1,9 +1,11 @@
-"""Second WebSocket, straight to agent: it sends a just-generated XOSC (validate.request) and gets back whether the
-no-brain ego collided on this machine's CARLA, without a round trip through the backend.
+"""WebSocket thứ hai, nối thẳng tới agent.
 
-The backend hands out the URL and a signed token in bridge.welcome (field `agent`); a fresh token comes with every
-welcome, and each reconnect uses the latest one. Runs share RunExecutor.carla with test runs, so CARLA plays one
-scenario at a time.
+Agent gửi một XOSC vừa sinh (validate.request). Bridge trả lời ego không có ADS có va chạm trên CARLA của máy này
+hay không. Không phải đi vòng qua backend.
+
+Backend cấp URL và một token đã ký trong bridge.welcome (trường `agent`). Mỗi welcome kèm một token mới, và mỗi lần
+kết nối lại dùng token mới nhất. Các lần chạy này dùng chung RunExecutor.carla với các lần chạy test, nên CARLA chỉ
+chạy một kịch bản mỗi lúc.
 """
 from __future__ import annotations
 
@@ -20,7 +22,7 @@ from scenario_forge_bridge.runner import RunExecutor
 MAX_BACKOFF_SECONDS = 30
 
 Log = Callable[[str], None]
-# The latest {"ws_url", "token"} from bridge.welcome; None once the backend stops offering it.
+# {"ws_url", "token"} mới nhất từ bridge.welcome; None khi backend không cấp nữa.
 Current = Callable[[], "dict | None"]
 
 
@@ -40,7 +42,7 @@ async def _session(info: dict, executor: RunExecutor, log: Log) -> None:
         open_timeout=10,
         ping_interval=20,
         ping_timeout=20,
-        # validate.request carries a whole XOSC.
+        # validate.request chứa nguyên một XOSC.
         max_size=None,
     ) as ws:
         try:
@@ -50,7 +52,7 @@ async def _session(info: dict, executor: RunExecutor, log: Log) -> None:
                 if kind == "agent.welcome":
                     log(f"Đã kết nối agent để kiểm tra kịch bản trên CARLA ({info['ws_url']}).")
                 elif kind == "validate.request":
-                    # Answer in the background: the socket keeps reading (pings, more requests) while CARLA runs.
+                    # Trả lời ở nền: socket vẫn đọc tiếp (ping, request khác) trong lúc CARLA chạy.
                     task = asyncio.create_task(_answer(ws, message, executor, log))
                     tasks.add(task)
                     task.add_done_callback(tasks.discard)
@@ -60,8 +62,10 @@ async def _session(info: dict, executor: RunExecutor, log: Log) -> None:
 
 
 async def run(current: Current, executor: RunExecutor, log: Log) -> None:
-    """Keeps the agent socket open while the backend offers one; returns when it stops or agent refuses the token
-    (the next bridge.welcome starts it again with a new token)."""
+    """Giữ socket tới agent khi backend còn cấp.
+
+    Trả về khi backend ngừng cấp hoặc agent từ chối token. bridge.welcome kế tiếp sẽ chạy lại với token mới.
+    """
     backoff = 1.0
     while (info := current()) is not None:
         try:
@@ -70,7 +74,7 @@ async def run(current: Current, executor: RunExecutor, log: Log) -> None:
             backoff = 1.0
         except InvalidStatus as exc:
             if exc.response.status_code in (401, 403):
-                # agent closes before accepting a bad or expired token: the handshake answers 403.
+                # agent đóng trước khi nhận token sai hoặc hết hạn: handshake trả về 403.
                 log("agent từ chối token kiểm tra kịch bản; đợi token mới từ máy chủ.")
                 return
             log(f"agent trả về HTTP {exc.response.status_code} khi kết nối kiểm tra kịch bản.")

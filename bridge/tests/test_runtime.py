@@ -12,7 +12,7 @@ from scenario_forge_bridge.config import BridgeConfig
 
 FAKE_CARLA = Path(__file__).parent / "fake_carla" / "carla"
 
-# The two spots of ScenarioRunner v0.9.16 atomic_behaviors.py the patches target.
+# Hai chỗ trong atomic_behaviors.py của ScenarioRunner v0.9.16 mà các bản vá nhắm tới.
 ATOMIC_BEHAVIORS = (
     "class ChangeActorControl:\n"
     "    def update(self):\n"
@@ -34,7 +34,7 @@ def isolated(tmp_path, monkeypatch):
 
 
 def carla_install(base: Path, version: str = "0.9.16", wheels: tuple[str, ...] = ("cp310", "cp311", "cp312")) -> Path:
-    """A CARLA folder as the release ships it: PythonAPI/carla/{agents,dist}, here with the test's fake `carla`."""
+    """Thư mục CARLA như bản release: PythonAPI/carla/{agents,dist}, ở đây kèm `carla` giả của test."""
     root = base / f"CARLA_{version}"
     api = root / "PythonAPI" / "carla"
     (api / "agents" / "navigation").mkdir(parents=True)
@@ -47,7 +47,7 @@ def carla_install(base: Path, version: str = "0.9.16", wheels: tuple[str, ...] =
 
 def test_version_comes_from_the_bundled_wheels(tmp_path) -> None:
     root = carla_install(tmp_path)
-    renamed = root.rename(tmp_path / "simulator")  # the folder name no longer says it
+    renamed = root.rename(tmp_path / "simulator")  # tên thư mục không còn cho biết phiên bản
     assert runtime.is_carla_root(renamed)
     assert runtime.carla_version_of(renamed) == "0.9.16"
     assert runtime.carla_version_of(tmp_path) is None
@@ -106,7 +106,7 @@ def test_install_needs_a_supported_version_and_uv(monkeypatch) -> None:
 
 
 def test_catalog_sync_runs_in_the_runner_python(tmp_path) -> None:
-    # The fake `carla` lives only in the CARLA folder: the result proves the read happened in the runner process.
+    # `carla` giả chỉ nằm trong thư mục CARLA: kết quả chứng minh việc đọc diễn ra trong tiến trình runner.
     root = carla_install(tmp_path)
     cfg = BridgeConfig(runner_python=sys.executable, carla_root=str(root))
     loading: list[tuple[int, int, str]] = []

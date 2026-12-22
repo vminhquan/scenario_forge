@@ -1,8 +1,11 @@
-"""The scenario the LLM composes, and the checked plan built from it.
+"""Kịch bản do LLM soạn, và plan đã kiểm tra được dựng từ kịch bản đó.
 
-Nothing here names a scenario type: a cut-in, a braking lead vehicle or a slow truck are all a few actors placed
-relative to the ego plus timed actions. Fields are all required with null meaning "not set": the API's strict
-tool schema does not allow defaults.
+Không có gì ở đây gọi tên một loại kịch bản: cut-in, xe phía trước phanh hay xe tải chạy chậm đều chỉ là vài actor
+đặt tương đối so với ego cộng với các action có thời điểm. Mọi field đều bắt buộc, null nghĩa là "chưa đặt": tool
+schema strict của API không cho phép giá trị mặc định.
+
+Docstring của các class pydantic được giữ bằng tiếng Anh: chúng đi vào JSON schema (với ScenarioSpec là mô tả tool
+gửi cho LLM).
 """
 
 from __future__ import annotations
@@ -82,16 +85,16 @@ class ResolvedActor(BaseModel):
     lane_id: int
     s: float
     speed_kmh: float
-    # Off the driving lanes (a pedestrian, a parked vehicle): CARLA world pose, the yaw being the way it faces (and walks);
-    # road_id/lane_id/s are then the ego's lane abreast of it.
+    # Ngoài các lane chạy xe (người đi bộ, xe đỗ): pose world của CARLA, yaw là hướng nó quay mặt (và đi tới). Khi đó
+    # road_id/lane_id/s là lane của ego ngang hàng với nó.
     pose: Pose | None = None
     road_edge: Literal["left", "right"] | None = None
 
 
 class ResolvedAction(ActionSpec):
-    # Speed when the action starts, from the simulation: the exporter turns rates into durations and distances with it.
+    # Tốc độ lúc action bắt đầu, lấy từ simulation: exporter dùng nó để đổi tỉ lệ (rate) ra thời lượng và quãng đường.
     speed_at_start_kmh: float
-    # The side a lane change actually goes ("into_ego_lane" resolved to left/right by the simulation).
+    # Phía mà lane change thực sự đi ("into_ego_lane" được simulation quy ra left/right).
     resolved_direction: Literal["left", "right"] | None = None
 
 
@@ -99,19 +102,19 @@ class AdsActorStart(BaseModel):
     """A vehicle keeping pace with the ego until the gate in a run with an ADS (app.scenario.ads)."""
 
     start: Pose
-    gate: Pose  # where it is when the ego reaches the gate
-    ratio: float  # its speed / the ego's before the gate
-    route: list[list[float]]  # [x, y, z] along its lane, CARLA world coordinates
+    gate: Pose  # vị trí của nó khi ego tới gate
+    ratio: float  # tốc độ của nó / tốc độ của ego trước gate
+    route: list[list[float]]  # [x, y, z] dọc lane của nó, toạ độ world của CARLA
 
 
 class AdsStart(BaseModel):
     """How a run with a driving system under test starts and when its timeline begins (app.scenario.ads)."""
 
-    gate: Pose  # the ego's centre at the sync moment
-    gate_time_s: float  # that moment on the XOSC's own timeline (lead-in included)
-    speed_mps: float  # the prompt's ego speed, to be held when the gate is reached
+    gate: Pose  # tâm của ego tại thời điểm đồng bộ
+    gate_time_s: float  # thời điểm đó trên timeline riêng của XOSC (đã tính lead-in)
+    speed_mps: float  # tốc độ ego của prompt, phải giữ được khi tới gate
     tolerance_mps: float
-    ego: Pose  # standing start, the run-up back from the gate
+    ego: Pose  # xuất phát đứng yên, lùi một quãng run-up so với gate
     route: list[list[float]]
     actors: dict[str, AdsActorStart] = Field(default_factory=dict)
 
@@ -124,24 +127,24 @@ class ScenarioPlan(BaseModel):
     critical_actor: str
     duration_s: float
     environment: EnvironmentSelection
-    # Critical interaction measured by the simulation (non-reacting ego): min TTC, when, gap, distance...
+    # Tương tác nguy hiểm do simulation đo (ego không phản ứng): min TTC, thời điểm, gap, khoảng cách...
     metrics: dict[str, float | str | bool | None] = Field(default_factory=dict)
-    # Numbers the system tuned by simulation after the LLM's submission (structure stays the LLM's).
+    # Các con số hệ thống đã tinh chỉnh bằng simulation sau khi LLM nộp (cấu trúc vẫn là của LLM).
     tuning: list[str] = Field(default_factory=list)
-    # How hard the incident is to avoid (LOW/MEDIUM/HIGH/CRITICAL), from its t_avail (app.scenario.check), and why.
+    # Mức khó tránh của sự cố (LOW/MEDIUM/HIGH/CRITICAL), tính từ t_avail (app.scenario.check), và lý do.
     danger_level: str | None = None
     danger_reason: str | None = None
-    # Seconds of steady driving the XOSC adds before the scenario so the ego drives steadily for a while before the
-    # hazard; every moving vehicle then starts this much earlier on its lane (lead_in_starts, by actor id).
+    # Số giây chạy đều mà XOSC thêm vào trước kịch bản, để ego chạy đều một lúc trước hazard. Khi đó mọi xe đang chạy
+    # xuất phát sớm hơn chừng ấy trên lane của nó (lead_in_starts, theo actor id).
     lead_in_s: float = 0.0
     lead_in_starts: dict[str, StartLane] = Field(default_factory=dict)
-    # Where the ego and every vehicle on a lane start in the XOSC (after the lead-in), in CARLA world coordinates.
+    # Điểm xuất phát trong XOSC (sau lead-in) của ego và mọi xe trên lane, theo toạ độ world của CARLA.
     start_poses: dict[str, Pose] = Field(default_factory=dict)
-    # How a run with a driving system under test starts from standstill and still meets the prompt at T0.
+    # Cách một lần chạy có hệ thống lái cần kiểm thử xuất phát từ đứng yên mà vẫn khớp prompt tại T0.
     ads_start: AdsStart | None = None
-    # Parked vehicles and standing people the description asks for (app.scenario.scene): static, never in the incident.
+    # Xe đỗ và người đứng mà mô tả yêu cầu (app.scenario.scene): đứng yên, không bao giờ tham gia sự cố.
     background: list[ResolvedActor] = Field(default_factory=list)
-    # The checked spec this plan was built from: the structure a family's other cases are tuned from (not stored).
+    # Spec đã kiểm tra mà plan này dựng từ đó: cấu trúc để tinh chỉnh ra các case khác cùng family (không lưu lại).
     spec: ScenarioSpec | None = Field(default=None, exclude=True)
 
     @property
@@ -153,7 +156,7 @@ class ValidationIssue(BaseModel):
     code: str = Field(min_length=1)
     message: str = Field(min_length=1)
     field: str | None = None
-    # The same spec with only numbers changed so that this issue passes (found by simulation), and what changed.
+    # Cùng spec đó, chỉ đổi các con số để issue này qua được (tìm bằng simulation), và phần đã đổi.
     fix: Any = Field(default=None, exclude=True)
     fix_note: str | None = Field(default=None, exclude=True)
 

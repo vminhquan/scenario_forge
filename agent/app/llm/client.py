@@ -1,4 +1,4 @@
-"""OpenAI chat boundary for the central LLM node: one completion per graph turn, tool calls included."""
+"""Ranh giới gọi chat OpenAI cho node LLM trung tâm: mỗi lượt graph một completion, kể cả tool call."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from typing import Any
 from app.config import Settings, get_settings
 
 
-# Failures of the LLM service itself (not of the scenario): the API answers 503 so they are not taken for a bad prompt.
+# Lỗi của chính dịch vụ LLM (không phải của scenario): API trả 503 để không bị hiểu nhầm là prompt sai.
 SERVICE_CODES = {"LLM_QUOTA_EXHAUSTED", "LLM_RATE_LIMITED", "LLM_AUTH_FAILED", "LLM_UNAVAILABLE", "LLM_MODEL_UNSUPPORTED"}
 
 
@@ -21,7 +21,7 @@ class OpenAILLM:
     def __init__(self, *, model_name: str = "gpt-4o-mini", api_key: str | None = None, sdk_client: Any | None = None,
                  user_key: bool = False):
         self.model_name = model_name
-        # The key is the user's own (Cài đặt AI): errors name it so, not the service's OPENAI_API_KEY.
+        # Key là của chính người dùng (Cài đặt AI): thông báo lỗi gọi đúng tên đó, không phải OPENAI_API_KEY của dịch vụ.
         self.user_key = user_key
         if sdk_client is not None:
             self._client = sdk_client
@@ -31,21 +31,21 @@ class OpenAILLM:
             from openai import OpenAI
 
             self._client = OpenAI(api_key=api_key, timeout=30.0, max_retries=2)
-        # Token counts of the last chat() call, for the run log; one client serves one request.
+        # Số token của lần gọi chat() gần nhất, để ghi run log. Mỗi client chỉ phục vụ một request.
         self.last_usage: dict[str, int] | None = None
-        # Optional parameters, dropped for good once the model answers that it does not take them (reasoning models).
+        # Tham số tùy chọn, bỏ hẳn khi model trả lời là không nhận chúng (các reasoning model).
         self._options: dict[str, Any] = {"parallel_tool_calls": True, "temperature": 0}
 
     def chat(self, messages: list[dict[str, Any]], tools: list[dict[str, Any]], tool_choice: Any = "required") -> dict[str, Any]:
-        """The assistant message as a dict for the next request. `tool_choice="required"` makes every turn a tool
-        call, so the run ends only through submit_scenario."""
+        """Assistant message dạng dict cho request kế tiếp. `tool_choice="required"` buộc mỗi lượt là một tool call,
+        nên run chỉ kết thúc qua submit_scenario."""
         while True:
             try:
                 completion = self._client.chat.completions.create(
                     model=self.model_name, messages=messages, tools=tools, tool_choice=tool_choice, **self._options,
                 )
                 break
-            except Exception as exc:  # the SDK's own errors, mapped to codes the user can act on
+            except Exception as exc:  # lỗi riêng của SDK, quy về mã mà người dùng xử lý được
                 unsupported = _unsupported_option(exc, self._options)
                 if unsupported is None:
                     raise _service_error(exc, self.model_name, self.user_key) from exc
@@ -68,15 +68,20 @@ class OpenAILLM:
         ]}
 
 
+def _error_of(exc: Exception) -> dict[str, Any]:
+    """Phần "error" trong body của lỗi SDK, hoặc {} khi không có."""
+    body = getattr(exc, "body", None)
+    body = body if isinstance(body, dict) else {}
+    return body.get("error", body) if isinstance(body.get("error", body), dict) else {}
+
+
 def _unsupported_option(exc: Exception, options: dict[str, Any]) -> str | None:
-    """The optional parameter a 400 answer says the model does not take, if any."""
+    """Tham số tùy chọn mà câu trả lời 400 nói model không nhận, nếu có."""
     import openai
 
     if not isinstance(exc, openai.BadRequestError):
         return None
-    body = getattr(exc, "body", None)
-    body = body if isinstance(body, dict) else {}
-    error = body.get("error", body) if isinstance(body.get("error", body), dict) else {}
+    error = _error_of(exc)
     if error.get("code") not in ("unsupported_parameter", "unsupported_value"):
         return None
     message = str(error.get("message") or "")
@@ -84,13 +89,11 @@ def _unsupported_option(exc: Exception, options: dict[str, Any]) -> str | None:
 
 
 def _service_error(exc: Exception, model: str = "", user_key: bool = False) -> Exception:
-    """An OpenAI SDK error as an LLMCallError with a code; anything else is returned unchanged (a bug to see)."""
+    """Lỗi của OpenAI SDK thành LLMCallError có mã. Lỗi khác trả về nguyên vẹn (là bug cần thấy)."""
     import openai
 
     key = "API key của bạn (Cài đặt AI)" if user_key else "OPENAI_API_KEY"
-    body = getattr(exc, "body", None)
-    body = body if isinstance(body, dict) else {}
-    error = body.get("error", body) if isinstance(body.get("error", body), dict) else {}
+    error = _error_of(exc)
     if isinstance(exc, openai.RateLimitError):
         if error.get("code") in ("insufficient_quota", "credit_balance_exhausted") or error.get("type") == "insufficient_quota":
             return LLMCallError("LLM_QUOTA_EXHAUSTED", f"Tài khoản OpenAI của {key} đã hết credit: nạp thêm hoặc đổi key.")
@@ -109,7 +112,7 @@ def _service_error(exc: Exception, model: str = "", user_key: bool = False) -> E
 
 
 def from_settings(settings: Settings | None = None, override: Any | None = None) -> OpenAILLM:
-    """The request's own key and model (contracts.LLMOverride) when given, else the service's."""
+    """Key và model riêng của request (contracts.LLMOverride) nếu có, nếu không thì của dịch vụ."""
     if override is not None:
         return OpenAILLM(model_name=override.model, api_key=override.api_key.get_secret_value(), user_key=True)
     config = settings or get_settings()

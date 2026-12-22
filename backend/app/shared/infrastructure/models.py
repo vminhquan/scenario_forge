@@ -30,8 +30,8 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 class Base(DeclarativeBase):
     type_annotation_map = {dict[str, Any]: JSONB}
-    # Fetch server/SQL-expression defaults (e.g. updated_at onupdate=now()) via RETURNING. Without this the
-    # attribute is expired after flush and reading it in a response triggers a lazy load -> MissingGreenlet.
+    # Lấy giá trị mặc định từ server/biểu thức SQL (vd. updated_at onupdate=now()) qua RETURNING. Nếu không,
+    # thuộc tính bị expire sau flush, và đọc nó trong response sẽ gây lazy load -> MissingGreenlet.
     __mapper_args__ = {"eager_defaults": True}
 
 
@@ -58,7 +58,7 @@ class ResponsibilityCode(str, enum.Enum):
     TESTCASE_SELF_REVIEW = "TESTCASE_SELF_REVIEW"
 
 
-# The project creator starts with every responsibility; an admin may narrow them later.
+# Người tạo project bắt đầu với mọi responsibility; admin có thể thu hẹp sau.
 OWNER_DEFAULT_RESPONSIBILITIES = frozenset(ResponsibilityCode)
 
 
@@ -71,7 +71,7 @@ class AccountStatus(str, enum.Enum):
     PENDING_REGISTRATION = "PENDING_REGISTRATION"
     ACTIVE = "ACTIVE"
     SUSPENDED = "SUSPENDED"
-    # "Dùng thử không cần đăng nhập": a throwaway account with one sandbox project, until it registers or expires.
+    # "Dùng thử không cần đăng nhập": tài khoản tạm có một project sandbox, tồn tại tới khi đăng ký hoặc hết hạn.
     GUEST = "GUEST"
 
 
@@ -82,10 +82,10 @@ class ProjectStatus(str, enum.Enum):
 
 
 class TestCaseStatus(str, enum.Enum):
-    PENDING = "PENDING"      # waiting for a reviewer (new, or edited since the last decision)
+    PENDING = "PENDING"      # chờ reviewer (mới, hoặc đã sửa sau lần quyết định gần nhất)
     APPROVED = "APPROVED"
-    REJECTED = "REJECTED"    # a reviewer looked at it and declined
-    DISCARDED = "DISCARDED"  # the creator removed it before review (restorable while unlocked)
+    REJECTED = "REJECTED"    # reviewer đã xem và từ chối
+    DISCARDED = "DISCARDED"  # người tạo đã bỏ nó trước khi review (khôi phục được khi chưa khóa)
 
 
 class TestCaseDecisionValue(str, enum.Enum):
@@ -121,8 +121,8 @@ class RunVerdict(str, enum.Enum):
     PASS = "PASS"
     FAIL = "FAIL"
     ERROR = "ERROR"
-    # The run did not test the corner case: the ego hit something other than the critical actor first, or the
-    # scenario ended before the incident started (Bridge runner.judge).
+    # Run không kiểm tra được corner case: ego đâm vào thứ khác trước critical actor, hoặc
+    # kịch bản kết thúc trước khi sự cố bắt đầu (Bridge runner.judge).
     INVALID = "INVALID"
 
 
@@ -133,7 +133,7 @@ class ArtifactKind(str, enum.Enum):
     REPORT = "REPORT"
     SUITE_EXPORT = "SUITE_EXPORT"
     OTHER = "OTHER"
-    TRACE = "TRACE"  # gzip trace.v1 a Bridge recorded while a test case ran (Run Replay)
+    TRACE = "TRACE"  # trace.v1 dạng gzip mà Bridge ghi lại khi chạy một test case (Run Replay)
 
 
 class ResultArtifactRole(str, enum.Enum):
@@ -145,16 +145,16 @@ class ResultArtifactRole(str, enum.Enum):
 
 
 class RuntimeMode(str, enum.Enum):
-    """Where a project's test cases run (docs/07-bridge-va-chay-kich-ban.md); a project uses one at a time."""
+    """Nơi chạy test case của project (docs/07-bridge-va-chay-kich-ban.md). Mỗi lúc project chỉ dùng một nơi."""
 
-    SHARED = "SHARED"  # the system's shared CARLA machine: no pairing, maps synced by the admin
-    OWN = "OWN"  # the CARLA on the user's machine, paired through the Bridge
+    SHARED = "SHARED"  # máy CARLA dùng chung của hệ thống: không cần ghép nối, map do admin sync
+    OWN = "OWN"  # CARLA trên máy của user, ghép nối qua Bridge
 
 
 class CatalogSource(str, enum.Enum):
-    DEFAULT = "DEFAULT"  # shipped with the app, visible to every project
-    WORKER = "WORKER"  # synced from the user's CARLA by the Worker (doc 18)
-    IMPORT = "IMPORT"  # uploaded by a project admin (stand-in for WORKER until the Worker exists)
+    DEFAULT = "DEFAULT"  # đi kèm app, mọi project đều thấy
+    WORKER = "WORKER"  # Worker sync từ CARLA của user (doc 18)
+    IMPORT = "IMPORT"  # admin project tải lên (thay cho WORKER tới khi có Worker)
 
 
 class GenerationStatus(str, enum.Enum):
@@ -164,9 +164,9 @@ class GenerationStatus(str, enum.Enum):
 
 class BuilderSessionStatus(str, enum.Enum):
     GENERATING = "GENERATING"
-    COMPLETED = "COMPLETED"  # every variant saved as a test case
-    PARTIAL = "PARTIAL"  # some variants failed
-    FAILED = "FAILED"  # no variant could be generated (or the run was interrupted)
+    COMPLETED = "COMPLETED"  # mọi biến thể đã được lưu thành test case
+    PARTIAL = "PARTIAL"  # một số biến thể bị lỗi
+    FAILED = "FAILED"  # không sinh được biến thể nào (hoặc run bị ngắt)
 
 
 class EmbeddingStatus(str, enum.Enum):
@@ -193,20 +193,20 @@ class User(IdTimestampMixin, TimestampMixin, Base):
 
 
 class EmailCode(IdTimestampMixin, Base):
-    """One-time 6-digit code mailed to prove the address is the user's (sign-up) or to reset a password."""
+    """Mã 6 chữ số dùng một lần, gửi qua email để chứng minh địa chỉ là của user (đăng ký) hoặc để đặt lại mật khẩu."""
 
     __tablename__ = "email_codes"
     __table_args__ = (Index("idx_email_code_lookup", "email", "purpose", "created_at"),)
 
     email: Mapped[str] = mapped_column(String(320))
     purpose: Mapped[EmailCodePurpose] = mapped_column(Enum(EmailCodePurpose, name="email_code_purpose"))
-    # HMAC of the code (keyed with JWT_SECRET): a database dump alone cannot be turned back into codes.
+    # HMAC của mã (khóa là JWT_SECRET): chỉ có bản dump database thì không khôi phục được mã.
     code_hash: Mapped[str] = mapped_column(String(64))
-    # REGISTER: {"password_hash", "display_name"}, applied to the account only once the code is confirmed.
+    # REGISTER: {"password_hash", "display_name"}, chỉ áp vào tài khoản khi mã đã được xác nhận.
     payload: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
     attempts: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
-    # Set when used, or when a newer code for the same email and purpose replaces it.
+    # Gán khi đã dùng, hoặc khi một mã mới hơn cho cùng email và mục đích thay thế nó.
     consumed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
@@ -224,10 +224,10 @@ class Project(IdTimestampMixin, TimestampMixin, Base):
         index=True,
     )
     archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    # Deletion is soft so audit logs, run results and artifacts stay traceable.
+    # Xóa mềm để audit log, kết quả run và artifact vẫn truy vết được.
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)
     deleted_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
-    # NULL until chosen on the Start up page (filtered like OWN).
+    # NULL tới khi được chọn trên trang Start up (lọc giống OWN).
     runtime_mode: Mapped[RuntimeMode | None] = mapped_column(Enum(RuntimeMode, name="runtime_mode"))
     user_links: Mapped[list[ProjectUser]] = relationship(
         back_populates="project", cascade="all, delete-orphan"
@@ -248,11 +248,11 @@ class Responsibility(Base):
     code: Mapped[str] = mapped_column(String(32), primary_key=True)
     name: Mapped[str] = mapped_column(String(80))
     description: Mapped[str | None] = mapped_column(Text)
-    # A responsibility that only makes sense on top of another one (SELF_REVIEW needs REVIEW).
+    # Responsibility chỉ có nghĩa khi đi kèm một responsibility khác (SELF_REVIEW cần REVIEW).
     requires_code: Mapped[str | None] = mapped_column(ForeignKey("responsibilities.code"))
 
 
-# Rows of `roles` and `responsibilities` are seeded by the baseline migration.
+# Các dòng của `roles` và `responsibilities` do migration baseline tạo sẵn.
 
 
 class ProjectUser(Base):
@@ -365,9 +365,9 @@ class Artifact(IdTimestampMixin, Base):
 
 
 class TestCase(IdTimestampMixin, TimestampMixin, Base):
-    """One scenario: generated once by the Agent (or written by hand), edited in place, no versions.
+    """Một kịch bản: Agent sinh ra một lần (hoặc viết tay), sửa tại chỗ, không có phiên bản.
 
-    Editing moves it back to PENDING; once it is put into a simulator run (`locked_at`) it never changes again.
+    Sửa thì nó quay về PENDING. Khi đã đưa vào một simulator run (`locked_at`) thì nó không bao giờ đổi nữa.
     """
 
     __tablename__ = "test_cases"
@@ -397,15 +397,15 @@ class TestCase(IdTimestampMixin, TimestampMixin, Base):
         JSONB, default=dict, server_default="{}"
     )
     xosc_artifact_id: Mapped[int | None] = mapped_column(ForeignKey("artifacts.id"))
-    # Copy of the artifact hash so listings and config hashes never load the XOSC bytes.
+    # Bản sao hash của artifact, để danh sách và hash cấu hình không phải tải nội dung XOSC.
     xosc_sha256: Mapped[str | None] = mapped_column(String(64))
-    # CARLA data the XOSC was generated against (NULL for hand-written cases).
+    # Dữ liệu CARLA dùng để sinh XOSC (NULL với case viết tay).
     catalog_snapshot_id: Mapped[int | None] = mapped_column(
         ForeignKey("carla_catalog_snapshots.id", name="fk_test_case_catalog_snapshot")
     )
-    # Bumped on every edit; runs and decisions record the revision they saw.
+    # Tăng sau mỗi lần sửa; run và quyết định ghi lại revision mà chúng đã thấy.
     revision: Mapped[int] = mapped_column(BigInteger, default=1, server_default="1")
-    # sha256 of the editable configuration + XOSC; compared by decisions, runs and the Bridge.
+    # sha256 của cấu hình sửa được + XOSC; được quyết định, run và Bridge dùng để so sánh.
     config_sha256: Mapped[str] = mapped_column(String(64), default="", server_default="")
     created_by: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
     last_edited_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
@@ -413,21 +413,21 @@ class TestCase(IdTimestampMixin, TimestampMixin, Base):
     decided_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
     decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     discarded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    # Set when the case is first put into a simulator run; it is read-only from then on.
+    # Gán khi case lần đầu được đưa vào simulator run; từ đó nó chỉ đọc.
     locked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    # Test Case Builder session that generated this case (NULL for cases created another way).
+    # Phiên Test Case Builder đã sinh case này (NULL với case tạo theo cách khác).
     builder_session_id: Mapped[int | None] = mapped_column(
         ForeignKey("builder_sessions.id", ondelete="SET NULL"), index=True
     )
-    # Position of the case in its builder session (1..target_count).
+    # Vị trí của case trong phiên builder (1..target_count).
     builder_variant_no: Mapped[int | None] = mapped_column(Integer)
     xosc_artifact: Mapped[Artifact | None] = relationship(foreign_keys=[xosc_artifact_id])
     tags: Mapped[list[Tag]] = relationship(secondary="test_case_tags", lazy="selectin")
 
 
 class TestCaseDecision(IdTimestampMixin, Base):
-    """Every approve/reject; a case edited and reviewed again gets one row per decision."""
+    """Mỗi lần duyệt/từ chối; case được sửa rồi review lại thì có một dòng cho mỗi quyết định."""
 
     __tablename__ = "test_case_decisions"
     __table_args__ = (Index("idx_tc_decisions_project_created", "project_id", "created_at"),)
@@ -438,35 +438,35 @@ class TestCaseDecision(IdTimestampMixin, Base):
     revision: Mapped[int] = mapped_column(BigInteger)
     config_sha256: Mapped[str] = mapped_column(String(64))
     decided_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
-    # Set when the reviewer clicked "Hoàn tác" right after deciding; the case went back to PENDING.
+    # Gán khi reviewer bấm "Hoàn tác" ngay sau khi quyết định; case đã quay về PENDING.
     undone_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class CarlaMapData(IdTimestampMixin, Base):
-    """The heavy, map-only part of catalog snapshots — lane waypoints and OpenDRIVE — gzip-compressed and stored once
-    per content: Town04 and Town04_Opt, or two projects syncing the same CARLA, point to the same row."""
+    """Phần nặng, chỉ thuộc về map, của catalog snapshot (waypoint của lane và OpenDRIVE), nén gzip và lưu một lần
+    cho mỗi nội dung: Town04 và Town04_Opt, hoặc hai project sync cùng một CARLA, trỏ tới cùng một dòng."""
 
     __tablename__ = "carla_map_data"
 
     data_hash: Mapped[str] = mapped_column(String(64), unique=True)
-    # gzip of the waypoints JSON list; bytea keeps the database from parsing megabytes of JSON on insert.
+    # gzip của danh sách waypoint dạng JSON; dùng bytea để database không phải parse hàng MB JSON khi insert.
     waypoints_gz: Mapped[bytes] = mapped_column(LargeBinary, deferred=True)
     opendrive_gz: Mapped[bytes | None] = mapped_column(LargeBinary, deferred=True)
 
 
 class CarlaCatalogSnapshot(IdTimestampMixin, Base):
-    """One catalog.v1/v2 document: maps, blueprints, spawn points, lane waypoints and map facts of a CARLA world."""
+    """Một tài liệu catalog.v1/v2: map, blueprint, spawn point, waypoint của lane và map fact của một world CARLA."""
 
     __tablename__ = "carla_catalog_snapshots"
     __table_args__ = (
         Index("idx_catalog_project_map", "project_id", "map_name", "created_at"),
-        # Re-sending identical data is idempotent; NULLS NOT DISTINCT so DEFAULT rows (project_id NULL) dedupe too.
+        # Gửi lại dữ liệu giống hệt là idempotent; NULLS NOT DISTINCT để các dòng DEFAULT (project_id NULL) cũng khử trùng lặp.
         UniqueConstraint("project_id", "content_hash", name="uq_catalog_project_hash", postgresql_nulls_not_distinct=True),
     )
 
     project_id: Mapped[int | None] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
     source: Mapped[CatalogSource] = mapped_column(Enum(CatalogSource, name="catalog_source"))
-    # Filled by the Worker integration once worker_installations exists (doc 18); no FK until then.
+    # Tích hợp Worker sẽ điền khi có worker_installations (doc 18); tới lúc đó chưa có FK.
     worker_installation_id: Mapped[int | None] = mapped_column(BigInteger)
     carla_version: Mapped[str] = mapped_column(String(64))
     map_name: Mapped[str] = mapped_column(String(120))
@@ -475,31 +475,31 @@ class CarlaCatalogSnapshot(IdTimestampMixin, Base):
     waypoint_count: Mapped[int] = mapped_column(Integer)
     vehicle_count: Mapped[int] = mapped_column(Integer)
     walker_count: Mapped[int] = mapped_column(Integer)
-    # Catalog JSON without the waypoints (see map_data_id); deferred so listings stay light.
+    # JSON catalog không kèm waypoint (xem map_data_id); để deferred cho danh sách nhẹ.
     catalog: Mapped[dict[str, Any]] = mapped_column(JSONB, deferred=True)
-    # Snapshots stored before carla_map_data keep the OpenDRIVE here and the waypoints inside `catalog`.
+    # Snapshot lưu trước khi có carla_map_data giữ OpenDRIVE ở đây và waypoint trong `catalog`.
     opendrive_xml: Mapped[str | None] = mapped_column(Text, deferred=True)
-    # Newer snapshots: waypoints and OpenDRIVE live in carla_map_data and `catalog` has no "waypoints" key.
+    # Snapshot mới hơn: waypoint và OpenDRIVE nằm trong carla_map_data, còn `catalog` không có key "waypoints".
     map_data_id: Mapped[int | None] = mapped_column(ForeignKey("carla_map_data.id"), index=True)
     label: Mapped[str | None] = mapped_column(String(200))
     created_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
-    # What the map can host (road types, lanes...), computed once by the Agent from the lane data.
+    # Những gì map có thể chứa (loại đường, lane...), Agent tính một lần từ dữ liệu lane.
     map_profile: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
 
 
 class OddProfile(TimestampMixin, Base):
-    """The project's declared Operational Design Domain: the scope its test cases must cover."""
+    """Operational Design Domain mà project khai báo: phạm vi các test case phải bao phủ."""
 
     __tablename__ = "odd_profiles"
 
     project_id: Mapped[int] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), primary_key=True)
-    # OddDeclaration (app/modules/odd/schemas.py): snapshots/maps, road types, weather, lighting, actors, ego, ranges.
+    # OddDeclaration (app/modules/odd/schemas.py): snapshot/map, loại đường, thời tiết, ánh sáng, actor, ego, khoảng giá trị.
     declaration: Mapped[dict[str, Any]] = mapped_column(JSONB)
     updated_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
 
 
 class ScenarioGeneration(IdTimestampMixin, Base):
-    """An Agent run (prompt -> grounded XOSC) kept for provenance until a creator saves it as a version."""
+    """Một lần chạy Agent (prompt -> XOSC đã grounding), giữ lại làm nguồn gốc tới khi người tạo lưu nó thành phiên bản."""
 
     __tablename__ = "scenario_generations"
     __table_args__ = (Index("idx_generation_project_created", "project_id", "created_at"),)
@@ -511,27 +511,27 @@ class ScenarioGeneration(IdTimestampMixin, Base):
     status: Mapped[GenerationStatus] = mapped_column(Enum(GenerationStatus, name="generation_status"), default=GenerationStatus.COMPLETED)
     generation_mode: Mapped[str] = mapped_column(String(32))
     model: Mapped[str | None] = mapped_column(String(120))
-    # Agent response without the XOSC text: scenario_ir, grounding, validation, threat_score, warnings...
+    # Response của Agent không kèm nội dung XOSC: scenario_ir, grounding, validation, threat_score, warnings...
     result: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
     xosc: Mapped[str] = mapped_column(Text, deferred=True)
     xosc_sha256: Mapped[str] = mapped_column(String(64))
     accepted_test_case_id: Mapped[int | None] = mapped_column(ForeignKey("test_cases.id"))
     accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    # sha256 of (prompt, catalog content hash, constraints, seed, auto_repair): identical requests reuse the result.
+    # sha256 của (prompt, hash nội dung catalog, constraints, seed, auto_repair): request giống hệt dùng lại kết quả.
     request_hash: Mapped[str | None] = mapped_column(String(64), index=True)
     cache_hit: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
 
 
 class BuilderSession(IdTimestampMixin, Base):
-    """One Test Case Builder request: a description sent to the Agent on the picked maps; each variant becomes a test case."""
+    """Một request Test Case Builder: mô tả gửi tới Agent trên các map đã chọn; mỗi biến thể thành một test case."""
 
     __tablename__ = "builder_sessions"
     __table_args__ = (
         Index("idx_builder_session_project_created", "project_id", "created_at"),
-        # Substring search on the session list (LIKE '%term%').
+        # Tìm chuỗi con trong danh sách phiên (LIKE '%term%').
         Index("idx_builder_session_search_trgm", "search_text",
               postgresql_using="gin", postgresql_ops={"search_text": "gin_trgm_ops"}),
-        # Map filter: generated_maps @> '[{"map_code": "Town10HD_Opt"}]'.
+        # Lọc theo map: generated_maps @> '[{"map_code": "Town10HD_Opt"}]'.
         Index("idx_builder_session_generated_maps", "generated_maps",
               postgresql_using="gin", postgresql_ops={"generated_maps": "jsonb_path_ops"}),
     )
@@ -539,11 +539,11 @@ class BuilderSession(IdTimestampMixin, Base):
     project_id: Mapped[int] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
     created_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
     title: Mapped[str] = mapped_column(String(300))
-    # USER = typed by the user; AUTO = summarised from the description.
+    # USER = user tự gõ; AUTO = tóm tắt từ mô tả.
     title_source: Mapped[str] = mapped_column(String(16), default="USER", server_default="USER")
     prompt: Mapped[str] = mapped_column(Text)
     catalog_source: Mapped[str] = mapped_column(String(16), default="DEFAULT", server_default="DEFAULT")
-    # [{"map_code", "ego_vehicle_codes", "adversary_types", "environment_codes", "danger_levels"}] in the user's order.
+    # [{"map_code", "ego_vehicle_codes", "adversary_types", "environment_codes", "danger_levels"}] theo thứ tự của user.
     maps: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list, server_default="[]")
     tag_names: Mapped[list[str]] = mapped_column(JSONB, default=list, server_default="[]")
     target_count: Mapped[int] = mapped_column(Integer, default=10, server_default="10")
@@ -552,19 +552,19 @@ class BuilderSession(IdTimestampMixin, Base):
     )
     succeeded_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     failed_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
-    # [{"variant_no", "map_code", "code", "message"}] of variants the Agent could not generate.
+    # [{"variant_no", "map_code", "code", "message"}] của các biến thể Agent không sinh được.
     errors: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list, server_default="[]")
-    # Maps the generated cases landed on (the Agent may move a variant off a picked map), frozen when generation
-    # ends: [{"map_code": "Town03", "count": 4}, ...], most cases first. Empty while GENERATING.
+    # Các map mà case đã sinh nằm trên (Agent có thể dời một biến thể khỏi map đã chọn), cố định khi sinh xong:
+    # [{"map_code": "Town03", "count": 4}, ...], map nhiều case nhất đứng đầu. Rỗng khi đang GENERATING.
     generated_maps: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list, server_default="[]")
-    # normalize()d "#id title prompt generated maps tags", so the list search ignores case and Vietnamese diacritics.
+    # Chuỗi "#id title prompt generated maps tags" đã qua normalize(), để tìm trong danh sách không phân biệt hoa thường và dấu tiếng Việt.
     search_text: Mapped[str] = mapped_column(Text, default="", server_default="")
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class AgentCall(IdTimestampMixin, Base):
-    """Every Agent request (PLAN, GENERATE; REFINE in older rows), including failures and cache hits: valid-rate and cost reports."""
+    """Mọi request tới Agent (PLAN, GENERATE; REFINE ở các dòng cũ), kể cả lỗi và cache hit: dùng cho báo cáo tỷ lệ hợp lệ và chi phí."""
 
     __tablename__ = "agent_calls"
     __table_args__ = (Index("idx_agent_call_project_created", "project_id", "created_at"),)
@@ -572,7 +572,7 @@ class AgentCall(IdTimestampMixin, Base):
     project_id: Mapped[int] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
     kind: Mapped[str] = mapped_column(String(16))  # REFINE | GENERATE
-    # COMPLETED | REJECTED (Agent 422: guardrail, grounding, not a scenario) | FAILED (Agent down / 5xx)
+    # COMPLETED | REJECTED (Agent 422: guardrail, grounding, không phải kịch bản) | FAILED (Agent ngừng / 5xx)
     status: Mapped[str] = mapped_column(String(16))
     error_code: Mapped[str | None] = mapped_column(String(120))
     generation_id: Mapped[int | None] = mapped_column(ForeignKey("scenario_generations.id", ondelete="SET NULL"))
@@ -580,7 +580,7 @@ class AgentCall(IdTimestampMixin, Base):
     generation_mode: Mapped[str | None] = mapped_column(String(32))
     from_form: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     cache_hit: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
-    # Whose OpenAI key served the call: "user" (Cài đặt AI) or "system"; NULL for cache hits and older rows.
+    # OpenAI key của ai đã phục vụ lời gọi: "user" (Cài đặt AI) hoặc "system"; NULL với cache hit và dòng cũ.
     llm_source: Mapped[str | None] = mapped_column(String(8))
     input_tokens: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     output_tokens: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
@@ -657,25 +657,25 @@ class TestSuiteRun(IdTimestampMixin, Base):
     project_id: Mapped[int] = mapped_column(
         ForeignKey("projects.id", ondelete="CASCADE"), index=True
     )
-    # NULL for Simulator Runner runs, which take any approved test cases rather than a saved suite.
+    # NULL với run của Simulator Runner, vì chúng nhận test case đã duyệt bất kỳ thay vì một suite đã lưu.
     suite_id: Mapped[int | None] = mapped_column(ForeignKey("test_suites.id"))
     requested_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
     status: Mapped[SuiteRunStatus] = mapped_column(
         Enum(SuiteRunStatus, name="suite_run_status"), default=SuiteRunStatus.QUEUED
     )
-    # Bridge that executes the run (Simulator Runner); NULL = legacy worker queue.
+    # Bridge thực thi run (Simulator Runner); NULL = hàng đợi worker cũ.
     bridge_connection_id: Mapped[int | None] = mapped_column(
         ForeignKey("bridge_connections.id", ondelete="SET NULL"), index=True
     )
-    # Last time run.assign was sent, and when the Bridge confirmed it with run.accepted.
+    # Lần gần nhất gửi run.assign, và lúc Bridge xác nhận bằng run.accepted.
     dispatched_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     total_jobs: Mapped[int] = mapped_column(Integer, default=0)
     completed_jobs: Mapped[int] = mapped_column(Integer, default=0)
-    # ADS driving the ego on the Bridge (app.modules.bridge.schemas.ADS_OPTIONS); NULL = older runs, no-brain ego.
+    # ADS lái ego trên Bridge (app.modules.bridge.schemas.ADS_OPTIONS); NULL = run cũ, ego không tự lái.
     ads: Mapped[str | None] = mapped_column(String(32))
-    # SHARED: run by the shared Bridge (bridge_id, no connection), one run at a time in a global queue.
-    # OWN: run by the project's paired Bridge (bridge_connection_id). NULL = legacy worker queue.
+    # SHARED: Bridge dùng chung chạy (bridge_id, không có connection), mỗi lúc một run trong hàng đợi toàn cục.
+    # OWN: Bridge đã ghép nối với project chạy (bridge_connection_id). NULL = hàng đợi worker cũ.
     target: Mapped[RuntimeMode | None] = mapped_column(Enum(RuntimeMode, name="runtime_mode"))
     bridge_id: Mapped[int | None] = mapped_column(ForeignKey("bridges.id", ondelete="SET NULL"))
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -729,7 +729,7 @@ class RunResult(IdTimestampMixin, Base):
         ForeignKey("run_jobs.id", ondelete="CASCADE"), unique=True
     )
     test_case_id: Mapped[int] = mapped_column(ForeignKey("test_cases.id"))
-    # Configuration the run actually executed (the case is locked by then, so these equal its current values).
+    # Cấu hình run thực sự đã chạy (lúc đó case đã khóa, nên các giá trị này bằng giá trị hiện tại của nó).
     revision: Mapped[int | None] = mapped_column(BigInteger)
     config_sha256: Mapped[str | None] = mapped_column(String(64))
     xosc_sha256: Mapped[str | None] = mapped_column(String(64))
@@ -793,7 +793,7 @@ class AuditLog(Base):
 class TestCaseSearchDocument(Base):
     __tablename__ = "test_case_search_documents"
     __table_args__ = (
-        # Approximate nearest-neighbour index for semantic search; only finished embeddings are indexed.
+        # Index láng giềng gần nhất xấp xỉ cho tìm kiếm ngữ nghĩa; chỉ index các embedding đã xong.
         Index(
             "idx_tc_search_embedding_hnsw",
             "embedding",
@@ -818,14 +818,14 @@ class TestCaseSearchDocument(Base):
     content_hash: Mapped[str] = mapped_column(String(64))
     indexed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_error: Mapped[str | None] = mapped_column(Text)
-    # Declared so Alembic autogenerate sees it (otherwise it proposes dropping the column).
-    # Deferred: vectors are large and only semantic search reads them.
+    # Khai báo để Alembic autogenerate thấy nó (nếu không, nó đề xuất xóa cột).
+    # Deferred: vector lớn và chỉ tìm kiếm ngữ nghĩa mới đọc.
     embedding: Mapped[list[float] | None] = mapped_column(Vector(768), deferred=True)
 
 
 class UserLlmCredential(IdTimestampMixin, TimestampMixin, Base):
-    """A user's own OpenAI key and model (Cài đặt AI, docs/03-backend.md). The key is Fernet-encrypted and never
-    sent back to a client; `key_hint` is what the UI shows."""
+    """OpenAI key và model riêng của user (Cài đặt AI, docs/03-backend.md). Key được mã hóa Fernet và không bao giờ
+    gửi lại cho client; UI chỉ hiển thị `key_hint`."""
 
     __tablename__ = "user_llm_credentials"
 
@@ -837,12 +837,12 @@ class UserLlmCredential(IdTimestampMixin, TimestampMixin, Base):
 
 
 class Bridge(IdTimestampMixin, Base):
-    """One Scenario Forge Bridge install (one machine with CARLA). Authenticates with a long-lived device token."""
+    """Một bản cài Scenario Forge Bridge (một máy có CARLA). Xác thực bằng device token dài hạn."""
 
     __tablename__ = "bridges"
 
     uid: Mapped[str] = mapped_column(String(32), unique=True)
-    # sha256 of the device token; the token itself is only shown to the Bridge once, at first pairing.
+    # sha256 của device token; bản thân token chỉ hiện cho Bridge một lần, lúc ghép nối đầu tiên.
     token_hash: Mapped[str] = mapped_column(String(64), unique=True)
     name: Mapped[str] = mapped_column(String(120))
     hostname: Mapped[str] = mapped_column(String(255), default="", server_default="")
@@ -850,21 +850,21 @@ class Bridge(IdTimestampMixin, Base):
     bridge_version: Mapped[str] = mapped_column(String(32), default="", server_default="")
     carla_host: Mapped[str | None] = mapped_column(String(255))
     carla_port: Mapped[int | None] = mapped_column(Integer)
-    # Last CARLA port probe reported by the Bridge (None = never reported).
+    # Kết quả dò cổng CARLA gần nhất Bridge báo về (None = chưa báo bao giờ).
     carla_reachable: Mapped[bool | None] = mapped_column(Boolean)
     last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    # Set while a backend process holds the Bridge socket; with last_seen_at it tells every process it is online.
+    # Gán khi một process backend giữ socket của Bridge; cùng last_seen_at, nó cho mọi process biết Bridge đang online.
     online_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    # The system's shared CARLA machine (registered with `python -m app.register_shared_bridge`): never paired to a
-    # project; its catalog uploads become DEFAULT snapshots and it runs every SHARED project's runs.
+    # Máy CARLA dùng chung của hệ thống (đăng ký bằng `python -m app.register_shared_bridge`): không ghép nối với
+    # project nào; catalog nó tải lên thành snapshot DEFAULT và nó chạy mọi run của các project SHARED.
     is_shared: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
 
 
 class BridgeConnection(IdTimestampMixin, Base):
-    """Link between a Bridge and a project. `uid` is the connection id shared by the Bridge, Backend and Frontend.
+    """Liên kết giữa một Bridge và một project. `uid` là connection id dùng chung giữa Bridge, Backend và Frontend.
 
-    A project has at most one active connection (one CARLA server); a Bridge may serve many projects."""
+    Mỗi project có tối đa một connection đang hoạt động (một CARLA server); một Bridge có thể phục vụ nhiều project."""
 
     __tablename__ = "bridge_connections"
     __table_args__ = (
@@ -883,14 +883,14 @@ class BridgeConnection(IdTimestampMixin, Base):
 
 
 class BridgePairCode(IdTimestampMixin, Base):
-    """One-time 6-digit OTP shown on the Start up page; the Bridge redeems it with `pair <code>`."""
+    """OTP 6 chữ số dùng một lần, hiện trên trang Start up; Bridge dùng nó bằng lệnh `pair <code>`."""
 
     __tablename__ = "bridge_pair_codes"
     __table_args__ = (Index("idx_bridge_pair_code_hash_active", "code_hash", "expires_at"),)
 
     project_id: Mapped[int] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
     created_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
-    # HMAC-SHA256 of the code; the plain code is never stored.
+    # HMAC-SHA256 của mã; mã gốc không bao giờ được lưu.
     code_hash: Mapped[str] = mapped_column(String(64))
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

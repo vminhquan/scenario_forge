@@ -1,4 +1,4 @@
-"""Explicit development bootstrap; normal API startup never creates accounts."""
+"""Khởi tạo dữ liệu cho môi trường dev, chạy thủ công. API khởi động bình thường không tạo tài khoản."""
 from __future__ import annotations
 
 import asyncio

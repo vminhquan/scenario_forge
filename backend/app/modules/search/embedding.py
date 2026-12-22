@@ -1,7 +1,7 @@
-"""Text embeddings for semantic search, and the background worker that fills test_case_search_documents.embedding.
+"""Embedding văn bản cho tìm kiếm ngữ nghĩa, và worker nền điền test_case_search_documents.embedding.
 
-Only APPROVED cases are embedded: they are the scenario library shown on the Test Suite screen. Cases waiting for
-review are read per Builder session and never searched semantically.
+Chỉ case APPROVED được embed: đó là thư viện kịch bản hiển thị trên màn hình Test Suite. Case đang chờ duyệt
+được đọc theo từng Builder session và không bao giờ được tìm kiếm ngữ nghĩa.
 """
 from __future__ import annotations
 
@@ -26,11 +26,11 @@ BACKOFF_SECONDS = 60
 
 
 class EmbeddingError(Exception):
-    """The provider refused the input; retrying the same text will not help."""
+    """Provider từ chối đầu vào; thử lại cùng văn bản cũng vô ích."""
 
 
 class TransientEmbeddingError(EmbeddingError):
-    """Network, rate limit or provider outage; the documents stay PENDING and are retried later."""
+    """Lỗi mạng, rate limit hoặc provider gián đoạn; document giữ PENDING và được thử lại sau."""
 
 
 class OpenAIEmbeddings:
@@ -45,7 +45,7 @@ class OpenAIEmbeddings:
                 response = await client.post(
                     self.url,
                     headers={"Authorization": f"Bearer {self.api_key}"},
-                    # text-embedding-3-* shorten to `dimensions`; the column is vector(768).
+                    # text-embedding-3-* rút gọn còn `dimensions`; cột là vector(768).
                     json={"model": self.model, "input": texts, "dimensions": self.dimensions},
                 )
         except httpx.HTTPError as exc:
@@ -59,8 +59,8 @@ class OpenAIEmbeddings:
 
 
 def get_provider() -> OpenAIEmbeddings | None:
-    """None when embeddings are switched off, have no key or the system key is off (OPENAI_ENABLED=false; users' own
-    keys never embed): search then ranks by keywords only."""
+    """None khi embedding bị tắt, không có key hoặc key hệ thống bị tắt (OPENAI_ENABLED=false; key riêng của người
+    dùng không bao giờ dùng để embed): khi đó tìm kiếm chỉ xếp hạng theo từ khóa."""
     settings = get_settings()
     if settings.embedding_provider.lower() != "openai" or not settings.system_llm_on:
         return None
@@ -71,7 +71,7 @@ def get_provider() -> OpenAIEmbeddings | None:
 
 
 async def embed_query(text: str) -> list[float] | None:
-    """Vector of a search prompt, or None (no provider, or the provider failed: the caller falls back to keywords)."""
+    """Vector của một prompt tìm kiếm, hoặc None (không có provider, hoặc provider lỗi: bên gọi quay về từ khóa)."""
     provider = get_provider()
     if provider is None:
         return None
@@ -83,7 +83,7 @@ async def embed_query(text: str) -> list[float] | None:
 
 
 async def embed_pending(session: AsyncSession, provider: OpenAIEmbeddings, batch: int = BATCH_SIZE) -> int:
-    """Embed one batch of APPROVED documents that are new, edited, or embedded with another model."""
+    """Embed một lô document APPROVED mới, vừa sửa, hoặc đã embed bằng model khác."""
     model = get_settings().embedding_model
     documents = (await session.scalars(
         select(TestCaseSearchDocument)
@@ -99,7 +99,7 @@ async def embed_pending(session: AsyncSession, provider: OpenAIEmbeddings, batch
         )
         .order_by(TestCaseSearchDocument.id)
         .limit(batch)
-        # Another backend process never takes the same rows.
+        # Process backend khác không bao giờ lấy trùng các dòng này.
         .with_for_update(of=TestCaseSearchDocument, skip_locked=True)
     )).all()
     if not documents:
@@ -127,7 +127,7 @@ async def embed_pending(session: AsyncSession, provider: OpenAIEmbeddings, batch
 
 
 async def refresh_search_documents() -> int:
-    """Rebuild search_text of every library case whose text format changed (unchanged texts keep their vector)."""
+    """Dựng lại search_text của mọi case trong thư viện có định dạng văn bản đổi (văn bản không đổi giữ vector)."""
     async with SessionFactory() as session:
         cases = (await session.scalars(
             select(TestCase).where(TestCase.status == TestCaseStatus.APPROVED, TestCase.archived_at.is_(None))
@@ -149,7 +149,7 @@ async def refresh_search_documents() -> int:
 
 
 async def embedding_loop() -> None:
-    """Runs in the API process while embeddings are on; edits and approvals reach search within a few seconds."""
+    """Chạy trong process API khi embedding bật; chỉnh sửa và phê duyệt có mặt trong tìm kiếm sau vài giây."""
     provider = get_provider()
     if provider is None:
         log.info("Embeddings disabled (EMBEDDING_PROVIDER / OPENAI_API_KEY): semantic search falls back to keywords")
@@ -167,6 +167,6 @@ async def embedding_loop() -> None:
         except TransientEmbeddingError as exc:
             log.warning("Embedding provider unavailable, retrying in %ss: %s", BACKOFF_SECONDS, exc)
             await asyncio.sleep(BACKOFF_SECONDS)
-        except Exception:  # noqa: BLE001 - the worker must outlive one bad batch (DB hiccup, ...)
+        except Exception:  # noqa: BLE001 - worker phải sống sót qua một lô lỗi (DB trục trặc, ...)
             log.exception("Embedding batch failed")
             await asyncio.sleep(BACKOFF_SECONDS)

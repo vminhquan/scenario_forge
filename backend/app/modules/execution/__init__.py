@@ -1,1 +1,1 @@
-"""Run-job state and Worker Luồng A integration contract; no CARLA implementation."""
+"""Trạng thái run job và hợp đồng tích hợp Worker Luồng A; không chứa phần cài đặt CARLA."""

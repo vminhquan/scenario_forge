@@ -1,12 +1,11 @@
-"""A small synthetic CARLA snapshot for tests.
+"""Một CARLA snapshot tổng hợp nhỏ dùng cho test.
 
-Road 0 (150 m) continues into road 1 (300 m), and road 1 into road 2 (200 m), along +x. Each has two lanes running along +x (lane -1 nearest the
-centre line, lane -2 to its right, i.e. larger y in CARLA's left-handed frame) and one lane running the other way
-(lane 1). Beyond the driving lanes: a 2.5 m parking lane right of lane -2, a pavement right of lane 1 (beyond the
-centre line, seen from lanes -1/-2: the left edge). Waypoints every 2 m with neighbours, and the topology linking the
-roads.
-Apart from them, road 10 (150 m) runs into junction 50 (road 11, 20 m, a four-way) and on into road 12 (100 m).
-`single_lane=True` keeps only lanes -1 and 1: no same-direction neighbour anywhere.
+Road 0 (150 m) nối tiếp vào road 1 (300 m), và road 1 vào road 2 (200 m), dọc theo +x. Mỗi road có hai lane chạy dọc +x
+(lane -1 gần vạch giữa nhất, lane -2 bên phải nó, tức y lớn hơn trong hệ tay trái của CARLA) và một lane chạy chiều
+ngược lại (lane 1). Ngoài các lane chạy xe: một parking lane 2.5 m bên phải lane -2, một vỉa hè bên phải lane 1 (bên kia
+vạch giữa, nhìn từ lane -1/-2: là mép trái). Waypoint cách nhau 2 m kèm neighbour, và topology nối các road.
+Ngoài ra, road 10 (150 m) chạy vào junction 50 (road 11, 20 m, một ngã tư) rồi tiếp vào road 12 (100 m).
+`single_lane=True` chỉ giữ lane -1 và 1: không có neighbour cùng chiều ở đâu cả.
 """
 
 from __future__ import annotations
@@ -14,17 +13,17 @@ from __future__ import annotations
 from app.catalog.models import SelectedSnapshot
 
 LANE_Y = {-1: 1.75, -2: 5.25, 1: -1.75}
-# road -> (x of s=0, length, y offset, junction id)
+# road -> (x tại s=0, chiều dài, độ lệch y, junction id)
 ROADS = {0: (-150.0, 150.0, 0.0, None), 1: (0.0, 300.0, 0.0, None), 2: (300.0, 200.0, 0.0, None),
          10: (0.0, 150.0, 1000.0, None), 11: (150.0, 20.0, 1000.0, 50), 12: (170.0, 100.0, 1000.0, None)}
 
 
-# The lane beyond the outermost driving lane on a side: (lane id, type, width).
+# Lane nằm ngoài lane chạy xe ngoài cùng ở một phía: (lane id, loại, bề rộng).
 ROADSIDE = {(-2, "right"): (-3, "Parking", 2.5), (1, "right"): (2, "Sidewalk", 2.0)}
 
 
 def _neighbor(road: int, lane: int, s: float, side: str, lanes) -> dict | None:
-    # Left/right relative to the lane's travel direction.
+    # Trái/phải tính theo chiều chạy của lane.
     order = {-2: {"left": -1}, -1: {"left": 1, "right": -2}, 1: {"left": -1}}
     other = order[lane].get(side)
     if (lane, side) in ROADSIDE and (lane == 1 or -2 in lanes):

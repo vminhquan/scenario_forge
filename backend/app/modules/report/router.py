@@ -1,11 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
-
-try:
-    from datetime import UTC
-except ImportError:  # Python 3.10
-    UTC = timezone.utc
+from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy import select
@@ -27,7 +22,7 @@ async def generation_report(
     actor: Principal = Depends(require("testcase:read")),
     session: AsyncSession = Depends(get_session),
 ) -> dict:
-    """Valid-scenario rate, failure reasons, review outcome, danger, ODD coverage and LLM cost over the last `days`."""
+    """Tỉ lệ scenario hợp lệ, lý do thất bại, kết quả review, mức nguy hiểm, độ phủ ODD và chi phí LLM trong `days` ngày gần nhất."""
     since = datetime.now(UTC) - timedelta(days=days)
     calls = (await session.scalars(
         select(AgentCall).where(AgentCall.project_id == actor.project_id, AgentCall.created_at >= since)

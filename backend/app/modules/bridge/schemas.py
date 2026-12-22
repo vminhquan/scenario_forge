@@ -39,7 +39,7 @@ class ConnectionInfo(BaseModel):
 
 class BridgePairResponse(BaseModel):
     bridge_uid: str
-    # Only returned when this pairing registered the machine; later pairings reuse the stored token.
+    # Chỉ trả về khi lần pair này đăng ký máy; các lần pair sau dùng lại token đã lưu.
     device_token: str | None
     connection: ConnectionInfo
 
@@ -59,35 +59,35 @@ class BridgeConnectionResponse(BaseModel):
     paired_at: datetime
     paired_by: int
     paired_by_name: str | None
-    # CARLA data this Bridge synced into the project (catalog snapshots with source WORKER).
+    # Dữ liệu CARLA mà Bridge này đã đồng bộ vào project (catalog snapshot có source WORKER).
     synced_maps: list[str] = Field(default_factory=list)
     last_synced_at: datetime | None = None
-    # Live progress of a sync in flight (or the last one finished since the backend started), else None.
+    # Tiến độ trực tiếp của lần đồng bộ đang chạy (hoặc lần gần nhất đã xong từ khi backend khởi động), nếu không thì None.
     sync: dict | None = None
 
 
 class TestCaseMapImpact(BaseModel):
     map_code: str
-    # Active (not discarded / archived) test cases on this map, and the CARLA versions they were generated against.
+    # Số test case còn hoạt động (chưa discard / archive) trên map này, và các phiên bản CARLA dùng khi sinh chúng.
     count: int
     carla_versions: list[str]
-    # Whether the connected CARLA server synced this map; None while no server data is known.
+    # CARLA server đang kết nối đã đồng bộ map này chưa; None khi chưa biết dữ liệu của server.
     on_server: bool | None
 
 
 class ServerImpactResponse(BaseModel):
-    """What changing the project's CARLA server may break: its test cases were generated against the old data."""
+    """Những gì có thể hỏng khi đổi CARLA server của project: các test case được sinh dựa trên dữ liệu cũ."""
 
     test_case_count: int
     maps: list[TestCaseMapImpact]
-    # Connected server (None = no Bridge) and the CARLA versions it synced.
+    # Server đang kết nối (None = không có Bridge) và các phiên bản CARLA nó đã đồng bộ.
     connection_uid: str | None
     server_maps: list[str]
     server_carla_versions: list[str]
 
 
 class CatalogSyncRequest(BaseModel):
-    # Map names to read; None = every map the user's CARLA has.
+    # Tên các map cần đọc; None = mọi map có trong CARLA của user.
     maps: list[str] | None = Field(default=None, max_length=100)
 
 
@@ -96,7 +96,7 @@ class CatalogSyncStarted(BaseModel):
 
 
 class BridgeCatalogUpload(BaseModel):
-    # None only for the shared machine: its maps become DEFAULT snapshots, visible to every SHARED project.
+    # Chỉ None với máy dùng chung: các map của nó thành snapshot DEFAULT, mọi project SHARED đều thấy.
     connection_uid: str | None = Field(default=None, max_length=32)
     request_id: str | None = Field(default=None, max_length=64)
     catalog: dict
@@ -108,7 +108,7 @@ class BridgeCatalogStored(BaseModel):
     created: bool
 
 
-# ---- Simulator Runner over the Bridge socket (Bridge -> backend) ----
+# ---- Simulator Runner qua socket Bridge (Bridge -> backend) ----
 
 
 class BridgeRunMessage(BaseModel):
@@ -131,7 +131,7 @@ class BridgeJobStarted(BaseModel):
 class BridgeJobCompleted(BaseModel):
     run_id: int
     test_case_id: int
-    # Echo of what was run, checked against the locked test case.
+    # Phản hồi lại những gì đã chạy, được đối chiếu với test case đã khoá.
     revision: int
     xosc_sha256: str = Field(min_length=64, max_length=64)
     map_name: str | None = Field(default=None, max_length=120)
@@ -151,9 +151,10 @@ class BridgeJobFailed(BaseModel):
 # ---- Simulator Runner API (frontend) ----
 
 
-# ADS a Simulator run can put in the ego's seat. The Bridge maps each id to a ScenarioRunner controller
-# (scenario_forge_bridge.runner.ADS_CONTROLLERS); to add one: an id in AdsId, an entry here and the controller on the
-# Bridge. `shared`: the shared default machine offers it too. Validation runs for agent never use one (no-brain ego).
+# Các ADS mà một Simulator run có thể đặt vào ghế lái ego. Bridge ánh xạ mỗi id tới một controller ScenarioRunner
+# (scenario_forge_bridge.runner.ADS_CONTROLLERS); muốn thêm một ADS: thêm id vào AdsId, một mục ở đây và controller
+# trên Bridge. `shared`: máy mặc định dùng chung cũng cung cấp ADS đó. Run kiểm tra cho agent không bao giờ dùng ADS
+# (ego không có ADS).
 AdsId = Literal["simple", "cruise"]
 ADS_OPTIONS: dict[str, dict[str, Any]] = {
     "simple": {
@@ -168,7 +169,7 @@ ADS_OPTIONS: dict[str, dict[str, Any]] = {
                        "Dùng để kiểm tra xuất phát đứng yên: ego qua điểm T0 đúng tốc độ và tình huống của prompt.",
     },
 }
-# What a shared run uses when the request names no ADS (older clients).
+# ADS mà run dùng chung sử dụng khi request không nêu ADS (client cũ).
 SHARED_DEFAULT_ADS: AdsId = "simple"
 
 
@@ -180,16 +181,16 @@ class AdsOption(BaseModel):
 
 
 class SimulatorRunCreate(BaseModel):
-    # OWN projects pick their paired Bridge; SHARED projects run on the shared machine and leave it out.
+    # Project OWN chọn Bridge đã pair; project SHARED chạy trên máy dùng chung và bỏ trống trường này.
     connection_uid: str | None = Field(default=None, min_length=1, max_length=32)
     test_case_ids: list[int] = Field(min_length=1, max_length=500)
-    # Who drives the ego, picked on the Test Suite screen: required for OWN; SHARED takes one of the shared ADS
-    # (SHARED_DEFAULT_ADS when left out).
+    # Ai lái ego, chọn trên màn hình Test Suite: bắt buộc với OWN; SHARED dùng một trong các ADS dùng chung
+    # (SHARED_DEFAULT_ADS khi bỏ trống).
     ads: AdsId | None = None
 
 
 class SimulatorRunBridge(BaseModel):
-    # None for the shared machine (no connection to a project).
+    # None với máy dùng chung (không có connection tới project).
     connection_uid: str | None
     name: str
     online: bool
@@ -215,10 +216,10 @@ class SimulatorRunJob(BaseModel):
     error_message: str | None = None
     started_at: datetime | None = None
     finished_at: datetime | None = None
-    # The Bridge uploaded a replay trace (GET .../cases/{test_case_id}/trace).
+    # Bridge đã upload trace để replay (GET .../cases/{test_case_id}/trace).
     has_trace: bool = False
-    # The case's coverage factors (scenario_input.test_spec.test_scenario): behaviour, weather_preset, lighting,
-    # speed_band, when the planner set them. The report groups verdicts by these and danger_level.
+    # Các yếu tố coverage của case (scenario_input.test_spec.test_scenario): behaviour, weather_preset, lighting,
+    # speed_band, khi planner có đặt. Báo cáo nhóm verdict theo các yếu tố này và danger_level.
     factors: dict[str, str] = Field(default_factory=dict)
 
 
@@ -234,24 +235,24 @@ class SimulatorRunSummary(BaseModel):
     requested_by_name: str | None
     bridge: SimulatorRunBridge | None
     target: RuntimeMode = RuntimeMode.OWN
-    # SHARED runs still waiting or running: 1 = the shared machine is on it, 2 = next, ...
+    # Run SHARED đang chờ hoặc đang chạy: 1 = máy dùng chung đang chạy nó, 2 = kế tiếp, ...
     queue_position: int | None = None
-    # None: a run from before the ADS choice (no-brain ego).
+    # None: run có từ trước khi có lựa chọn ADS (ego không có ADS).
     ads: str | None = None
     total: int
     done: int
     passed: int
     failed: int
-    # Runs that did not test the corner case (verdict INVALID).
+    # Số run không kiểm tra được corner case (verdict INVALID).
     invalid: int = 0
-    # FAILED jobs (Bridge / CARLA error, timeout, missing result) and verdict ERROR.
+    # Job FAILED (lỗi Bridge / CARLA, timeout, thiếu kết quả) và verdict ERROR.
     errors: int
     test_case_ids: list[int]
 
 
 class SimulatorRunDetail(SimulatorRunSummary):
     jobs: list[SimulatorRunJob]
-    # Requested test cases left out: (id, reason) — NOT_APPROVED, NOT_FOUND, NO_XOSC.
+    # Các test case được yêu cầu nhưng bị bỏ qua: (id, reason) — NOT_APPROVED, NOT_FOUND, NO_XOSC.
     skipped: list[dict[str, Any]] = Field(default_factory=list)
 
 

@@ -1,8 +1,8 @@
-"""CARLA catalog input and verified cut-in site contracts.
+"""Contract cho catalog CARLA đầu vào và các vị trí cut-in đã kiểm chứng.
 
-The catalog shape matches the Bridge's ``scenario-forge.catalog.v1`` payload. A ``catalog.v2`` document also
-carries lane neighbours and the lane topology, which the lane graph (app.scenario.lanes) follows; facts not modelled
-here (signals, junction details...) are read through the Backend's catalog tools.
+Dạng catalog khớp với payload ``scenario-forge.catalog.v1`` của Bridge. Tài liệu ``catalog.v2`` còn mang thêm lane
+bên cạnh và topology của lane, mà lane graph (app.scenario.lanes) đi theo. Các dữ kiện không mô hình hóa ở đây (đèn
+tín hiệu, chi tiết nút giao...) được đọc qua các catalog tool của Backend.
 """
 
 from __future__ import annotations
@@ -13,7 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 class Pose(BaseModel):
-    """CARLA world coordinates: metres and yaw in degrees."""
+    """Tọa độ world của CARLA: đơn vị mét, yaw tính bằng độ."""
 
     x: float
     y: float
@@ -22,14 +22,14 @@ class Pose(BaseModel):
 
 
 class NeighborLane(BaseModel):
-    """The lane beside a waypoint, as CARLA's get_left_lane / get_right_lane saw it (relative to travel direction)."""
+    """Lane bên cạnh một waypoint, như get_left_lane / get_right_lane của CARLA thấy (tương đối theo chiều đi)."""
 
     road_id: int
     section_id: int = 0
     lane_id: int
     s: float = 0.0
     lane_type: str | None = None
-    lane_width: float | None = None  # catalogs synced before the Bridge exported it: None
+    lane_width: float | None = None  # catalog đồng bộ trước khi Bridge xuất trường này: None
 
 
 class LaneWaypoint(Pose):
@@ -40,7 +40,7 @@ class LaneWaypoint(Pose):
     lane_width: float = Field(default=3.5, gt=0)
     is_junction: bool = False
     lane_type: str = "Driving"
-    # catalog.v2 lane rules
+    # luật lane của catalog.v2
     junction_id: int | None = None
     lane_change: str | None = None
     left_lane: NeighborLane | None = None
@@ -48,7 +48,7 @@ class LaneWaypoint(Pose):
 
 
 class JunctionInfo(BaseModel):
-    """catalog.v2 junction facts the lane graph needs (centre, extent and lane paths are not modelled here)."""
+    """Dữ kiện nút giao của catalog.v2 mà lane graph cần (tâm, phạm vi và đường đi của lane không mô hình hóa ở đây)."""
 
     junction_id: int
     incoming_road_count: int | None = None
@@ -63,25 +63,25 @@ class TopologyEnd(BaseModel):
 
 
 class TopologyLink(BaseModel):
-    """CARLA map topology: driving on from the `start` lane leads into the `end` lane."""
+    """Topology bản đồ CARLA: đi tiếp từ lane `start` sẽ vào lane `end`."""
 
     start: TopologyEnd
     end: TopologyEnd
 
 
 class Blueprint(BaseModel):
-    # Extra blueprint attributes a catalog may carry are kept: they reach the LLM with the ego facts.
+    # Giữ lại các thuộc tính blueprint thêm mà catalog có thể mang: chúng tới LLM cùng các dữ kiện về ego.
     model_config = ConfigDict(extra="allow")
 
     id: str = Field(min_length=1, max_length=255)
     base_type: str | None = None
     number_of_wheels: int | None = None
-    # Full braking from 60 km/h to a stop measured on the Bridge's CARLA (m/s², cars only); None: not measured.
+    # Phanh hết cỡ từ 60 km/h đến khi dừng, đo trên CARLA của Bridge (m/s², chỉ ô tô); None: chưa đo.
     max_brake_mps2: float | None = Field(default=None, gt=0)
 
 
 class RoadSpeed(BaseModel):
-    """OpenDRIVE speed limit of a road from `from_s` on (until the road's next entry)."""
+    """Giới hạn tốc độ OpenDRIVE của một road từ `from_s` trở đi (đến mục kế tiếp của road đó)."""
 
     road_id: int
     from_s: float = Field(ge=0)
@@ -95,7 +95,7 @@ class LaneRef(BaseModel):
 
 
 class CatalogCutInSite(BaseModel):
-    """A site verified at CARLA sync time, before a snapshot ID exists."""
+    """Một vị trí đã kiểm chứng lúc đồng bộ CARLA, trước khi có snapshot ID."""
 
     site_id: str = Field(min_length=1)
     ego_lane: LaneRef
@@ -128,7 +128,7 @@ class CatalogV1(BaseModel):
     spawn_points: list[Pose] = Field(min_length=1)
     waypoints: list[LaneWaypoint] = Field(min_length=1)
     weather_presets: list[str] = Field(default_factory=list)
-    # None means a legacy catalog with no site index; [] means the Bridge checked and found none.
+    # None nghĩa là catalog cũ không có chỉ mục vị trí; [] nghĩa là Bridge đã kiểm tra và không tìm thấy vị trí nào.
     cut_in_sites: list[CatalogCutInSite] | None = None
     topology: list[TopologyLink] | None = None
     junctions: list[JunctionInfo] | None = None
@@ -136,7 +136,7 @@ class CatalogV1(BaseModel):
     content_hash: str | None = None
 
     def speed_limit_kmh(self, road_id: int, s: float) -> float | None:
-        """The OpenDRIVE speed limit at `s` along the road; None where the map sets none."""
+        """Giới hạn tốc độ OpenDRIVE tại `s` dọc theo road; None khi bản đồ không đặt giới hạn."""
         found = None
         for item in self.road_speeds or []:
             if item.road_id == road_id and item.from_s <= s + 1e-6 and (found is None or item.from_s >= found.from_s):
@@ -145,7 +145,7 @@ class CatalogV1(BaseModel):
 
 
 class SnapshotRef(BaseModel):
-    """Immutable identity of the catalog selected by the Backend."""
+    """Định danh bất biến của catalog mà Backend đã chọn."""
 
     snapshot_id: int = Field(gt=0)
     map_name: str = Field(min_length=1, max_length=120)
@@ -166,10 +166,10 @@ class SelectedSnapshot(BaseModel):
 
 
 class CutInSite(CatalogCutInSite):
-    """A verified pair of adjacent same-direction driving lanes.
+    """Một cặp driving lane cùng chiều, kề nhau, đã kiểm chứng.
 
-    Its actual topology proof belongs to the site finder, not this schema.
-    ``available_length_m`` is the continuous usable distance for the maneuver.
+    Bằng chứng topology thật sự thuộc về bộ tìm vị trí, không thuộc schema này.
+    ``available_length_m`` là quãng đường liên tục dùng được cho thao tác.
     """
 
     snapshot: SnapshotRef

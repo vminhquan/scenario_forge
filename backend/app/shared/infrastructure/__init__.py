@@ -1,1 +1,1 @@
-"""Infrastructure adapters."""
+"""Các adapter hạ tầng."""

@@ -1,24 +1,23 @@
-"""ScenarioRunner controller for every vehicle that must not react: the no-brain ego and the scenario's other vehicles.
+"""Controller của ScenarioRunner cho mọi xe không được phản ứng: ego không có ADS và các xe khác trong kịch bản.
 
-Loaded by ScenarioRunner (actor_control.py imports a `module` ending in .py from its path, class
-ScenarioForgeVehicleControl), so it runs in the runner's Python with carla and srunner: the Bridge never imports it.
+ScenarioRunner nạp file này (actor_control.py import một `module` có đuôi .py theo đường dẫn, class
+ScenarioForgeVehicleControl), nên nó chạy trong Python của runner có carla và srunner. Bridge không bao giờ import nó.
 
-The vehicle drives with CARLA physics: ScenarioRunner's NpcVehicleControl steers, throttles and brakes it along its
-lane (LocalPlanner). simple_vehicle_control is not used: it sets the velocity with no vertical part and the turn rate
-every tick, so vehicles float above the road and slide through bends.
+Xe chạy bằng vật lý của CARLA: NpcVehicleControl của ScenarioRunner đánh lái, ga và phanh dọc làn (LocalPlanner).
+Không dùng simple_vehicle_control: nó đặt vận tốc không có thành phần thẳng đứng và đặt tốc độ quay mỗi tick, nên xe
+lơ lửng trên mặt đường và trượt qua khúc cua.
 
-NpcVehicleControl only puts the speed back once it is more than 3 m/s off, and its PID otherwise runs 5-10 km/h
-slow. This controller also puts the horizontal velocity back once it is more than HOLD_MPS off the planned speed,
-keeping the vertical part (gravity, suspension). The planned speed slows down to a new target at the rate the XOSC's
-SpeedActions give (max_deceleration, m/s²) and speeds up at once: a limit there would also hold back the start speed,
-which ScenarioRunner sets as a target after the first ticks. With max_acceleration it speeds up at that rate instead,
-from the speed it has (the "cruise" driver of a run from standstill: it gets going like a driving system and never
-reacts).
+NpcVehicleControl chỉ đặt lại tốc độ khi lệch quá 3 m/s, còn lại PID của nó chạy chậm 5-10 km/h. Controller này đặt
+lại thêm vận tốc ngang khi lệch tốc độ kế hoạch quá HOLD_MPS, giữ nguyên thành phần thẳng đứng (trọng lực, hệ thống
+treo). Tốc độ kế hoạch giảm tới target mới theo mức SpeedAction của XOSC cho (max_deceleration, m/s²) và tăng ngay lập
+tức: giới hạn ở chiều tăng sẽ kìm cả tốc độ xuất phát, mà ScenarioRunner đặt làm target sau vài tick đầu. Khi có
+max_acceleration thì tăng theo mức đó, tính từ tốc độ đang có (tài xế "cruise" của lần chạy xuất phát từ đứng yên:
+khởi hành giống một hệ thống lái và không bao giờ phản ứng).
 
-In a run with a driving system under test that starts from standstill (scenario_forge_ads_gate.py), a vehicle with
-sync_* arguments keeps pace with the ego until the ego passes the gate: it drives sync_ratio × the ego's speed and
-closes on sync_ratio × the ego's distance to the gate (its own place then is sync_x, sync_y), so it reaches
-its planned place and speed together with the ego. Distances run along its route once ScenarioRunner hands it over. After that it follows its SpeedActions.
+Trong lần chạy có hệ thống lái đang test và xuất phát từ đứng yên (scenario_forge_ads_gate.py), xe có tham số sync_*
+chạy theo nhịp ego cho tới khi ego qua gate. Xe chạy với sync_ratio × tốc độ ego và thu hẹp về sync_ratio × khoảng
+cách từ ego tới gate (vị trí của chính xe lúc đó là sync_x, sync_y). Nhờ vậy xe tới vị trí và tốc độ kế hoạch cùng
+lúc với ego. Khoảng cách đo dọc route của xe từ khi ScenarioRunner giao route. Sau đó xe chạy theo SpeedAction của nó.
 """
 
 import math
@@ -30,14 +29,14 @@ from srunner.scenariomanager.actorcontrols.npc_vehicle_control import NpcVehicle
 from srunner.scenariomanager.carla_data_provider import CarlaDataProvider
 from srunner.scenariomanager.timer import GameTime
 
-# Off by up to this much, a vehicle drifts under 1 m from the plan over the 4 s of steady driving before the hazard.
+# Lệch tối đa chừng này thì xe trôi dưới 1 m so với kế hoạch trong 4 s chạy ổn định trước tình huống nguy hiểm.
 HOLD_MPS = 0.2
-# Keeping pace: speed added per metre behind its place (1/s).
+# Chạy theo nhịp: tốc độ cộng thêm cho mỗi mét chậm hơn vị trí cần có (1/s).
 SYNC_GAIN = 0.5
-# Global parameters published by scenario_forge_ads_gate.py.
+# Các tham số toàn cục do scenario_forge_ads_gate.py công bố.
 ELAPSED, TO_GATE, EGO_SPEED = "sf_t0_elapsed", "sf_ego_to_gate_m", "sf_ego_speed_mps"
 
-# Loaded by its path: its sibling scenario_forge_route.py is imported from the same folder.
+# Nạp theo đường dẫn: file anh em scenario_forge_route.py được import từ cùng thư mục.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from scenario_forge_route import Ruler  # noqa: E402
 
@@ -57,14 +56,14 @@ class ScenarioForgeVehicleControl(NpcVehicleControl):
         self._ruler = None
 
     def update_waypoints(self, waypoints, *args):
-        """Its route: keeping pace measures along it (a straight line misjudges a bend)."""
+        """Route của xe: việc chạy theo nhịp đo dọc route này (đường thẳng đo sai ở khúc cua)."""
         points = [(item.location.x, item.location.y) for item in waypoints or []]
         if self._sync is not None and len(points) >= 2:
             self._ruler = Ruler(points, self._sync[1:3])
         super().update_waypoints(waypoints, *args)
 
     def _pace(self):
-        """The speed keeping pace with the ego; None once the ego has passed the gate, or without sync_*."""
+        """Tốc độ để chạy theo nhịp ego. None khi ego đã qua gate, hoặc khi không có sync_*."""
         if self._sync is None:
             return None
         elapsed = CarlaDataProvider.get_osc_global_param_value(ELAPSED)
@@ -74,7 +73,7 @@ class ScenarioForgeVehicleControl(NpcVehicleControl):
         ratio = self._sync[0]
         ego_speed = float(CarlaDataProvider.get_osc_global_param_value(EGO_SPEED) or 0.0)
         if self._ruler is None:
-            return max(0.0, ratio * ego_speed)  # no route yet (the first tick): no distance to trust
+            return max(0.0, ratio * ego_speed)  # chưa có route (tick đầu): không có khoảng cách đáng tin
         here = self._actor.get_location()
         mine = self._ruler.to_mark(here.x, here.y)
         to_gate = float(CarlaDataProvider.get_osc_global_param_value(TO_GATE) or 0.0)

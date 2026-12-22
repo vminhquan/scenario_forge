@@ -1,9 +1,9 @@
-"""Internal endpoints for agent (Tầng A: Agent → Backend HTTP → DB).
+"""Endpoint nội bộ cho agent (Tầng A: Agent → Backend HTTP → DB).
 
-Reads answer agent's tool calls from the light JSON keys of a stored snapshot, never the waypoints; each one
-loads only the keys its answer needs. The save endpoint is agent's last graph node: it stores the validated XOSC
-as a ScenarioGeneration for the project and user the Backend named in the request. Authenticated with the Agent
-key the Backend already shares with agent.
+Các endpoint đọc trả lời tool call của agent từ các key JSON nhẹ của snapshot đã lưu, không bao giờ từ waypoints.
+Mỗi endpoint chỉ load các key mà câu trả lời cần. Endpoint save là node cuối trong graph của agent: nó lưu XOSC
+đã kiểm tra thành ScenarioGeneration cho project và user mà Backend nêu trong request. Xác thực bằng Agent key
+mà Backend đã dùng chung với agent.
 """
 from __future__ import annotations
 
@@ -100,7 +100,7 @@ async def read_weather_presets(snapshot_id: int, session: AsyncSession = Depends
 
 
 class SaveTarget(BaseModel):
-    """Who the generation belongs to; set by the Backend when it called agent, passed back unchanged."""
+    """Generation thuộc về ai. Backend gán khi gọi agent, agent trả lại nguyên vẹn."""
 
     project_id: int = Field(gt=0)
     user_id: int = Field(gt=0)
@@ -112,7 +112,7 @@ class SavedScenario(BaseModel):
     save_to: SaveTarget
     snapshot_id: int = Field(gt=0)
     model_name: str | None = None
-    # agent's GeneratedScenario: snapshot, site_id, plan, validation, xosc, xosc_sha256...
+    # GeneratedScenario của agent: snapshot, site_id, plan, validation, xosc, xosc_sha256...
     scenario: dict[str, Any]
 
 
@@ -129,7 +129,7 @@ async def save_scenario(body: SavedScenario, session: AsyncSession = Depends(get
     xosc = result.pop("xosc")
     carla = (result.get("validation") or {}).get("carla")
     if isinstance(trace, str) and isinstance(carla, dict):
-        # The no-brain CARLA run of this XOSC: replayed as the test case preview.
+        # Lần chạy CARLA không có ADS (no-brain) của XOSC này: được phát lại làm bản xem trước của test case.
         artifact = store_validation_trace(session, body.save_to.project_id, body.save_to.user_id, trace, result["xosc_sha256"])
         if artifact is not None:
             await session.flush()

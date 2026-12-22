@@ -1,4 +1,4 @@
-// Minimal ZIP writer (STORE method, no compression) so the browser can bundle .xosc files without a dependency.
+// Bộ ghi ZIP tối giản (kiểu STORE, không nén) để trình duyệt đóng gói các file .xosc mà không cần thư viện.
 
 const CRC_TABLE = (() => {
   const table = new Uint32Array(256);
@@ -39,8 +39,8 @@ export function buildZip(entries: ZipEntry[]): Blob {
     const local = new DataView(new ArrayBuffer(30));
     local.setUint32(0, 0x04034b50, true);
     local.setUint16(4, 20, true);
-    local.setUint16(6, 0x0800, true); // UTF-8 file names
-    local.setUint16(8, 0, true); // STORE
+    local.setUint16(6, 0x0800, true); // Tên file dạng UTF-8
+    local.setUint16(8, 0, true); // Không nén (STORE)
     local.setUint16(10, time, true);
     local.setUint16(12, day, true);
     local.setUint32(14, crc, true);

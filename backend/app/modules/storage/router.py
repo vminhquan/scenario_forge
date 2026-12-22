@@ -22,5 +22,10 @@ async def download_artifact(artifact_id: int, actor: Principal = Depends(require
             Artifact.project_id == actor.project_id,
         )
     )
-    if artifact is None or artifact.deleted_at is not None: raise NotFound("Artifact not found")
-    return Response(artifact.content, media_type=artifact.content_type or "application/octet-stream", headers={"Content-Disposition": content_disposition(artifact.original_name or str(artifact.id))})
+    if artifact is None or artifact.deleted_at is not None:
+        raise NotFound("Artifact not found")
+    return Response(
+        artifact.content,
+        media_type=artifact.content_type or "application/octet-stream",
+        headers={"Content-Disposition": content_disposition(artifact.original_name or str(artifact.id))},
+    )

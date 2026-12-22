@@ -4,7 +4,7 @@ import { Fragment } from "react";
 
 import type { TestCase } from "@/lib/api";
 
-/** scenario_input.test_spec written by the Backend (generation/test_spec.py), shaped after ISO 34505:2025. */
+/** scenario_input.test_spec do Backend ghi (generation/test_spec.py), theo cấu trúc ISO 34505:2025. */
 type TestObjective = {
   category: "FUNCTIONAL_SAFETY" | "SOTIF" | "NON_SAFETY";
   statement: string;
@@ -29,7 +29,7 @@ type TestSpec = {
   tags_iso34504?: ScenarioTag[];
 };
 
-// The one pass/fail rule every run is judged by (Backend bridge/verdict.py), also for cases saved without a spec.
+// Quy tắc pass/fail duy nhất dùng để chấm mọi run (Backend bridge/verdict.py), kể cả test case lưu không có spec.
 const PASS_CRITERIA: { pass: string; fail: string; invalid?: string; metric: string } = {
   pass: "Ego không va chạm", fail: "Ego va chạm (CollisionTest > 0)", metric: "CollisionTest",
 };
@@ -70,7 +70,7 @@ const ROAD_LABEL: Record<string, string> = {
   straight: "Đường thẳng", curve: "Khúc cua", junction_approach: "Gần giao lộ", intersection_4way_approach: "Gần ngã tư",
 };
 export const LIGHTING_LABEL: Record<string, string> = { day: "Ban ngày", sunset: "Hoàng hôn", night: "Ban đêm" };
-// Ego speed bands (agent app/scenario/coverage.py SPEED_BANDS), relative to the road's OpenDRIVE limit.
+// Các dải tốc độ của ego (agent app/scenario/coverage.py SPEED_BANDS), tính theo giới hạn OpenDRIVE của đường.
 export const SPEED_BAND_LABEL: Record<string, string> = { slow: "Chậm", legal: "Đúng tốc độ", over: "Quá tốc độ", stated: "Theo mô tả" };
 const EXPECTED_LABEL: Record<string, string> = { near_miss: "Suýt va chạm", collision: "Va chạm" };
 const SOURCE_LABEL: Record<TestPlatform["carla_source"], string> = {
@@ -104,7 +104,7 @@ function Panel({ title, subtitle, children }: { title: string; subtitle?: string
 
 const MISSING = "Chưa có đặc tả (test case tạo trước khi hỗ trợ).";
 
-/** The ISO 34505 test case blocks: identity, objective, test scenario, pass/fail, platform, criticality measurements. */
+/** Các khối test case theo ISO 34505: định danh, mục tiêu, test scenario, pass/fail, nền tảng, phép đo mức nguy hiểm. */
 export function TestSpecSection({ testCase }: { testCase: TestCase }) {
   const spec = testSpecOf(testCase);
   const objective = spec?.objective ?? null;

@@ -1,12 +1,12 @@
 """Delete the test cases of a behaviour the Agent no longer generates, with what hangs off them.
 
-    python -m app.purge_behaviour --behaviour rear_approach            # dry run: prints what would go
-    python -m app.purge_behaviour --behaviour rear_approach --apply    # deletes, in one transaction
+    python -m app.purge_behaviour --behaviour rear_approach            # dry run: in ra những gì sẽ bị xóa
+    python -m app.purge_behaviour --behaviour rear_approach --apply    # xóa, trong một transaction
 
-A case's behaviour is scenario_input.test_spec.test_scenario.behaviour (the planner's case plan). Deleted with each
-case: its run jobs and results (and their artifacts), suite items, decisions, tags links, search document and XOSC
-artifact. Generations that were accepted as one of these cases keep their row, without the link. Audit logs and
-builder sessions are history and stay; suite runs keep their row and counters.
+Behaviour của một case là scenario_input.test_spec.test_scenario.behaviour (case plan của planner). Bị xóa cùng mỗi
+case: run job và kết quả của nó (kèm artifact), suite item, decision, liên kết tag, search document và artifact XOSC.
+Generation đã được chấp nhận thành một trong các case này vẫn giữ dòng, nhưng mất liên kết. Audit log và
+builder session là lịch sử nên được giữ; suite run giữ dòng và bộ đếm.
 """
 from __future__ import annotations
 
@@ -30,7 +30,7 @@ from app.shared.infrastructure.models import (
 
 
 async def collect(session: AsyncSession, behaviour: str) -> dict[str, Any]:
-    """What would be deleted: ids per table and the cases' (id, project, title)."""
+    """Những gì sẽ bị xóa: id theo từng bảng và (id, project, title) của các case."""
     path = TestCase.scenario_input["test_spec"]["test_scenario"]["behaviour"].astext
     cases = (await session.execute(
         select(TestCase.id, TestCase.project_id, TestCase.title, TestCase.xosc_artifact_id).where(path == behaviour)
@@ -40,7 +40,7 @@ async def collect(session: AsyncSession, behaviour: str) -> dict[str, Any]:
     run_artifacts = (await session.scalars(
         select(RunResultArtifact.artifact_id).where(RunResultArtifact.run_result_id.in_(results)))).all()
     artifacts = {row.xosc_artifact_id for row in cases if row.xosc_artifact_id} | set(run_artifacts)
-    # An artifact another case or run still points to stays.
+    # Artifact mà case hoặc run khác còn trỏ tới thì được giữ.
     kept = set((await session.scalars(select(TestCase.xosc_artifact_id).where(
         TestCase.xosc_artifact_id.in_(artifacts), TestCase.id.not_in(ids)))).all())
     kept |= set((await session.scalars(select(RunResultArtifact.artifact_id).where(
@@ -62,10 +62,10 @@ async def purge(session: AsyncSession, found: dict[str, Any]) -> None:
     await session.execute(update(ScenarioGeneration).where(ScenarioGeneration.accepted_test_case_id.in_(ids))
                           .values(accepted_test_case_id=None))
     await session.execute(delete(TestSuiteItem).where(TestSuiteItem.test_case_id.in_(ids)))
-    # Results (and their artifact links) go with their job (ON DELETE CASCADE); a result never outlives its job.
+    # Kết quả (và liên kết artifact của nó) bị xóa theo job (ON DELETE CASCADE); kết quả không tồn tại lâu hơn job.
     await session.execute(delete(RunResult).where(RunResult.test_case_id.in_(ids)))
     await session.execute(delete(RunJob).where(RunJob.test_case_id.in_(ids)))
-    # Decisions, tag links and the search document cascade from the case.
+    # Decision, liên kết tag và search document bị xóa dây chuyền theo case.
     await session.execute(delete(TestCase).where(TestCase.id.in_(ids)))
     await session.execute(delete(Artifact).where(Artifact.id.in_(found["artifacts"])))
 

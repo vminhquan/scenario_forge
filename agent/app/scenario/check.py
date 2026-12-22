@@ -1,8 +1,9 @@
-"""Turn a composed ScenarioSpec into a checked ScenarioPlan, or the issues to send back to the LLM.
+"""Biến một ScenarioSpec đã soạn thành ScenarioPlan đã kiểm tra, hoặc các lỗi để gửi lại cho LLM.
 
-Every check is generic: facts exist in the catalog, actors sit on real lanes, nothing exceeds what its kind can do,
-the simulation (non-reacting ego) shows the incident really happens, in view and in time, and the scenario is the
-one the case plan describes (actor kinds, behaviour, side, road, ego speed). Weather and light come from the plan. Messages carry the numbers the LLM needs to correct itself.
+Mọi kiểm tra đều tổng quát: dữ kiện có trong catalog, actor nằm trên lane thật, không gì vượt quá khả năng
+của loại xe đó, mô phỏng (ego không phản ứng) cho thấy sự cố thật sự xảy ra, trong tầm nhìn và đúng lúc, và kịch bản
+đúng là kịch bản case plan mô tả (loại actor, behaviour, phía, đường, tốc độ ego). Thời tiết và ánh sáng lấy từ plan.
+Thông báo lỗi kèm các con số LLM cần để tự sửa.
 """
 
 from __future__ import annotations
@@ -27,63 +28,64 @@ from app.scenario.spec import (
 )
 
 MIN_DURATION_S, MAX_DURATION_S = 5.0, 30.0
-# The incident: the critical actor in the ego's path with TTC at most this, seen within this distance, and early
-# enough to watch the outcome.
+# Sự cố: critical actor nằm trên đường đi của ego với TTC tối đa bằng giá trị này, được thấy trong khoảng cách này,
+# và đủ sớm để quan sát kết quả.
 TTC_CRITICAL_S = 3.0
 MAX_VIEW_M = VIEW_M
 MIN_OBSERVE_S = 1.0
-# Other actors must not cause their own incident.
+# Các actor khác không được tự gây ra sự cố riêng.
 SIDE_TTC_S = 1.0
 ACTOR_ID = re.compile(r"^[A-Za-z][A-Za-z0-9_]{0,31}$")
 
-# A cut-in merges close in front of the ego: bumper gap at the merge at most this time at the ego's speed (never below
-# the floor). Further ahead it looks like an early, harmless lane change.
+# Cut-in nhập làn sát phía trước ego: khoảng cách cản lúc nhập làn tối đa bằng thời gian này theo tốc độ ego (không
+# dưới mức sàn). Xa hơn thì trông như một lần đổi lane sớm, vô hại.
 CUT_IN_HEADWAY_S = 1.0
-# A cut-in's hazard starts once the actor has moved this far sideways towards the ego's lane: the normal lateral wander
-# inside a lane (UN R157, cut-in perception).
+# Hazard của cut-in bắt đầu khi actor đã dịch ngang chừng này về phía lane ego: mức dao động ngang bình thường
+# trong một lane (UN R157, nhận biết cut-in).
 CUT_IN_LATERAL_M = 0.375
-# What the description states about the hazard moment is held within these (and the ego speed exactly).
+# Những gì mô tả nêu về hazard moment được giữ trong các dung sai này (còn tốc độ ego thì giữ chính xác).
 HAZARD_GAP_TOLERANCE_M = 1.0
-# A pedestrian crosses where the ego's last CROSSING_STRAIGHT_M metres before it turn at most this much.
+# Người đi bộ băng qua ở chỗ mà CROSSING_STRAIGHT_M mét cuối của ego trước đó đổi hướng tối đa chừng này.
 CROSSING_STRAIGHT_M = 30.0
 CROSSING_MAX_TURN_DEG = 10.0
 HAZARD_SPEED_TOLERANCE_KMH = 2.0
-# A corner case is valid only when the non-reacting ego surely hits the critical actor: also with the ego this much
-# faster or slower and every action this much earlier or later (what a CARLA run may differ by), with a solid overlap
-# (simulate.SOLID_OVERLAP_SHARE), from the hazard on and this long before the end so ScenarioRunner records it.
+# Một corner case chỉ hợp lệ khi ego không phản ứng chắc chắn đâm vào critical actor: kể cả khi ego nhanh/chậm hơn
+# chừng này và mọi hành động sớm/muộn hơn chừng này (mức sai khác có thể có khi chạy trên CARLA), với độ chồng chắc chắn
+# (simulate.SOLID_OVERLAP_SHARE), từ lúc hazard trở đi và trước khi kết thúc ít nhất chừng này để ScenarioRunner ghi nhận.
 ROBUST_EGO_KMH = 2.0
 ROBUST_TIME_S = 0.2
 COLLISION_SPARE_S = 1.5
 CUT_IN_MIN_GAP_M = 6.0
-# The incident counts as "at the junction" from this far before its first waypoint to this far inside it.
+# Sự cố được tính là "ở giao lộ" từ khoảng này trước waypoint đầu tiên của giao lộ đến khoảng này bên trong nó.
 JUNCTION_BEFORE_M, JUNCTION_INSIDE_M = 40.0, 15.0
 
-# Difficulty: t_avail is the longest delay, after the hazard appears, before braking at full force still avoids the
-# critical actor. Full force is the ego blueprint's measured braking, at most a dry-road tyre limit.
+# Độ khó: t_avail là độ trễ dài nhất, sau khi hazard xuất hiện, mà phanh hết lực lúc đó vẫn tránh được critical actor.
+# Hết lực là mức phanh đo được của blueprint ego, tối đa bằng giới hạn bám của lốp trên đường khô.
 MAX_BRAKE_MPS2 = 8.8
-# Levels kept, by t_avail (s), under the DangerLevel names: LOW = Trung bình, MEDIUM = Khó, HIGH = Rất khó,
-# CRITICAL = Vượt người lái. Above EASY_S the case is too easy; below 0 not even braking at once avoids it.
+# Các mức được giữ, theo t_avail (s), mang tên DangerLevel: LOW = Trung bình, MEDIUM = Khó, HIGH = Rất khó,
+# CRITICAL = Vượt người lái. Trên EASY_S thì case quá dễ; dưới 0 thì phanh ngay cũng không tránh được.
 LEVELS = (("LOW", 1.25, 1.75), ("MEDIUM", 0.95, 1.25), ("HIGH", 0.75, 0.95), ("CRITICAL", 0.0, 0.75))
 EASY_S = 1.75
-# A kept case sits this far inside its level, so small differences on CARLA keep it there.
+# Case được giữ phải nằm sâu trong mức của nó chừng này, để sai khác nhỏ trên CARLA vẫn giữ nó ở mức đó.
 LEVEL_MARGIN_S = 0.05
-# The ego and every vehicle drive steadily at least this long before the hazard appears in the XOSC, so a driving
-# system under test has finished its cold start (perception has seen the scene over many frames, tracked the target and
-# told moving from standing) before it must act; with 2 s a late brake could be the scenario's fault, not the system's.
-# A shorter lead is padded by starting every vehicle earlier on its lane (lead_in); lanes too short behind them for that,
-# or running through a junction (on CARLA each vehicle picks its own way through it), make the place unfit (NO_WARM_UP).
+# Ego và mọi xe chạy ổn định ít nhất chừng này trước khi hazard xuất hiện trong XOSC, để hệ thống lái đang thử đã
+# khởi động xong (perception đã thấy cảnh qua nhiều frame, đã bám mục tiêu và phân biệt xe chạy với xe đứng) trước khi
+# phải hành động; với 2 s, phanh muộn có thể là lỗi của kịch bản chứ không phải của hệ thống.
+# Thời gian dẫn ngắn hơn thì được bù bằng cách cho mọi xe xuất phát sớm hơn trên lane của nó (lead_in); nếu lane phía sau
+# quá ngắn cho việc đó, hoặc đi qua giao lộ (trên CARLA mỗi xe tự chọn đường qua giao lộ), thì vị trí không dùng được
+# (NO_WARM_UP).
 MIN_LEAD_S = 4.0
 T_AVAIL_STEP_S = 0.01
 
 
 def _issue(code: str, message: str, field: str | None = None, fix=None) -> ValidationIssue:
-    """`fix`: (changed spec, note) when only numbers are wrong and simulation found ones that pass."""
+    """`fix`: (spec đã sửa, ghi chú) khi chỉ sai số liệu và mô phỏng đã tìm được số liệu đạt."""
     spec, note = fix if fix else (None, None)
     return ValidationIssue(code=code, message=message, field=field, fix=spec, fix_note=note)
 
 
 def lanes_around(graph: LaneGraph, road_id: int, lane_id: int, s: float, *, subject: str = "Ego") -> str:
-    """Same-direction lane offsets at a precise point, rather than elsewhere along the ego's path."""
+    """Các lane offset cùng chiều tại đúng một điểm, chứ không phải ở chỗ khác dọc đường đi của ego."""
     found = graph.locate(road_id, lane_id, s)
     if found is None:
         return ""
@@ -99,8 +101,8 @@ def lanes_around(graph: LaneGraph, road_id: int, lane_id: int, s: float, *, subj
 
 
 def _without_held_stops(spec: ScenarioSpec) -> ScenarioSpec:
-    """Drop the speed-0 actions of an actor standing at the road edge that never moves (the LLM adds one to a parked
-    vehicle): they change nothing."""
+    """Bỏ các hành động speed 0 của actor đứng ở mép đường mà không bao giờ di chuyển (LLM hay thêm một hành động
+    như vậy cho xe đỗ): chúng không thay đổi gì."""
     def holds(action) -> bool:
         return action.type == "speed" and not action.target_speed_kmh
     still = {actor.id for actor in spec.actors if actor.road_edge is not None and actor.speed_kmh == 0
@@ -171,7 +173,7 @@ def check(spec: ScenarioSpec, request: GenerationRequest, snapshots: list[Select
     resolved_actions = [ResolvedAction(**action.model_dump(), speed_at_start_kmh=speed, resolved_direction=side)
                         for action, speed, side in zip(spec.actions, outcome.speed_at_action, outcome.direction_at_action,
                                                        strict=True)]
-    # None when the lanes behind are too short for an ADS to get up to speed: the Bridge then refuses ADS runs of it.
+    # None khi lane phía sau quá ngắn để ADS tăng tới tốc độ: khi đó Bridge từ chối chạy ADS với kịch bản này.
     ads = ads_start(graph, ego, actors, resolved_actions, difficulty.hazard_s, lead.get("lead_in_s", 0.0),
                     spec.duration_s, HAZARD_SPEED_TOLERANCE_KMH)
     hazard_facts = at_hazard(outcome.interactions[spec.critical_actor], difficulty.hazard_s, plan.behaviour) or (None, None)
@@ -289,8 +291,8 @@ def _place(spec: ScenarioSpec, request: GenerationRequest, snapshot: SelectedSna
 
 
 def _at_edge(actor, base, blueprint: Blueprint, graph: LaneGraph, way, along: float) -> ResolvedActor | ValidationIssue:
-    """A pedestrian (facing across, towards the road) or a parked vehicle (facing along) at the road edge abreast of
-    `base`, the ego's lane at the actor's ds_m (`along` on the ego's `way`)."""
+    """Người đi bộ (quay mặt ngang, hướng vào đường) hoặc xe đỗ (quay dọc đường) ở mép đường, ngang hàng với `base`,
+    tức lane ego tại ds_m của actor (`along` trên `way` của ego)."""
     kind = kind_of(blueprint)
     length, width, height = size(blueprint, kind)
     what = "pedestrian" if kind == "pedestrian" else "parked"
@@ -298,13 +300,13 @@ def _at_edge(actor, base, blueprint: Blueprint, graph: LaneGraph, way, along: fl
     side = "trái" if actor.road_edge == "left" else "phải"
     reach = length / 2 + scene.JUNCTION_CLEAR_M
     if way.first_junction(along - reach, along + reach) is not None:
-        # Inside a junction other lanes cross the roadside: there is no road edge to stand or park at.
+        # Trong giao lộ, các lane khác cắt ngang lề đường: không có mép đường để đứng hay đỗ.
         return _issue("ROAD_EDGE_IN_JUNCTION", f"{actor.id}: ở ds_m={actor.ds_m:g} mép đường nằm trong hoặc cách giao lộ "
                       f"dưới {scene.JUNCTION_CLEAR_M:g} m: đặt tác nhân ở mép đường trước giao lộ (ds_m khác) hoặc chọn vị "
                       "trí ego khác.", "actors")
     if what == "pedestrian" and way.heading_change(max(along - CROSSING_STRAIGHT_M, 0.0), along + 5.0) > CROSSING_MAX_TURN_DEG:
-        # On a bend the ego turns while the pedestrian runs straight: where they meet drifts (Euro NCAP's pedestrian
-        # tests run on a straight road).
+        # Trên đoạn cong, ego rẽ còn người đi bộ chạy thẳng: điểm gặp nhau bị trôi (các bài test người đi bộ của
+        # Euro NCAP chạy trên đường thẳng).
         return _issue("PEDESTRIAN_ON_CURVE", f"{actor.id}: ở ds_m={actor.ds_m:g}, {CROSSING_STRAIGHT_M:g} m đường ego chạy tới "
                       f"chỗ người đi bộ băng qua đổi hướng quá {CROSSING_MAX_TURN_DEG:g}°: chọn vị trí ego có tag straight "
                       "hoặc ds_m ở đoạn thẳng.", "actors")
@@ -318,7 +320,7 @@ def _at_edge(actor, base, blueprint: Blueprint, graph: LaneGraph, way, along: fl
         return _issue("NO_ROAD_EDGE", f"{actor.id}: ở ds_m={actor.ds_m:g}, bên {side} đường không có {need} (bên ngoài làn "
                       f"xe chạy là {beyond or 'không có gì'}): đổi road_edge, ds_m hoặc chọn vị trí có tag "
                       f"roadside_parking_{actor.road_edge}.", "actors")
-    # Abreast of ds_m itself, not of the nearest lane point (2 m apart): 1 m is 0.12 s at 30 km/h, more than a level.
+    # Ngang hàng đúng ds_m, không phải điểm lane gần nhất (cách nhau 2 m): 1 m là 0.12 s ở 30 km/h, hơn cả một mức.
     x, y = way.at(along)
     exact = base.model_copy(update={"x": x, "y": y})
     return ResolvedActor(id=actor.id, blueprint_id=blueprint.id, kind=kind, length_m=length, width_m=width, height_m=height,
@@ -343,7 +345,7 @@ def _physics(spec: ScenarioSpec, actors: list[ResolvedActor]) -> list[Validation
         if action.acceleration_mps2 is not None and action.type != "lane_change":
             top = limits.max_decel_mps2 if action.type == "brake_to_stop" else max(limits.max_accel_mps2, limits.max_decel_mps2)
             if not 0 < abs(action.acceleration_mps2) <= top:
-                # Numbers only: the strongest rate the kind allows, then the simulation decides if the incident holds.
+                # Chỉ sửa số liệu: mức mạnh nhất loại xe cho phép, rồi mô phỏng quyết định sự cố còn giữ được không.
                 actions = [item.model_copy(update={"acceleration_mps2": top}) if item is action else item for item in spec.actions]
                 issues.append(_issue("ACCELERATION_LIMIT", f"{action.actor} ({kinds[action.actor]}): gia/giảm tốc tối đa {top:g} m/s².",
                                      "actions", (spec.model_copy(update={"actions": actions}),
@@ -361,7 +363,7 @@ def _physics(spec: ScenarioSpec, actors: list[ResolvedActor]) -> list[Validation
 
 
 def _passes(spec: ScenarioSpec, request: GenerationRequest, snapshot: SelectedSnapshot, graph: LaneGraph) -> bool:
-    """Would the complete scenario pass after a numeric change, without searching for another fix?"""
+    """Toàn bộ kịch bản có đạt sau một thay đổi số liệu không, mà không tìm thêm cách sửa khác?"""
     placed = _place(spec, request, snapshot, graph)
     if isinstance(placed, ValidationResult) or _physics(spec, placed[1]):
         return False
@@ -376,7 +378,7 @@ def _passes(spec: ScenarioSpec, request: GenerationRequest, snapshot: SelectedSn
 
 def _maneuver_fix(spec: ScenarioSpec, request: GenerationRequest, snapshot: SelectedSnapshot,
                   graph: LaneGraph, code: str) -> tuple | None:
-    """Repair a cut-in only when its proposed lane change really enters the ego's path."""
+    """Chỉ sửa một cut-in khi lần đổi lane được đề xuất thật sự đi vào đường đi của ego."""
     if request.case_plan.behaviour not in CUT_IN_FAMILY or code not in ("ALREADY_IN_EGO_LANE", "EGO_LANE_NOT_ADJACENT"):
         return None
     actor = next((item for item in spec.actors if item.id == spec.critical_actor), None)
@@ -424,7 +426,7 @@ def _maneuver_fix(spec: ScenarioSpec, request: GenerationRequest, snapshot: Sele
 
 
 def _incident(spec: ScenarioSpec, outcome, probe=None, *, plan: CasePlan) -> list[ValidationIssue]:
-    """The incident must happen: the critical actor in the ego's path, close in time and space, before the end."""
+    """Sự cố phải xảy ra: critical actor nằm trên đường đi của ego, gần về thời gian và không gian, trước khi kết thúc."""
     cut_in = plan.behaviour in CUT_IN_FAMILY
     record = outcome.interactions[spec.critical_actor]
     latest = spec.duration_s - MIN_OBSERVE_S
@@ -449,7 +451,7 @@ def _incident(spec: ScenarioSpec, outcome, probe=None, *, plan: CasePlan) -> lis
                              f"hơn, tối đa {limit:.0f} m ({CUT_IN_HEADWAY_S:g} s theo tốc độ ego). Gợi ý: " + hint, "actions", fix))
     elif (record.collision_at_s is None or record.collision_at_s > latest) and (
             record.min_ttc_at_s is None or record.min_ttc_s > TTC_CRITICAL_S or record.min_ttc_at_s > latest):
-        # A collision at the very moment of entry has no TTC: it is no mild incident (the difficulty judges it).
+        # Va chạm ngay lúc vào lane thì không có TTC: đó không phải sự cố nhẹ (phần độ khó sẽ đánh giá nó).
         fix = None
         if record.min_ttc_at_s is None and record.ahead_at_entry is False and plan.behaviour in PEDESTRIAN_BEHAVIOURS:
             detail = f"{name} bước vào làn ego lúc {record.in_path_first_s:g} s nhưng khi đó ego đã đi qua chỗ nó"
@@ -469,7 +471,7 @@ def _incident(spec: ScenarioSpec, outcome, probe=None, *, plan: CasePlan) -> lis
             hint = (f"để TTC <= {TTC_CRITICAL_S:g} s cần khoảng cách <= {TTC_CRITICAL_S * closing:.0f} m ở tốc độ đó, "
                     f"hoặc chênh lệch tốc độ >= {gap / TTC_CRITICAL_S * 3.6:.0f} km/h; sự cố phải xảy ra trước {latest:g} s")
         if fix is None and probe is not None:
-            # Numbers only: a faster approach for a cut-in; otherwise a closer start or another timing of its action.
+            # Chỉ sửa số liệu: cut-in thì tiếp cận nhanh hơn; còn lại thì xuất phát gần hơn hoặc đổi thời điểm hành động.
             tuned_hint, tuned_fix = _cut_in_speed_hint(spec, probe) if cut_in else _closer_hint(spec, probe)
             if tuned_fix is not None:
                 hint, fix = tuned_hint, tuned_fix
@@ -488,10 +490,10 @@ def _incident(spec: ScenarioSpec, outcome, probe=None, *, plan: CasePlan) -> lis
 class Difficulty:
     hazard_s: float | None = None
     t_avail_s: float | None = None
-    level: str | None = None  # a LEVELS name, EASY or UNAVOIDABLE
+    level: str | None = None  # tên trong LEVELS, EASY hoặc UNAVOIDABLE
     brake_mps2: float = MAX_BRAKE_MPS2
     issues: list[ValidationIssue] = field(default_factory=list)
-    shortfall_s: float = 0.0  # how far t_avail is from the wanted range (the solver's slope)
+    shortfall_s: float = 0.0  # t_avail cách khoảng mong muốn bao xa (độ dốc cho solver)
 
     @property
     def reason(self) -> str | None:
@@ -502,16 +504,16 @@ class Difficulty:
 
 
 def braking_mps2(blueprint: Blueprint | None) -> float:
-    """Full braking of the ego: the blueprint's measured value (catalog `max_brake_mps2`), at most MAX_BRAKE_MPS2."""
+    """Mức phanh hết lực của ego: giá trị đo được của blueprint (catalog `max_brake_mps2`), tối đa MAX_BRAKE_MPS2."""
     measured = blueprint.max_brake_mps2 if blueprint is not None else None
     return min(MAX_BRAKE_MPS2, measured) if measured else MAX_BRAKE_MPS2
 
 
 def hazard_s(spec: ScenarioSpec, behaviour: str, outcome) -> float | None:
-    """When the hazard appears: a cut-in has moved CUT_IN_LATERAL_M sideways into the ego's lane; a lead starts braking;
-    a vehicle hidden by another one is uncovered; a slow or stopped vehicle comes into view; a pedestrian starts walking
-    (within view ahead). Never before the critical actor is in view, except for a cut-in, which comes from the next lane,
-    and a pedestrian, which comes from the roadside."""
+    """Lúc hazard xuất hiện: cut-in đã dịch ngang CUT_IN_LATERAL_M vào lane ego; xe phía trước bắt đầu phanh;
+    xe bị xe khác che bị lộ ra; xe chậm hoặc đứng yên lọt vào tầm nhìn; người đi bộ bắt đầu đi (trong tầm nhìn phía
+    trước). Không bao giờ trước khi critical actor vào tầm nhìn, trừ cut-in (đến từ lane bên cạnh) và người đi bộ
+    (đến từ lề đường)."""
     actions = sorted(spec.actions, key=lambda item: item.at_time_s)
     own = [action for action in actions if action.actor == spec.critical_actor]
     if behaviour in PEDESTRIAN_BEHAVIOURS:
@@ -519,7 +521,7 @@ def hazard_s(spec: ScenarioSpec, behaviour: str, outcome) -> float | None:
         found = outcome.interactions[spec.critical_actor].at(start) if start is not None else None
         return start if found is not None and 0 < found[0] <= MAX_VIEW_M else None
     if behaviour in CUT_IN_FAMILY:
-        # The simulation moves a lane change sideways at a steady rate over its duration.
+        # Mô phỏng dịch ngang lần đổi lane với tốc độ đều trong suốt thời gian của nó.
         return next((round(action.at_time_s + float(action.duration_s or 0.0) * CUT_IN_LATERAL_M / LANE_WIDTH_M, 2)
                      for action in own if action.type == "lane_change"), None)
     view = outcome.interactions[spec.critical_actor].in_view_s
@@ -537,10 +539,10 @@ def hazard_s(spec: ScenarioSpec, behaviour: str, outcome) -> float | None:
 
 def t_avail(spec: ScenarioSpec, ego: ResolvedActor, actors: list[ResolvedActor], graph: LaneGraph, hazard: float,
             brake_mps2: float) -> float:
-    """Longest delay after `hazard` before full braking that still avoids the critical actor, to T_AVAIL_STEP_S; EASY_S
-    when that is EASY_S or more, below 0 when braking at once does not avoid it."""
+    """Độ trễ dài nhất sau `hazard` trước khi phanh hết lực mà vẫn tránh được critical actor, chính xác tới
+    T_AVAIL_STEP_S; trả EASY_S khi giá trị đó từ EASY_S trở lên, dưới 0 khi phanh ngay cũng không tránh được."""
     v0 = ego.speed_kmh / 3.6
-    # Long enough for the braking ego to stop, so a late collision is not missed.
+    # Đủ dài để ego đang phanh dừng hẳn, để không bỏ sót va chạm muộn.
     duration = max(spec.duration_s, hazard + EASY_S + v0 / brake_mps2 + 0.5)
 
     def avoids(delay: float) -> bool:
@@ -565,8 +567,8 @@ def t_avail(spec: ScenarioSpec, ego: ResolvedActor, actors: list[ResolvedActor],
 
 def passive_collision_problems(spec: ScenarioSpec, request: GenerationRequest, snapshot: SelectedSnapshot,
                                graph: LaneGraph, hazard: float, outcome) -> list[str]:
-    """Why the non-reacting ego might not hit the critical actor on CARLA; [] when it does in the scenario as given
-    (`outcome`) and as CARLA may play it: the ego ±ROBUST_EGO_KMH, every action ±ROBUST_TIME_S."""
+    """Lý do ego không phản ứng có thể không đâm vào critical actor trên CARLA; [] khi có đâm, cả trong kịch bản như đã
+    cho (`outcome`) lẫn như CARLA có thể chạy nó: ego ±ROBUST_EGO_KMH, mọi hành động ±ROBUST_TIME_S."""
     top = spec.duration_s - 0.1
 
     def shifted(delta: float) -> ScenarioSpec:
@@ -614,9 +616,9 @@ def level_of(seconds: float) -> str:
 
 def lead_in(graph: LaneGraph, ego: ResolvedActor, actors: list[ResolvedActor],
             hazard: float) -> dict[str, Any] | None:
-    """The steady driving added before the scenario so that the hazard comes MIN_LEAD_S after the start, and where
-    each moving vehicle then starts: it drives its start speed in its lane until the scenario's own t = 0.
-    None when the lanes behind some moving vehicle are too short for that or run through a junction."""
+    """Đoạn chạy ổn định thêm vào trước kịch bản để hazard đến sau lúc bắt đầu MIN_LEAD_S, và vị trí xuất phát khi đó
+    của mỗi xe đang chạy: xe chạy với tốc độ ban đầu trên lane của nó cho tới t = 0 của kịch bản.
+    None khi lane phía sau một xe đang chạy quá ngắn cho việc đó hoặc đi qua giao lộ."""
     lead = max(0.0, math.ceil((MIN_LEAD_S - hazard) * 10 - 1e-9) / 10)
     if lead <= 0:
         return {}
@@ -638,9 +640,9 @@ def lead_in(graph: LaneGraph, ego: ResolvedActor, actors: list[ResolvedActor],
 
 
 def start_poses(graph: LaneGraph, ego: ResolvedActor, actors: list[ResolvedActor], lead: float) -> dict[str, Pose]:
-    """Where the ego and each vehicle on a lane start in the XOSC (after `lead` seconds of lead-in at its speed), in
-    CARLA world coordinates on the same lane path the simulation drives: the XOSC places them there exactly instead of
-    leaving ScenarioRunner to turn a lane position into one."""
+    """Vị trí xuất phát trong XOSC của ego và mỗi xe trên lane (sau `lead` giây lead-in ở tốc độ của nó), theo tọa độ
+    world của CARLA trên cùng đường lane mà mô phỏng chạy: XOSC đặt chúng chính xác ở đó, thay vì để ScenarioRunner tự
+    đổi vị trí lane thành tọa độ."""
     poses = {}
     for body in (ego, *actors):
         if body.pose is not None:
@@ -665,8 +667,8 @@ def warm_up_issue(hazard: float) -> ValidationIssue:
 
 def measure_difficulty(spec: ScenarioSpec, request: GenerationRequest, snapshot: SelectedSnapshot, graph: LaneGraph,
                        ego: ResolvedActor, actors: list[ResolvedActor], outcome) -> Difficulty:
-    """t_avail of a scenario that passed every other check, its level, and the issue when the level is not wanted:
-    request.difficulty, or any kept level when the request names none."""
+    """t_avail của kịch bản đã qua mọi kiểm tra khác, mức của nó, và lỗi khi mức đó không như mong muốn:
+    request.difficulty, hoặc bất kỳ mức được giữ nào khi request không nêu mức."""
     vehicles = {item.id: item for item in snapshot.catalog.vehicles}
     brake = braking_mps2(vehicles.get(ego.blueprint_id))
     name = spec.critical_actor
@@ -678,7 +680,7 @@ def measure_difficulty(spec: ScenarioSpec, request: GenerationRequest, snapshot:
     seconds = t_avail(spec, ego, actors, graph, hazard, brake)
     level = level_of(seconds)
     wanted = [(low, high) for item, low, high in LEVELS if request.difficulty in (None, item)]
-    # Rounded: 0.95 - 0.05 is 0.8999999999999999 in floating point, which refused a measured 0.9 s.
+    # Làm tròn: 0.95 - 0.05 ra 0.8999999999999999 trong số thực dấu phẩy động, khiến 0.9 s đo được bị từ chối.
     low = round(min(item[0] for item in wanted) + LEVEL_MARGIN_S, 2)
     high = round(max(item[1] for item in wanted) - LEVEL_MARGIN_S, 2)
     found = Difficulty(hazard, seconds, level, brake, shortfall_s=max(0.0, low - seconds, seconds - high))
@@ -701,24 +703,25 @@ def measure_difficulty(spec: ScenarioSpec, request: GenerationRequest, snapshot:
 
 
 def _slow_down_hint(spec: ScenarioSpec, record, probe) -> tuple[str, tuple | None]:
-    """The highest speed the actor can drop to right after merging for the incident to pass, found by simulation."""
+    """Tốc độ cao nhất mà actor có thể giảm xuống ngay sau khi nhập làn để sự cố đạt, tìm bằng mô phỏng."""
     at = round(record.in_path_first_s, 1)
     kind = next(item for item in spec.actors if item.id == spec.critical_actor)
     ego_kmh = int(spec.ego.speed_kmh)
-    # A gentle slowdown first; harder ones when a gentle one leaves the ego too much time.
-    for decel, target in ((decel, target) for decel in (4.0, 6.0, 8.0) for target in range(ego_kmh - ego_kmh % 5, 0, -5)):
-        slow = ActionSpec(actor=kind.id, at_time_s=at, type="speed", target_speed_kmh=float(target),
-                          acceleration_mps2=decel, direction=None, duration_s=None)
-        changed = spec.model_copy(update={"actions": [*spec.actions, slow]})
-        if probe is not None and probe(changed):
-            return (f"ngay sau khi đổi làn, thêm hành động speed cho {kind.id}: at_time_s={at:g}, target_speed_kmh={target}, "
-                    f"acceleration_mps2={decel:g} (đã thử bằng mô phỏng: đạt). Tác nhân có thể nhanh trước khi đổi làn nhưng "
-                    "phải chậm hơn ego sau khi vào làn"), (changed, f"{kind.id} giảm xuống {target} km/h lúc {at:g} s")
+    # Thử giảm tốc nhẹ trước; mạnh hơn khi giảm nhẹ để lại cho ego quá nhiều thời gian.
+    for decel in (4.0, 6.0, 8.0):
+        for target in range(ego_kmh - ego_kmh % 5, 0, -5):
+            slow = ActionSpec(actor=kind.id, at_time_s=at, type="speed", target_speed_kmh=float(target),
+                              acceleration_mps2=decel, direction=None, duration_s=None)
+            changed = spec.model_copy(update={"actions": [*spec.actions, slow]})
+            if probe is not None and probe(changed):
+                return (f"ngay sau khi đổi làn, thêm hành động speed cho {kind.id}: at_time_s={at:g}, target_speed_kmh={target}, "
+                        f"acceleration_mps2={decel:g} (đã thử bằng mô phỏng: đạt). Tác nhân có thể nhanh trước khi đổi làn nhưng "
+                        "phải chậm hơn ego sau khi vào làn"), (changed, f"{kind.id} giảm xuống {target} km/h lúc {at:g} s")
     return f"tác nhân vào làn quá xa phía trước ({record.entry_offset_m:.0f} m): giảm ds_m hoặc vào làn sớm hơn", None
 
 
 def _cut_in_speed_hint(spec: ScenarioSpec, probe) -> tuple[str, tuple | None]:
-    """Try a faster approach to enter ahead, while preserving any slowdown after the merge."""
+    """Thử tiếp cận nhanh hơn để vào lane phía trước ego, vẫn giữ mọi lần giảm tốc sau khi nhập làn."""
     if probe is None:
         return "", None
     actor = next(item for item in spec.actors if item.id == spec.critical_actor)
@@ -729,7 +732,7 @@ def _cut_in_speed_hint(spec: ScenarioSpec, probe) -> tuple[str, tuple | None]:
         for speed in speeds:
             changed_actor = actor.model_copy(update={"ds_m": ds, "speed_kmh": speed})
             actors = [changed_actor if item.id == actor.id else item for item in spec.actors]
-            # An old action that merely maintained the old approach speed must not undo the candidate speed.
+            # Hành động cũ chỉ để giữ tốc độ tiếp cận cũ không được xóa mất tốc độ đang thử.
             actions = [item.model_copy(update={"target_speed_kmh": speed})
                        if item.actor == actor.id and item.type == "speed" and item.target_speed_kmh is not None
                        and item.target_speed_kmh >= actor.speed_kmh else item for item in spec.actions]
@@ -744,9 +747,10 @@ MAX_NEARBY_TRIES = 80
 
 
 def _closer_hint(spec: ScenarioSpec, probe, *, adjust_speed: bool = False) -> tuple[str, tuple | None]:
-    """Find nearby placement, then a slower actor if its current speed makes a close merge impossible."""
+    """Tìm vị trí gần đó, rồi thử actor chậm hơn nếu tốc độ hiện tại khiến không thể nhập làn sát."""
     actor = next(item for item in spec.actors if item.id == spec.critical_actor)
-    # The manoeuvre whose timing makes the incident: its lane change, else its first action (braking...), else none.
+    # Thao tác có thời điểm tạo ra sự cố: lần đổi lane của actor, nếu không có thì hành động đầu tiên (phanh...),
+    # nếu không nữa thì không có.
     change = next((index for index, action in enumerate(spec.actions)
                    if action.actor == actor.id and action.type == "lane_change"),
                   next((index for index, action in enumerate(spec.actions) if action.actor == actor.id), None))
@@ -755,8 +759,8 @@ def _closer_hint(spec: ScenarioSpec, probe, *, adjust_speed: bool = False) -> tu
     start_time = spec.actions[change].at_time_s if change is not None else 0.0
     what = f"{spec.actions[change].type} at_time_s" if change is not None else ""
     delays = (0.0, 0.5, -0.5, 1.0, -1.0, 1.5, 2.0, 3.0) if change is not None else (0.0,)
-    # Smallest change first, in both directions (2 m on the start counts like 0.5 s on the lane change); then, for an
-    # actor placed far away, starts near the ego.
+    # Thay đổi nhỏ nhất trước, theo cả hai chiều (2 m ở vị trí xuất phát tính như 0.5 s ở lần đổi lane); sau đó, với
+    # actor đặt ở xa, thử các vị trí xuất phát gần ego.
     nearby = sorted(((abs(step) + abs(delay) * 2, actor.ds_m + step * 2.0, delay)
                      for step in range(-20, 21) for delay in delays if step or delay), key=lambda item: item[0])
     near_ego = sorted(((abs(ds - 10.0) / 2 + abs(delay) * 2, ds, delay)
@@ -776,8 +780,8 @@ def _closer_hint(spec: ScenarioSpec, probe, *, adjust_speed: bool = False) -> tu
             return (f"đặt {actor.id} ds_m={ds:g} và {what}={when:g} (đã thử bằng mô phỏng: đạt).",
                     (changed, f"{actor.id} xuất phát ds_m={ds:g}, {spec.actions[change].type} lúc {when:g} s"))
     if adjust_speed and actor.speed_kmh >= spec.ego.speed_kmh:
-        # Moving ds_m alone cannot make a fast actor close in front *and* give the ego a finite TTC. Keep the
-        # manoeuvre and search slower starting speeds; a speed action that maintained the old speed follows it.
+        # Chỉ dời ds_m thì không thể khiến actor nhanh vừa nhập sát phía trước *vừa* cho ego một TTC hữu hạn. Giữ nguyên
+        # thao tác và tìm tốc độ xuất phát chậm hơn; hành động speed vốn giữ tốc độ cũ cũng đổi theo.
         targets = {id(action) for action in spec.actions if action.actor == actor.id and action.type == "speed"
                    and action.target_speed_kmh is not None and action.target_speed_kmh >= actor.speed_kmh}
         start_offsets = sorted((float(ds) for ds in range(-10, 42, 2)), key=lambda ds: abs(ds - actor.ds_m))
@@ -798,7 +802,7 @@ def _closer_hint(spec: ScenarioSpec, probe, *, adjust_speed: bool = False) -> tu
 
 
 def _mirror(spec: ScenarioSpec, actor_id: str) -> tuple:
-    """The actor on the other side of the ego (the side that has a lane), its explicit lane changes mirrored too."""
+    """Đặt actor sang phía bên kia của ego (phía có lane), các lần đổi lane có hướng cụ thể cũng được lật theo."""
     swap = {"left": "right", "right": "left"}
     actors = [item.model_copy(update={"lane_offset": -item.lane_offset}) if item.id == actor_id else item for item in spec.actors]
     actions = [action.model_copy(update={"direction": swap.get(action.direction, action.direction)})
@@ -808,11 +812,11 @@ def _mirror(spec: ScenarioSpec, actor_id: str) -> tuple:
 
 
 def _overtake_hint(spec: ScenarioSpec, record, outcome) -> str:
-    """Speed (or start) that puts the actor ahead of the ego when it changes lanes."""
+    """Tốc độ (hoặc vị trí xuất phát) giúp actor ở phía trước ego khi nó đổi lane."""
     entry = record.in_path_first_s or 1.0
     actor = next(item for item in spec.actors if item.id == spec.critical_actor)
     ego_kmh = spec.ego.speed_kmh
-    # Ahead by a few metres when merging: start offset + (v_actor - v_ego) * t >= margin.
+    # Đi trước vài mét khi nhập làn: start offset + (v_actor - v_ego) * t >= margin.
     margin = 8.0
     needed = ego_kmh + (margin - actor.ds_m) / entry * 3.6
     return (f"tạt đầu là vào làn ego ở PHÍA TRƯỚC ego: đặt ds_m >= {margin + (ego_kmh - actor.speed_kmh) / 3.6 * entry:.0f} m "
@@ -821,12 +825,12 @@ def _overtake_hint(spec: ScenarioSpec, record, outcome) -> str:
 
 
 def _crossing_hint(spec: ScenarioSpec, record) -> str:
-    """Where (or when) a pedestrian must start so that it steps into the ego's lane ahead of the ego."""
+    """Người đi bộ phải xuất phát ở đâu (hoặc khi nào) để bước vào lane ego ở phía trước ego."""
     entry = record.in_path_first_s or 1.0
     walk = min((action.at_time_s for action in spec.actions if action.actor == spec.critical_actor and action.type == "speed"
                 and (action.target_speed_kmh or 0) > 0), default=0.0)
     actor = next(item for item in spec.actors if item.id == spec.critical_actor)
-    margin = 8.0  # the ego's front still this far short of the pedestrian when it steps in
+    margin = 8.0  # đầu ego còn cách người đi bộ chừng này khi người đó bước vào
     return (f"người đi bộ phải bước vào làn ego khi ego còn ở phía trước nó: đặt ds_m >= "
             f"{spec.ego.speed_kmh / 3.6 * entry + margin:.0f} m (hiện {actor.ds_m:g} m), hoặc cho hành động speed bắt đầu "
             f"sớm hơn {walk:g} s, hoặc đi nhanh hơn; không đổi làn, không đổi road_edge")
@@ -838,7 +842,7 @@ def _ttc(record) -> str:
 
 def _plan_checks(spec: ScenarioSpec, plan: CasePlan, actors: list[ResolvedActor], graph: LaneGraph, ego: ResolvedActor,
                  outcome, probe=None) -> list[ValidationIssue]:
-    """What the case plan fixed must show in the scenario: actor kinds, behaviour, side, road, ego speed."""
+    """Những gì case plan đã cố định phải thể hiện trong kịch bản: loại actor, behaviour, phía, đường, tốc độ ego."""
     issues: list[ValidationIssue] = []
     critical = next(actor for actor in actors if actor.id == spec.critical_actor)
     record = outcome.interactions[spec.critical_actor]
@@ -867,13 +871,13 @@ def _plan_checks(spec: ScenarioSpec, plan: CasePlan, actors: list[ResolvedActor]
 
 
 def _hazard_facts(spec: ScenarioSpec, plan: CasePlan, record, outcome) -> list[ValidationIssue]:
-    """The gap and the critical actor's speed the description states, measured when the hazard starts."""
+    """Khoảng cách và tốc độ critical actor mà mô tả nêu, đo lúc hazard bắt đầu."""
     if plan.hazard_gap_m is None and plan.critical_speed_kmh is None:
         return []
     hazard = hazard_s(spec, plan.behaviour, outcome)
     found = at_hazard(record, hazard, plan.behaviour) if hazard is not None else None
     if found is None:
-        return []  # no hazard moment: measure_difficulty reports it
+        return []  # không có hazard moment: measure_difficulty sẽ báo lỗi này
     gap, speed_kmh = found[0], found[1] * 3.6
     name, issues = spec.critical_actor, []
     if plan.hazard_gap_m is not None and abs(gap - plan.hazard_gap_m) > HAZARD_GAP_TOLERANCE_M:
@@ -890,8 +894,8 @@ def _hazard_facts(spec: ScenarioSpec, plan: CasePlan, record, outcome) -> list[V
 
 
 def at_hazard(record, hazard: float, behaviour: str) -> tuple[float, float] | None:
-    """(gap m, critical actor's speed m/s) at the hazard moment; a pedestrian's speed is the top one it reaches in the
-    second after (it starts running at the hazard and gets up to speed at WALKER_ACCEL_MPS2), as run_check measures."""
+    """(khoảng cách m, tốc độ critical actor m/s) tại hazard moment; tốc độ của người đi bộ là tốc độ cao nhất đạt được
+    trong giây tiếp theo (người đó bắt đầu chạy lúc hazard và tăng tốc với WALKER_ACCEL_MPS2), giống cách run_check đo."""
     found = record.at(hazard)
     if found is None or behaviour not in PEDESTRIAN_BEHAVIOURS:
         return found
@@ -900,13 +904,13 @@ def at_hazard(record, hazard: float, behaviour: str) -> tuple[float, float] | No
 
 def _behaviour(spec: ScenarioSpec, plan: CasePlan, actors: list[ResolvedActor], critical: ResolvedActor,
                record) -> list[ValidationIssue]:
-    """The critical actor does what the plan's behaviour says, checked on its start, its actions and the simulation."""
+    """Critical actor làm đúng behaviour của plan, kiểm tra trên vị trí xuất phát, các hành động và kết quả mô phỏng."""
     behaviour, info = plan.behaviour, BEHAVIOURS[plan.behaviour]
     start = next(item for item in spec.actors if item.id == critical.id)
     own = [action for action in spec.actions if action.actor == critical.id]
     changes = [action for action in own if action.type == "lane_change"]
     first_change = min((action.at_time_s for action in changes), default=0.0)
-    # A brake after the collision is no part of the incident (a slow cut-in hit before it brakes is a plain cut-in).
+    # Phanh sau va chạm không thuộc sự cố (cut-in chậm bị đâm trước khi kịp phanh chỉ là cut-in thường).
     hit = record.collision_at_s
     braking = [action for action in own if action.at_time_s >= first_change and (hit is None or action.at_time_s < hit) and (
         action.type == "brake_to_stop" or (action.type == "speed" and (action.target_speed_kmh or 0) <= start.speed_kmh / 2))]
@@ -951,7 +955,7 @@ def _behaviour(spec: ScenarioSpec, plan: CasePlan, actors: list[ResolvedActor], 
                 and next(a.kind for a in actors if a.id == item.id) in ("truck", "bus", "van") for item in others):
             problems.append("cần một xe lớn (truck/bus/van) cùng làn kề với critical, nằm giữa ego và critical (0 < ds_m < "
                             f"{start.ds_m:g})")
-    else:  # in the ego's lane, ahead
+    else:  # trong lane ego, phía trước
         if start.lane_offset != 0 or start.ds_m <= 0:
             problems.append("phải ở cùng làn ego (lane_offset 0), phía trước (ds_m > 0)")
         if changes:
@@ -1008,8 +1012,8 @@ def _at_junction(spec: ScenarioSpec, plan: CasePlan, graph: LaneGraph, way, ego:
 
 
 def _move_start(spec: ScenarioSpec, graph: LaneGraph, ego: ResolvedActor, shift: float) -> tuple | None:
-    """The spec with the ego (and every actor placed relative to it) starting `shift` metres further along its lane;
-    where the road does not go that far, the actions run that much later (shift > 0) or earlier (shift < 0) instead."""
+    """Spec với ego (và mọi actor đặt tương đối theo ego) xuất phát xa hơn `shift` mét dọc lane của nó; nếu đường không
+    dài tới đó thì thay vào đó các hành động chạy muộn hơn (shift > 0) hoặc sớm hơn (shift < 0) tương ứng."""
     path = graph.path(ego.road_id, ego.lane_id, ego.s, ahead=max(shift, 0.0) + 1.0, behind=max(-shift, 0.0))
     if path is not None and 0 <= path.origin + shift <= path.length:
         point = path.point_at(path.origin + shift)
@@ -1029,10 +1033,11 @@ MAX_TUNING_ROUNDS = 4
 
 def tune(spec: ScenarioSpec, request: GenerationRequest, snapshots: list[SelectedSnapshot],
          graphs: dict[str, LaneGraph]) -> ScenarioPlan | ValidationResult:
-    """Apply a simulation-verified fix, then recheck all issues; one fix may resolve several related symptoms.
+    """Áp dụng một cách sửa đã được mô phỏng xác nhận, rồi kiểm tra lại mọi lỗi; một cách sửa có thể giải quyết nhiều
+    triệu chứng liên quan.
 
-    The LLM decides who does what where; this only moves starts, times and speeds. A plan lists what was tuned; a
-    failure keeps the issues of the last spec tried."""
+    LLM quyết định ai làm gì ở đâu; hàm này chỉ dời vị trí xuất phát, thời điểm và tốc độ. Plan đạt sẽ liệt kê những gì
+    đã chỉnh; khi thất bại thì giữ các lỗi của spec thử cuối cùng."""
     from app.scenario.solve import collides_passively, solve
 
     notes: list[str] = []
@@ -1048,8 +1053,8 @@ def tune(spec: ScenarioSpec, request: GenerationRequest, snapshots: list[Selecte
     if isinstance(result, ScenarioPlan) and (snapshot is None or collides_passively(result)):
         return result.model_copy(update={"tuning": notes})
     if snapshot is not None and spec.map_name in graphs and not _facts(spec, request, snapshot):
-        # Every number at once, by simulation: for a valid scenario that CARLA would reject (no collision of the
-        # non-reacting ego), or when the targeted fixes above were not enough.
+        # Tìm mọi số liệu cùng lúc bằng mô phỏng: cho kịch bản hợp lệ mà CARLA sẽ từ chối (ego không phản ứng không
+        # va chạm), hoặc khi các cách sửa có mục tiêu ở trên chưa đủ.
         solved = solve(spec, request, snapshot, graphs[spec.map_name])
         if solved is not None:
             tuned = check(solved[0], request, snapshots, graphs)

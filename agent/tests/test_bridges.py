@@ -16,7 +16,7 @@ from test_service import READS, VALID, FakeBackend, ScriptedLLM, request
 
 
 class FakeBridges:
-    """Answers each validate call with the next verdict and records what it was asked."""
+    """Trả lời mỗi lần gọi validate bằng verdict kế tiếp và ghi lại nội dung được hỏi."""
 
     def __init__(self, *verdicts: CarlaVerdict):
         self.verdicts, self.calls = list(verdicts), []
@@ -37,7 +37,7 @@ def test_tokens_are_signed_for_one_bridge_and_expire() -> None:
     assert verify_bridge_token("s3cret", token, now=2_001) is None
     assert verify_bridge_token("other", token, now=1_000) is None
     assert verify_bridge_token("s3cret", token.replace("BRG-1", "BRG-2"), now=1_000) is None
-    # Without a secret no Bridge can connect, whatever it sends.
+    # Không có secret thì không Bridge nào kết nối được, dù nó gửi gì.
     assert verify_bridge_token("", sign_bridge_token("", "BRG-1", 2_000), now=1_000) is None
 
 
@@ -63,7 +63,7 @@ def test_the_carla_trace_is_saved_with_the_scenario_but_never_shown_to_the_llm()
     [payload] = backend.saved
     assert payload["scenario"]["carla_trace"] == "H4sI-trace"
     assert "trace_gz_b64" not in payload["scenario"]["carla_validation"]
-    # API answers leave the (possibly large) trace out.
+    # Câu trả lời của API bỏ trace (có thể rất lớn) ra ngoài.
     assert "carla_trace" not in result.scenarios[0].model_dump()
 
 
@@ -86,7 +86,7 @@ def test_hitting_something_else_on_carla_is_no_valid_crash() -> None:
 
 
 def test_no_crash_until_the_last_attempt_fails_the_run() -> None:
-    # Five LLM submissions, then the default structures of the plan: each one runs on CARLA and none collides there.
+    # Năm lần LLM submit, rồi đến các structure mặc định của plan: mỗi cái đều chạy trên CARLA và không cái nào va chạm ở đó.
     llm = ScriptedLLM([READS, *[[(SUBMIT_TOOL, VALID)]] * 5])
     bridges = FakeBridges(*[MISS] * (5 + FALLBACK_CARLA_RUNS))
     result = generate(request(validator_bridge_uid="BRG-1"), llm, FakeBackend(), CarlaCheck(bridges, "optional", 90))
@@ -152,13 +152,13 @@ SEGFAULT = CarlaVerdict(ran=False, code="SCENARIO_RUNNER_ERROR", message="Scenar
 
 
 def test_a_runner_failure_is_run_again_and_a_case_without_a_carla_run_is_never_kept() -> None:
-    # Seen live (TC-000160/161): ScenarioRunner could not spawn the ego, or crashed (exit -11); the cases were saved
-    # anyway without a run, so without a preview.
+    # Đã gặp thực tế (TC-000160/161): ScenarioRunner không spawn được ego, hoặc bị crash (exit -11); các case vẫn được lưu
+    # dù không có lần chạy nào, nên không có preview.
     once = FakeBridges(SEGFAULT, CRASH)
     result = generate(request(validator_bridge_uid="BRG-1"), ScriptedLLM([READS, [(SUBMIT_TOOL, VALID)]]), FakeBackend(),
                       CarlaCheck(once, "optional", 90))
     assert result.status == "completed" and len(once.calls) == 2 and result.scenarios[0].carla_validation["ran"] is True
-    # Twice the same failure: back to the LLM to choose another place, not saved without a preview.
+    # Hai lần cùng một lỗi: quay lại LLM để chọn chỗ khác, không lưu khi không có preview.
     llm = ScriptedLLM([READS, [(SUBMIT_TOOL, VALID)], [(SUBMIT_TOOL, VALID)]])
     bridges = FakeBridges(SPAWN, SPAWN, CRASH)
     result = generate(request(validator_bridge_uid="BRG-1"), llm, FakeBackend(), CarlaCheck(bridges, "optional", 90))

@@ -1,17 +1,18 @@
-"""Find the numbers of a composed scenario by simulation: one search for every behaviour, road and check.
+"""Tìm các con số của một kịch bản đã soạn bằng mô phỏng: một phép tìm kiếm chung cho mọi behaviour, loại đường và check.
 
-The structure is given (by the LLM, or by the case plan's default composition): which actors, on which lane, doing
-which manoeuvres in which order. Every number of that structure is a dimension of the search: where the ego starts
-along its own lane, its speed (within the plan's tolerance), each actor's start offset and speed, each action's time,
-target speed, rate and lane-change duration, and the scenario's duration. A seeded local search moves them until
-`check` accepts the scenario, guided by how far the measured quantities are from what the checks ask. The checks stay
-the only judge of validity: the search never relaxes them, and it knows no behaviour by name.
+Cấu trúc đã cho sẵn (do LLM, hoặc do cách soạn mặc định của case plan): những actor nào, ở lane nào, làm những thao
+tác nào theo thứ tự nào. Mỗi con số của cấu trúc đó là một chiều của phép tìm kiếm: ego xuất phát ở đâu dọc lane của
+nó, tốc độ ego (trong dung sai của plan), độ lệch xuất phát và tốc độ của từng actor, thời điểm, tốc độ đích, gia tốc
+và thời lượng lane change của từng action, và thời lượng kịch bản. Một phép tìm kiếm cục bộ có seed dịch chuyển các
+số này cho đến khi `check` chấp nhận kịch bản, dẫn hướng bởi độ chênh giữa các đại lượng đo được và yêu cầu của các
+check. Các check vẫn là trọng tài duy nhất về tính hợp lệ: phép tìm kiếm không bao giờ nới lỏng chúng, và nó không
+biết behaviour nào theo tên.
 
-Valid includes what the CARLA run must confirm (check.passive_collision_problems): the non-reacting ego really
-collides, solidly and with time to spare, also when the actions start a little earlier or later or the ego is a little
-faster or slower, and lanes behind long enough for every vehicle to drive steadily before the hazard (check.lead_in).
-Among valid ones the search prefers that nobody spawns inside a junction or bumper to bumper.
-When the place itself cannot host the structure, other places with the same road tags are tried.
+Hợp lệ bao gồm cả những gì lần chạy CARLA phải xác nhận (check.passive_collision_problems): ego không phản ứng thật sự
+va chạm, chắc chắn và còn dư thời gian, kể cả khi các action bắt đầu sớm hoặc muộn hơn một chút hay ego nhanh hoặc
+chậm hơn một chút; và lane phía sau đủ dài để mọi xe chạy ổn định trước hazard (check.lead_in).
+Trong các kịch bản hợp lệ, phép tìm kiếm ưu tiên không ai spawn trong junction hay sát cản nhau.
+Khi chính vị trí đó không chứa được cấu trúc, các vị trí khác có cùng road tag sẽ được thử.
 """
 
 from __future__ import annotations
@@ -34,18 +35,18 @@ from app.scenario.plan import BEHAVIOURS, CUT_IN_FAMILY, PEDESTRIAN_BEHAVIOURS, 
 from app.scenario.simulate import SimulationError, simulate
 from app.scenario.spec import ScenarioPlan, ScenarioSpec, StartLane, ValidationResult
 
-# Search effort at one place, and the whole call's time.
+# Công sức tìm kiếm tại một vị trí, và thời gian của cả lần gọi.
 MAX_EVALUATIONS = 400
-STALL_EVALUATIONS = 60  # without progress: restart from the best point with wide steps
-POLISH_EVALUATIONS = 60  # once sound, steps spent only on moving the numbers back towards the given ones
+STALL_EVALUATIONS = 60  # không tiến triển: khởi động lại từ điểm tốt nhất với bước rộng
+POLISH_EVALUATIONS = 60  # khi đã ổn, số bước chỉ dùng để kéo các con số về gần giá trị đã cho
 TIME_LIMIT_S = 15.0
 MAX_SITES = 6
-# How far the ego start may move along its own lane (m), and where actors may start relative to it.
+# Điểm xuất phát của ego được dời bao xa dọc lane của nó (m), và actor được xuất phát ở đâu so với ego.
 SHIFT_RANGE_M = 150.0
 DS_RANGE_M = (-80.0, 100.0)
-# Bumper gap between any two vehicles at spawn, so CARLA can place them.
+# Khoảng cách cản-cản giữa hai xe bất kỳ lúc spawn, để CARLA đặt được chúng.
 SPAWN_GAP_M = 2.0
-# Cost of a broken scenario, by how far the check got: facts < placement < physics < simulation < measured issues.
+# Chi phí của kịch bản hỏng, theo mức check đi được tới đâu: facts < placement < physics < simulation < issue đo được.
 FACTS_COST, PLACE_COST, PHYSICS_COST, SIMULATION_COST, ISSUE_COST = 10_000.0, 3_000.0, 2_500.0, 2_000.0, 100.0
 
 
@@ -63,9 +64,9 @@ class Dim:
 
 @dataclass(order=True)
 class Score:
-    cost: float  # 0 when `check` accepts the scenario
-    fragility: float = 0.0  # 0 when CARLA should agree (only measured once valid)
-    deviation: float = 0.0  # how far the numbers moved from the given ones: the smallest change wins a tie
+    cost: float  # 0 khi `check` chấp nhận kịch bản
+    fragility: float = 0.0  # 0 khi CARLA hẳn sẽ đồng ý (chỉ đo khi đã hợp lệ)
+    deviation: float = 0.0  # các con số đã dời bao xa so với giá trị đã cho: khi hòa, thay đổi nhỏ nhất thắng
     spec: ScenarioSpec | None = field(default=None, compare=False)
 
 
@@ -76,7 +77,7 @@ class Context:
     graph: LaneGraph
     deadline: float
     evaluations: int = 0
-    # t_avail measured by the last evaluation, when it got that far (every earlier check passed); else None.
+    # t_avail đo được ở lần đánh giá gần nhất, nếu đi được tới đó (mọi check trước đã qua); nếu không thì None.
     measured: float | None = None
 
     @property
@@ -87,11 +88,11 @@ class Context:
         return time.perf_counter() > self.deadline
 
 
-# ---------------------------------------------------------------- evaluation
+# ---------------------------------------------------------------- đánh giá
 
 
 def _run(spec: ScenarioSpec, ctx: Context):
-    """(cost, outcome, placed): cost 0 means `check` accepts it."""
+    """(cost, outcome, placed): cost 0 nghĩa là `check` chấp nhận."""
     ctx.evaluations += 1
     ctx.measured = None
     issues = checks._facts(spec, ctx.request, ctx.snapshot)
@@ -107,15 +108,15 @@ def _run(spec: ScenarioSpec, ctx: Context):
         outcome = simulate(ego, actors, spec.actions, spec.duration_s, ctx.graph)
     except SimulationError:
         return SIMULATION_COST, None, placed
-    issues = [pair for pair in outcome.initial_overlaps]
+    issues = list(outcome.initial_overlaps)
     issues += checks._incident(spec, outcome, plan=ctx.plan)
     issues += checks._plan_checks(spec, ctx.plan, actors, ctx.graph, ego, outcome)
     if issues:
         return ISSUE_COST * len(issues) + _shortfall(spec, ctx, outcome, ego), outcome, placed
     found = checks.measure_difficulty(spec, ctx.request, ctx.snapshot, ctx.graph, ego, actors, outcome)
     ctx.measured = found.t_avail_s
-    # The right incident only too easy or too hard is closer to valid than any scenario with an issue above (a slow
-    # cut-in that brakes only after the hit, say): under ISSUE_COST, so that the search does not trade one for the other.
+    # Đúng sự cố nhưng chỉ quá dễ hoặc quá khó thì gần hợp lệ hơn mọi kịch bản có issue ở trên (ví dụ một cut-in chậm
+    # chỉ phanh sau cú va): đặt dưới ISSUE_COST, để phép tìm kiếm không đổi cái này lấy cái kia.
     if found.issues:
         return ISSUE_COST / 2 + 10.0 * found.shortfall_s, outcome, placed
     problems = checks.passive_collision_problems(spec, ctx.request, ctx.snapshot, ctx.graph, found.hazard_s, outcome)
@@ -127,8 +128,8 @@ def _run(spec: ScenarioSpec, ctx: Context):
 
 
 def _shortfall(spec: ScenarioSpec, ctx: Context, outcome, ego) -> float:
-    """How far the measured incident is from what the checks ask, in metres and seconds: the search's slope between
-    two scenarios with the same number of issues."""
+    """Sự cố đo được cách yêu cầu của các check bao xa, tính bằng mét và giây: độ dốc cho phép tìm kiếm giữa hai
+    kịch bản có cùng số issue."""
     plan = ctx.plan
     record = outcome.interactions[spec.critical_actor]
     if record.in_path_first_s is None:
@@ -166,14 +167,14 @@ def _shortfall(spec: ScenarioSpec, ctx: Context, outcome, ego) -> float:
 
 
 def collides_passively(plan: ScenarioPlan) -> bool:
-    """Does the checked plan's non-reacting ego collide solidly early enough for the CARLA run to confirm it?"""
+    """Ego không phản ứng của plan đã check có va chạm chắc chắn đủ sớm để lần chạy CARLA xác nhận không?"""
     at = plan.metrics.get("solid_collision_at_s")
     return isinstance(at, (int, float)) and at <= plan.duration_s - checks.COLLISION_SPARE_S
 
 
 def _spawn_problems(ego, actors) -> int:
-    """Vehicles CARLA may fail to place: inside a junction, or bumper to bumper with another one in the same lane (an
-    actor off the lanes is checked by the simulation's initial overlaps)."""
+    """Những xe CARLA có thể không đặt được: trong junction, hoặc sát cản với xe khác cùng lane (actor ngoài lane
+    được kiểm tra qua initial overlaps của mô phỏng)."""
     bodies = [ego, *(actor for actor in actors if actor.pose is None)]
     count = 0
     for i, a in enumerate(bodies):
@@ -187,14 +188,14 @@ def evaluate(spec: ScenarioSpec, ctx: Context, deviation: float = 0.0) -> Score:
     cost, _, placed = _run(spec, ctx)
     if cost > 0:
         return Score(cost, 0.0, deviation, spec)
-    # The collision's robustness is part of the cost (checks.passive_collision_problems); what is left is placement.
+    # Độ bền của va chạm đã nằm trong cost (checks.passive_collision_problems); phần còn lại là vị trí đặt.
     ego, actors = placed
     fragility = _spawn_problems(ego, actors) + sum(_in_junction(ctx.graph, body) for body in (ego, *actors))
     return Score(0.0, float(fragility), deviation, spec)
 
 
 def structural_problems(spec: ScenarioSpec, plan: CasePlan, kinds: dict[str, str]) -> list[str]:
-    """What no number can fix in this structure for the plan's behaviour (`kinds`: actor id -> kind)."""
+    """Những gì không con số nào sửa được trong cấu trúc này cho behaviour của plan (`kinds`: actor id -> kind)."""
     critical = next((item for item in spec.actors if item.id == spec.critical_actor), None)
     if critical is None:
         return ["critical_actor không phải tác nhân"]
@@ -230,7 +231,7 @@ def structural_problems(spec: ScenarioSpec, plan: CasePlan, kinds: dict[str, str
     else:
         if critical.lane_offset != 0 or changes:
             problems.append(f"{critical.id} phải ở làn ego và không đổi làn")
-        if behaviour in ("sudden_brake",) and not any(item.type in ("brake_to_stop", "speed") for item in own):
+        if behaviour == "sudden_brake" and not any(item.type in ("brake_to_stop", "speed") for item in own):
             problems.append("sudden_brake cần hành động giảm tốc")
         if behaviour == "cut_out_reveal" and not any(
                 item.lane_offset == 0 and any(a.actor == item.id and a.type == "lane_change" for a in spec.actions)
@@ -246,7 +247,7 @@ def _in_junction(graph: LaneGraph, body) -> bool:
     return bool(found and found.point.is_junction)
 
 
-# ---------------------------------------------------------------- dimensions
+# ---------------------------------------------------------------- các chiều tìm kiếm
 
 
 def _limits_of(spec: ScenarioSpec, ctx: Context, actor_id: str):
@@ -256,14 +257,14 @@ def _limits_of(spec: ScenarioSpec, ctx: Context, actor_id: str):
     return LIMITS[(kind_of(blueprint) if blueprint is not None else None) or "car"]
 
 
-# A vehicle parked to hide a pedestrian stays this far behind it (from its centre: half its length plus these). The
-# closest is more than the simulation's start clearance (half of both lengths plus 0.5 m) for a pedestrian.
+# Xe đỗ để che người đi bộ đứng sau người đó chừng này (tính từ tâm xe: nửa chiều dài cộng các giá trị này). Mức gần
+# nhất vẫn lớn hơn khoảng hở lúc bắt đầu của mô phỏng (nửa tổng hai chiều dài cộng 0.5 m) với người đi bộ.
 SCREEN_GAP_M = (1.0, 3.0)
 
 
 def _screens(spec: ScenarioSpec, ctx: Context) -> dict[int, float]:
-    """Parked vehicles hiding the critical pedestrian (same road edge, behind it): actor index -> how far behind the
-    pedestrian it stays. Their place follows the pedestrian's instead of being a dimension of its own."""
+    """Các xe đỗ che người đi bộ critical (cùng mép đường, phía sau người đó): actor index -> đứng sau người đi bộ
+    bao xa. Vị trí của chúng đi theo người đi bộ thay vì là một chiều tìm kiếm riêng."""
     critical = next((item for item in spec.actors if item.id == spec.critical_actor), None)
     if critical is None or critical.road_edge is None or ctx.plan.behaviour != "occluded_pedestrian":
         return {}
@@ -290,8 +291,8 @@ def _dims(spec: ScenarioSpec, ctx: Context, way: Path | None) -> list[Dim]:
         limits = _limits_of(spec, ctx, actor.id)
         if index not in screens:
             dims.append(Dim(("ds", index), *DS_RANGE_M, 0.5))
-        # At the roadside an actor stands (or is parked) until its actions: its start speed stays 0. So does a vehicle
-        # standing in a lane with nothing to do (a stopped or broken-down one): moving, it would be another incident.
+        # Ở lề đường, actor đứng yên (hoặc đỗ) cho đến các action của nó: tốc độ ban đầu giữ là 0. Xe đứng trong lane
+        # mà không có việc gì (xe dừng hoặc hỏng) cũng vậy: nếu chạy, nó sẽ thành một sự cố khác.
         idle = actor.speed_kmh == 0 and not any(action.actor == actor.id for action in spec.actions)
         dims.append(Dim(("speed", index), 0.0, 0.0 if actor.road_edge or idle else limits.max_speed_kmh, 1.0))
         if actor.road_edge and limits is LIMITS["pedestrian"]:
@@ -308,10 +309,10 @@ def _dims(spec: ScenarioSpec, ctx: Context, way: Path | None) -> list[Dim]:
             top = limits.max_decel_mps2 if action.type == "brake_to_stop" else max(limits.max_accel_mps2, limits.max_decel_mps2)
             dims.append(Dim(("rate", index), 0.5, top, 0.1))
             if action.type == "speed":
-                # A walking speed in 1 km/h steps is 15-25 % apart: a pedestrian's is set in 0.1 km/h.
+                # Tốc độ đi bộ theo bước 1 km/h chênh nhau 15-25 %: tốc độ người đi bộ đặt theo bước 0.1 km/h.
                 walker = limits is LIMITS["pedestrian"]
                 step = WALK_STEP_KMH if walker else 1.0
-                # It dashes out unless the description states its speed (plan.PEDESTRIAN_RUN_KMH).
+                # Người đi bộ lao ra, trừ khi mô tả nêu tốc độ (plan.PEDESTRIAN_RUN_KMH).
                 low = PEDESTRIAN_RUN_KMH[0] if walker and ctx.plan.critical_speed_kmh is None else 0.0
                 dims.append(Dim(("target", index), low, limits.max_speed_kmh, step))
     dims.append(Dim(("duration",), checks.MIN_DURATION_S, checks.MAX_DURATION_S, 0.5))
@@ -349,8 +350,8 @@ def _values(spec: ScenarioSpec, ctx: Context, dims: list[Dim]) -> list[float]:
 
 def _apply(base: ScenarioSpec, dims: list[Dim], values: list[float], way: Path | None,
            screens: dict[int, float] | None = None) -> ScenarioSpec:
-    """The base structure with these numbers; each actor's actions keep their order and never overlap a lane change;
-    a vehicle hiding the pedestrian (`screens`) stays its distance behind it."""
+    """Cấu trúc gốc với các con số này; action của mỗi actor giữ thứ tự và không bao giờ chồng lên một lane change;
+    xe che người đi bộ (`screens`) giữ khoảng cách của nó phía sau người đó."""
     data = base.model_dump()
     for dim, value in zip(dims, values, strict=True):
         kind, *rest = dim.key
@@ -390,7 +391,7 @@ def _apply(base: ScenarioSpec, dims: list[Dim], values: list[float], way: Path |
     return ScenarioSpec.model_validate(data)
 
 
-# ---------------------------------------------------------------- search
+# ---------------------------------------------------------------- tìm kiếm
 
 
 def _ego_way(spec: ScenarioSpec, graph: LaneGraph) -> Path | None:
@@ -398,14 +399,14 @@ def _ego_way(spec: ScenarioSpec, graph: LaneGraph) -> Path | None:
     return graph.path(start.road_id, start.lane_id, start.s, ahead=SHIFT_RANGE_M + 2.0, behind=SHIFT_RANGE_M)
 
 
-# A pedestrian's dash worked out: secant steps on its run-up (m), and the default running speed (km/h).
+# Tính trực tiếp cú lao ra của người đi bộ: số bước secant trên run-up (m), và tốc độ chạy mặc định (km/h).
 MEET_STEPS = 6
 RUN_KMH = 10.0
 WALK_STEP_KMH = 0.1
 
 
 def _crossing_s(across: float, run: float) -> float:
-    """Seconds a pedestrian takes to run `across` metres from standing, getting up to `run` m/s at WALKER_ACCEL_MPS2."""
+    """Số giây người đi bộ cần để chạy `across` mét từ đứng yên, tăng tốc lên `run` m/s với WALKER_ACCEL_MPS2."""
     ramp = run / WALKER_ACCEL_MPS2
     if across <= run * ramp / 2:
         return math.sqrt(2 * across / WALKER_ACCEL_MPS2)
@@ -413,12 +414,12 @@ def _crossing_s(across: float, run: float) -> float:
 
 
 def _walk_to_meet(spec: ScenarioSpec, ctx: Context) -> ScenarioSpec | None:
-    """A pedestrian behaviour's numbers worked out instead of searched. It runs at the stated speed (else RUN_KMH) and
-    starts (T0) when the ego's front is `gap` metres short of it: gap / v_ego = its time to run the sideways distance
-    (getting up to speed at WALKER_ACCEL_MPS2, as on CARLA), so it reaches
-    the middle of the ego's front as the ego arrives. A stated gap sets the speed instead. With neither stated, its
-    run-up (how far beyond the road edge it starts) is found by secant steps for the t_avail in the middle of the
-    wanted level: a longer run-up gives the ego more time. None when nothing is wanted or it cannot be placed."""
+    """Các con số của behaviour người đi bộ được tính trực tiếp thay vì tìm kiếm. Người đi bộ chạy với tốc độ đã nêu
+    (nếu không thì RUN_KMH) và bắt đầu (T0) khi đầu ego còn cách họ `gap` mét: gap / v_ego = thời gian họ chạy hết
+    quãng ngang (tăng tốc với WALKER_ACCEL_MPS2, như trên CARLA), nên họ tới giữa đầu xe ego đúng lúc ego tới.
+    Nếu gap được nêu thì gap quyết định tốc độ. Nếu không nêu cả hai, run-up (xuất phát cách mép đường bao xa) được
+    tìm bằng các bước secant để t_avail nằm giữa mức độ khó mong muốn: run-up dài hơn cho ego nhiều thời gian hơn.
+    None khi không có yêu cầu gì hoặc không đặt được."""
     plan = ctx.plan
     if plan.behaviour not in PEDESTRIAN_BEHAVIOURS:
         return None
@@ -435,12 +436,12 @@ def _walk_to_meet(spec: ScenarioSpec, ctx: Context) -> ScenarioSpec | None:
         return None
     yaw = math.radians(base.point.yaw)
     run_up0 = spec.actors[index].run_up_m if spec.actors[index].run_up_m is not None else scene.RUN_UP_M
-    # Sideways from the ego lane's centre to where it starts, less its run-up: the road edge plus nothing.
+    # Khoảng ngang từ tim lane ego đến điểm xuất phát, trừ run-up: tức đúng mép đường.
     edge = abs(-(walker.pose.x - base.point.x) * math.sin(yaw) + (walker.pose.y - base.point.y) * math.cos(yaw)) - run_up0
     v = spec.ego.speed_kmh / 3.6
     at = spec.actions[walk].at_time_s
     if checks.lead_in(ctx.graph, ego, actors, at) is None:
-        # No room behind the ego for the steady driving before the hazard: the pedestrian starts after it instead.
+        # Phía sau ego không đủ chỗ để chạy ổn định trước hazard: người đi bộ bắt đầu sau đoạn đó.
         at = max(at, checks.MIN_LEAD_S)
     screens = _screens(spec, ctx)
     low_kmh, top = PEDESTRIAN_RUN_KMH if plan.critical_speed_kmh is None else (1.0, LIMITS["pedestrian"].max_speed_kmh)
@@ -449,7 +450,7 @@ def _walk_to_meet(spec: ScenarioSpec, ctx: Context) -> ScenarioSpec | None:
     def build(run_up: float, kmh: float | None = None, gap: float | None = None) -> ScenarioSpec:
         across = edge + run_up
         if kmh is None:
-            # The speed u that crosses `across` in gap / v seconds: across / u + u / (2 a) = gap / v.
+            # Tốc độ u để đi hết `across` trong gap / v giây: across / u + u / (2 a) = gap / v.
             need, a = gap / v, WALKER_ACCEL_MPS2
             kmh = a * (need - math.sqrt(max(need * need - 2 * across / a, 0.0))) * 3.6
         kmh = round(min(max(kmh, low_kmh), top), 1)
@@ -494,7 +495,7 @@ def _walk_to_meet(spec: ScenarioSpec, ctx: Context) -> ScenarioSpec | None:
         tried.append((run_up, seconds, candidate))
         if round(low + checks.LEVEL_MARGIN_S, 2) <= seconds <= round(high - checks.LEVEL_MARGIN_S, 2):
             break
-        # Running the extra run-up takes about run_up / v_run seconds more, all of it time for the ego.
+        # Chạy phần run-up thêm mất khoảng run_up / v_run giây nữa, toàn bộ là thời gian thêm cho ego.
         slope = 1.0 / (kmh / 3.6)
         if len(tried) > 1 and tried[-1][0] != tried[-2][0] and tried[-1][1] != tried[-2][1]:
             slope = max((tried[-1][1] - tried[-2][1]) / (tried[-1][0] - tried[-2][0]), 0.1)
@@ -502,7 +503,7 @@ def _walk_to_meet(spec: ScenarioSpec, ctx: Context) -> ScenarioSpec | None:
         if abs(moved - run_up) < 0.05:
             break
         run_up = moved
-    # Far from the road edge even the shortest run-up leaves the ego too much time: it runs faster, 1 km/h at a time.
+    # Xa mép đường thì ngay cả run-up ngắn nhất cũng cho ego quá nhiều thời gian: người đi bộ chạy nhanh hơn, mỗi lần 1 km/h.
     while (plan.critical_speed_kmh is None and tried and tried[-1][0] <= lo_run + 1e-6 and kmh < top
            and tried[-1][1] > high - checks.LEVEL_MARGIN_S and not ctx.out_of_time()):
         kmh = min(kmh + 1.0, top)
@@ -515,7 +516,7 @@ def _walk_to_meet(spec: ScenarioSpec, ctx: Context) -> ScenarioSpec | None:
 
 
 def search(spec: ScenarioSpec, ctx: Context, rng: random.Random, budget: int = MAX_EVALUATIONS) -> Score:
-    """The best scenario found from `spec`'s structure and place (its cost 0 when valid)."""
+    """Kịch bản tốt nhất tìm được từ cấu trúc và vị trí của `spec` (cost 0 khi hợp lệ)."""
     spec = _walk_to_meet(spec, ctx) or spec
     way = _ego_way(spec, ctx.graph)
     dims = _dims(spec, ctx, way)
@@ -531,7 +532,7 @@ def search(spec: ScenarioSpec, ctx: Context, rng: random.Random, budget: int = M
     stalled, polish = 0, POLISH_EVALUATIONS
     for _ in range(budget):
         if best.cost == 0 and best.fragility == 0:
-            # Sound already: a few more steps only to bring the numbers back towards the given ones.
+            # Đã ổn: chỉ thêm vài bước để kéo các con số về gần giá trị đã cho.
             polish -= 1
         if polish < 0 or ctx.out_of_time():
             break
@@ -547,7 +548,7 @@ def search(spec: ScenarioSpec, ctx: Context, rng: random.Random, budget: int = M
         score = evaluate(_apply(spec, dims, trial, way, screens), ctx, deviation(trial))
         improved = (score.cost, score.fragility) < (best.cost, best.fragility) or (
             score.cost == best.cost == 0 and score.fragility == best.fragility and score.deviation < best.deviation)
-        # An invalid scenario also moves on equal cost: the issue count is flat over wide ranges of numbers.
+        # Kịch bản chưa hợp lệ cũng di chuyển khi cost bằng nhau: số issue phẳng trên những khoảng số rộng.
         if improved or (score.cost == best.cost > 0 and score.fragility == best.fragility):
             current, best_values, best = trial, trial, score
             for i in moved:
@@ -562,7 +563,7 @@ def search(spec: ScenarioSpec, ctx: Context, rng: random.Random, budget: int = M
         if refined is not None and refined.cost == 0:
             return refined
     if best.cost > 0 and not ctx.out_of_time():
-        # The pedestrian's numbers worked out again where the search moved it (the first place may not have fitted).
+        # Tính lại các con số của người đi bộ tại nơi phép tìm kiếm đã dời tới (vị trí đầu có thể không vừa).
         met = _walk_to_meet(best.spec, ctx)
         if met is not None:
             score = evaluate(met, ctx)
@@ -571,7 +572,7 @@ def search(spec: ScenarioSpec, ctx: Context, rng: random.Random, budget: int = M
     return best
 
 
-# Refining the difficulty: points scanned along one number, then halvings of the bracket around the wanted t_avail.
+# Tinh chỉnh độ khó: số điểm quét dọc một con số, rồi số lần chia đôi khoảng bao quanh t_avail mong muốn.
 REFINE_POINTS = 24
 REFINE_HALVINGS = 8
 
@@ -584,14 +585,15 @@ def _wanted_t_avail(ctx: Context) -> tuple[float, float]:
 
 def _refine_difficulty(spec: ScenarioSpec, ctx: Context, dims: list[Dim], values: list[float], way: Path | None,
                        screens: dict[int, float]) -> Score | None:
-    """A valid scenario found by moving one number at a time (where an actor starts, when an action starts, a
-    pedestrian's run-up) until t_avail is in the wanted range, or None.
+    """Kịch bản hợp lệ tìm được bằng cách dời từng con số một (actor xuất phát ở đâu, action bắt đầu lúc nào, run-up
+    của người đi bộ) cho đến khi t_avail nằm trong khoảng mong muốn; nếu không được thì None.
 
-    The random search steps in shares of each number's whole range, while the wanted t_avail often holds over a metre
-    or a tenth of a second only (a stopped car 26-28 m ahead at 50 km/h): it can miss it however close it gets. Along
-    one number t_avail changes steadily, so a scan finds where it crosses the wanted range and halving closes in. Where
-    an actor starts moves in lane-point steps (2 m: 0.24 s at 30 km/h, wider than a level's range), so each number
-    starts from the closest scenario found so far and a later one (when an action starts) closes the rest."""
+    Phép tìm kiếm ngẫu nhiên bước theo tỉ lệ của cả khoảng giá trị của mỗi con số, trong khi t_avail mong muốn thường
+    chỉ đúng trong khoảng một mét hay một phần mười giây (xe dừng cách 26-28 m phía trước ở 50 km/h): nó có thể trượt
+    dù đến gần bao nhiêu. Dọc một con số, t_avail thay đổi đều, nên phép quét tìm ra chỗ nó cắt khoảng mong muốn và phép
+    chia đôi thu hẹp dần. Vị trí xuất phát của actor dời theo bước điểm lane (2 m: 0.24 s ở 30 km/h, rộng hơn khoảng
+    của một mức), nên mỗi con số bắt đầu từ kịch bản gần nhất tìm được tới lúc đó, và con số sau (action bắt đầu lúc
+    nào) thu hẹp phần còn lại."""
     low, high = _wanted_t_avail(ctx)
     middle = (low + high) / 2
     critical = next((index for index, item in enumerate(spec.actors) if item.id == spec.critical_actor), None)
@@ -607,13 +609,13 @@ def _refine_difficulty(spec: ScenarioSpec, ctx: Context, dims: list[Dim], values
     candidates = sorted((i for i, dim in enumerate(dims) if dim.key[0] in kinds and dim.hi > dim.lo), key=order)
 
     values = list(values)
-    closest: list = [None, None]  # (rank, values) of the scenario closest to valid: where the next number starts
+    closest: list = [None, None]  # (rank, values) của kịch bản gần hợp lệ nhất: nơi con số tiếp theo bắt đầu
 
     def measure(i: int, value: float) -> tuple[float | None, Score]:
         trial = list(values)
         trial[i] = dims[i].clamp(value)
         score = evaluate(_apply(spec, dims, trial, way, screens), ctx)
-        # A scenario whose only issue is how hard it is comes first: the numbers after this one tune just that.
+        # Kịch bản chỉ còn vấn đề về độ khó được xếp trước: các con số sau con số này chỉ chỉnh đúng điều đó.
         rank = (ctx.measured is None, score.cost)
         if closest[0] is None or rank < closest[0]:
             closest[:] = [rank, trial]
@@ -630,8 +632,8 @@ def _refine_difficulty(spec: ScenarioSpec, ctx: Context, dims: list[Dim], values
             if score.cost == 0:
                 return score
             points.append((value, seconds))
-        # Where t_avail crosses the wanted middle between two points, and where it stops being measured (the
-        # incident is lost): it may cross on the way, closer than the scan's step.
+        # Chỗ t_avail cắt giá trị giữa mong muốn giữa hai điểm, và chỗ nó thôi đo được (mất sự cố): nó có thể cắt
+        # trên đường đi, gần hơn bước quét.
         pairs = [(a, b) for a, b in zip(points, points[1:]) if a[1] is not None and b[1] is not None
                  and (a[1] - middle) * (b[1] - middle) <= 0]
         pairs += [(a, b) if a[1] is not None else (b, a) for a, b in zip(points, points[1:])
@@ -658,18 +660,18 @@ def _refine_difficulty(spec: ScenarioSpec, ctx: Context, dims: list[Dim], values
 
 
 def _seed(spec: ScenarioSpec, request: GenerationRequest) -> int:
-    # Fields left at their default (road_edge of a vehicle in a lane) stay out: older specs keep their seeds.
+    # Bỏ qua các trường để mặc định (road_edge của xe trong lane): spec cũ giữ nguyên seed.
     text = f"{request.seed}:{request.case_plan.case_no}:{spec.model_dump_json(exclude_defaults=True)}"
     return int(hashlib.sha256(text.encode()).hexdigest()[:12], 16)
 
 
-# What `sites` puts first when the plan names no junction: this much lane before the next junction.
+# Thứ `sites` xếp trước khi plan không nêu junction: còn chừng này lane trước junction kế tiếp.
 ROOM_AHEAD_M = 40.0
 
 
 def sites(plan: CasePlan, graph: LaneGraph, seed: int | None, lane_sides: set[int] | None = None) -> Iterator[StartLane]:
-    """Places on the map with what the plan needs: its road tags and, for a manoeuvre from a next lane, that lane on
-    the planned side (or on the side of `lane_sides`, the offsets the structure uses) long enough ahead."""
+    """Các vị trí trên map có thứ plan cần: road tag của nó và, với thao tác từ lane bên cạnh, lane đó ở phía đã
+    định (hoặc ở phía của `lane_sides`, các offset cấu trúc dùng) đủ dài về phía trước."""
     tags = sorted(plan.needed_tags())
     side = None
     if BEHAVIOURS[plan.behaviour].adjacent_lane:
@@ -678,11 +680,11 @@ def sites(plan: CasePlan, graph: LaneGraph, seed: int | None, lane_sides: set[in
     found = find_starts(graph, tags=tags, min_path_m=150.0, adjacent_lane=side, min_adjacent_m=60.0 if side else None,
                         seed=seed, limit=50)["starts"]
     if plan.road in ("junction_approach", "intersection_4way_approach"):
-        # The incident happens near the junction: starts some way before it leave room for the manoeuvre.
+        # Sự cố xảy ra gần junction: xuất phát cách đó một đoạn để còn chỗ cho thao tác.
         found.sort(key=lambda item: abs((item["junction_ahead_m"] or 0.0) - 60.0))
     elif not side:
-        # Room before the next junction first: the actor stands or acts tens of metres ahead (a roadside one never in
-        # a junction), after the warm-up when there is no room behind for it.
+        # Ưu tiên còn chỗ trước junction kế tiếp: actor đứng hoặc hành động cách vài chục mét phía trước (actor ở lề
+        # đường không bao giờ nằm trong junction), sau đoạn warm-up khi phía sau không đủ chỗ cho nó.
         found.sort(key=lambda item: item["junction_ahead_m"] is not None and item["junction_ahead_m"] < ROOM_AHEAD_M)
     for item in found:
         yield StartLane(road_id=item["road_id"], lane_id=item["lane_id"], s=item["s"])
@@ -690,7 +692,7 @@ def sites(plan: CasePlan, graph: LaneGraph, seed: int | None, lane_sides: set[in
 
 def solve(spec: ScenarioSpec, request: GenerationRequest, snapshot: SelectedSnapshot, graph: LaneGraph, *,
           time_limit_s: float = TIME_LIMIT_S, other_sites: bool = True) -> tuple[ScenarioSpec, list[str]] | None:
-    """Numbers (and, failing that, another place with the same tags) for which `check` accepts this structure."""
+    """Các con số (và nếu không được thì một vị trí khác cùng tag) để `check` chấp nhận cấu trúc này."""
     vehicles = {item.id: kind_of(item) for item in blueprints(snapshot.catalog).values()}
     if structural_problems(spec, request.case_plan, {item.id: vehicles.get(item.blueprint_id) for item in spec.actors}):
         return None

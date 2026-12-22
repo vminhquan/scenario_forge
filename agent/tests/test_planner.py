@@ -43,26 +43,26 @@ def verdict(prompt: str, form_actor_types=(), **changes):
 
 
 def test_a_description_needs_a_quoted_actor_and_a_quoted_situation_and_nothing_else():
-    # Seen live: "xe tải phanh gấp trước ô tô" was refused for lacking context. Context is never required.
+    # Đã gặp thực tế: "xe tải phanh gấp trước ô tô" bị từ chối vì thiếu bối cảnh. Bối cảnh không bao giờ là bắt buộc.
     assert verdict("xe tải phanh gấp trước ô tô", actor="xe tải", situation="phanh gấp", behaviours=["sudden_brake"]) == (None, None)
     rejection, _ = verdict("xe máy trên cao tốc", situation=None, behaviours=[], questions=["Xe máy làm gì?"])
     assert rejection.missing == ["situation"] and rejection.questions == ["Xe máy làm gì?"]
     rejection, _ = verdict("tạt đầu ô tô ego", actor=None)
     assert rejection.missing == ["actor"]
-    assert verdict("tạt đầu ô tô ego", ["truck"], actor=None) == (None, None)  # the form gives the actor
+    assert verdict("tạt đầu ô tô ego", ["truck"], actor=None) == (None, None)  # form cung cấp actor
     rejection, _ = verdict("xe máy tạt đầu khi con trâu băng qua", unsupported="con trâu băng qua")
     assert rejection.missing == [] and rejection.unsupported == "con trâu băng qua"
 
 
 def test_a_malformed_assessment_is_sent_back():
-    # Seen live: a situation invented for "xe máy trên cao tốc"; a quote must at least be in the description...
+    # Đã gặp thực tế: một situation bị bịa ra cho "xe máy trên cao tốc"; một trích dẫn ít nhất phải có trong mô tả...
     assert "không phải nguyên văn" in verdict("xe máy trên cao tốc", situation="tạt đầu")[1]
-    # ...and a situation must mean some behaviour, else it is only context.
+    # ...và một situation phải ứng với behaviour nào đó, nếu không thì nó chỉ là bối cảnh.
     assert "situation_behaviours rỗng" in verdict("xe máy trên cao tốc", situation="trên cao tốc", behaviours=[])[1]
-    # An actor quote must name some actor kind.
+    # Một trích dẫn actor phải nêu một loại actor nào đó.
     assert "actor_kinds rỗng" in verdict("xe máy tạt đầu", kinds=[])[1]
-    # A quote no kind or behaviour fits, reported as unsupported, is a clear refusal (seen live: "người đi bộ" looped
-    # before pedestrians were supported).
+    # Một trích dẫn không khớp loại hay behaviour nào, được báo là không hỗ trợ, là một lời từ chối rõ ràng (đã gặp thực tế:
+    # "người đi bộ" bị lặp vòng khi chưa hỗ trợ pedestrian).
     prompt = "Ego 40 km/h, con chó bất ngờ lao ra đường"
     rejection, problem = verdict(prompt, actor="con chó", kinds=[], situation="bất ngờ lao ra đường", behaviours=[],
                                  unsupported="con chó")
@@ -73,7 +73,7 @@ OCCLUDED_CUT_IN = "xe máy bị xe tải che khuất ở làn bên rồi tạt �
 
 
 def test_the_road_user_that_hides_the_actor_is_never_the_actor():
-    # Seen live: the truck hiding a motorcycle was taken for the actor, and a plain cut-in was built.
+    # Đã gặp thực tế: chiếc xe tải che xe máy bị coi là actor, và một cut-in thường được dựng ra.
     hidden = {"situation": "tạt đầu", "behaviours": ["occluded_cut_in"], "occluder_quote": "xe tải",
               "occluder_kinds": ["truck"]}
     assert verdict(OCCLUDED_CUT_IN, **hidden) == (None, None)
@@ -82,13 +82,13 @@ def test_the_road_user_that_hides_the_actor_is_never_the_actor():
     assert "occluder_kinds rỗng" in verdict(OCCLUDED_CUT_IN, **{**hidden, "occluder_kinds": []})[1]
     assert "là từ chỉ việc che" in verdict(OCCLUDED_CUT_IN, actor="xe tải", kinds=["truck"],
                                           **{**hidden, "occluder_quote": "khuất"})[1]
-    # Dropping the occluder does not hide the words that say it is there.
+    # Bỏ occluder đi không che được những từ nói rằng nó có mặt.
     assert "bị che khuất hoặc lộ ra ('khuất')" in verdict(OCCLUDED_CUT_IN, actor="xe tải", kinds=["truck"],
                                                           behaviours=["cut_in"])[1]
 
 
 def test_a_well_read_occluder_turns_a_plain_behaviour_into_its_occluded_one():
-    # Seen live: a child hidden by a parked car read as pedestrian_crossing on every retry.
+    # Đã gặp thực tế: một đứa trẻ bị xe đỗ che khuất bị hiểu thành pedestrian_crossing ở mọi lần thử lại.
     prompt = "Trẻ em lao ra từ sau xe đỗ bên trái, ego 30 km/h"
     result, llm = planned(prompt, actor="Trẻ em", kinds=["pedestrian"], situation="lao ra", behaviours=["pedestrian_crossing"],
                           occluder_quote="xe đỗ bên trái", occluder_kinds=["car"])
@@ -108,8 +108,8 @@ def test_an_occluder_keeps_only_the_occluded_behaviours_and_is_the_supporting_ve
     assert result.failure is None and {case.behaviour for case in result.cases} == {"occluded_cut_in"}
     assert all(case.supporting_actor_kinds == ["truck"] for case in result.cases)
     result, _ = planned(OCCLUDED_CUT_IN, situation="tạt đầu", behaviours=["cut_in", "occluded_cut_in"])
-    assert {case.behaviour for case in result.cases} == {"occluded_cut_in"}  # even with no occluder quoted
-    # The vehicle that moves away to reveal the actor is the one the description names, not a car by default.
+    assert {case.behaviour for case in result.cases} == {"occluded_cut_in"}  # kể cả khi không trích dẫn occluder
+    # Xe dời đi để lộ actor là xe mà mô tả nêu tên, không mặc định là ô tô con.
     prompt = "xe tải phía trước chuyển làn để lộ ô tô đứng yên"
     result, _ = planned(prompt, actor="ô tô", kinds=["car"], situation="chuyển làn để lộ", behaviours=["cut_out_reveal"],
                         occluder_quote="xe tải", occluder_kinds=["truck"])
@@ -119,7 +119,7 @@ def test_an_occluder_keeps_only_the_occluded_behaviours_and_is_the_supporting_ve
 def test_the_planner_gets_everyday_names_for_every_kind_and_behaviour():
     from app.llm.capabilities import capabilities
 
-    # Seen live: gpt-4o-mini mapped neither "xe con" to car nor "lạng lách" to weaving.
+    # Đã gặp thực tế: gpt-4o-mini không ánh xạ "xe con" sang car, cũng không ánh xạ "lạng lách" sang weaving.
     data = capabilities()
     assert "xe con" in data["actor_kinds"]["car"]["also_called"]
     assert "lạng lách" in data["behaviours"]["weaving"]["also_called"]
@@ -136,7 +136,7 @@ def test_an_objective_or_requirement_must_be_quoted_from_the_description():
 def test_pairwise_covers_every_pair_with_few_rows():
     factors = {"a": [1, 2], "b": ["x", "y"], "c": [True, False]}
     rows = pairwise(factors, lambda row: True, seed=1)
-    assert len(rows) == 4  # instead of 8: every pair of values of two factors still meets
+    assert len(rows) == 4  # thay vì 8: mọi cặp giá trị của hai yếu tố vẫn gặp nhau
     for one, two in itertools.combinations(factors, 2):
         assert {(row[one], row[two]) for row in rows} == set(itertools.product(factors[one], factors[two]))
     assert all(row["a"] != 2 or row["b"] != "y" for row in pairwise(factors, lambda row: (row["a"], row["b"]) != (2, "y"), 1))
@@ -144,8 +144,8 @@ def test_pairwise_covers_every_pair_with_few_rows():
 
 def test_speed_bands_follow_the_road_limit_or_fixed_ranges():
     assert speed_range("legal", 50) == (45.0, 50.0) and speed_range("slow", 50) == (25.0, 35.0)
-    assert speed_range("over", None) == (80.0, 110.0)  # no limit on the map
-    assert speed_range("stated", 50, stated_kmh=60) == (60.0, 60.0)  # the stated speed, exactly
+    assert speed_range("over", None) == (80.0, 110.0)  # bản đồ không có giới hạn tốc độ
+    assert speed_range("stated", 50, stated_kmh=60) == (60.0, 60.0)  # đúng tốc độ đã nêu
     catalog = type(TOWN01.catalog).model_validate({**TOWN01.catalog.model_dump(), "road_speeds": [
         {"road_id": 1, "from_s": 0, "max_kmh": 48.3}, {"road_id": 2, "from_s": 0, "max_kmh": 48.3},
         {"road_id": 3, "from_s": 0, "max_kmh": 80.5}]})
@@ -157,7 +157,7 @@ def test_the_cases_cover_what_the_description_leaves_open_with_one_llm_call():
     cases = result.cases
     assert result.failure is None and len(llm.sent) == 1 and llm.sent[0]["tools"] == [ASSESS_TOOL]
     assert [case.case_no for case in cases] == list(range(1, len(cases) + 1))
-    # Families stay together (the first one of each is the anchor the LLM composes).
+    # Các family đi liền nhau (case đầu của mỗi family là anchor mà LLM soạn).
     order = [case.behaviour for case in cases]
     assert order == sorted(order, key=order.index) and set(order) == {"cut_in", "cut_in_brake"}
     for one, two in itertools.combinations(("behaviour", "weather_preset", "lighting", "speed_band"), 2):
@@ -165,7 +165,7 @@ def test_the_cases_cover_what_the_description_leaves_open_with_one_llm_call():
         assert len(values) == len({getattr(case, one) for case in cases}) * len({getattr(case, two) for case in cases})
     assert {case.lighting for case in cases} == {"day", "sunset", "night"}
     assert {case.speed_band for case in cases} == {"slow", "legal", "over"}
-    assert {case.difficulty for case in cases} == {"HIGH"}  # the default level
+    assert {case.difficulty for case in cases} == {"HIGH"}  # mức mặc định
     assert all(case.ego_speed_range_kmh[0] <= case.ego_speed_kmh <= case.ego_speed_range_kmh[1] for case in cases)
     assert cases[0].title.startswith("Xe máy tạt đầu") and cases[0].objective.category == "SOTIF"
     assert result.from_prompt == ["actor", "situation"]
@@ -177,17 +177,17 @@ def test_the_gap_and_speeds_the_description_states_reach_every_case_exactly():
                         actor_speed_quote="xe máy 40 km/h", actor_speed_kmh=40)
     assert {(case.ego_speed_range_kmh, case.hazard_gap_m, case.critical_speed_kmh) for case in result.cases} == {
         ((60.0, 60.0), 10.0, 40.0)}
-    # Those numbers decide how hard the incident is: no level is forced on them, not even the form's.
+    # Các con số đó quyết định sự cố khó tới đâu: không mức nào bị áp lên chúng, kể cả mức của form.
     assert {case.difficulty for case in result.cases} == {None}
     assert all(case.title.endswith("độ khó theo mô tả") for case in result.cases)
     picked, _ = planned(prompt, gap_quote="cách 10 m", gap_m=10, actor_speed_quote="xe máy 40 km/h", actor_speed_kmh=40,
                         levels=["LOW", "CRITICAL"])
     assert {case.difficulty for case in picked.cases} == {None}
-    # With the actor's speed open, that speed tunes each case to its level.
+    # Khi tốc độ của actor còn để ngỏ, tốc độ đó được tune để mỗi case đạt mức của nó.
     gap_only, _ = planned(prompt, gap_quote="cách 10 m", gap_m=10, levels=["LOW", "CRITICAL"])
     assert {case.difficulty for case in gap_only.cases} == {"LOW", "CRITICAL"}
     assert {"ego_speed_kmh", "hazard_gap_m", "critical_speed_kmh"} <= set(result.from_prompt)
-    # A number without its words in the description is not held.
+    # Một con số không có chữ tương ứng trong mô tả thì không được giữ.
     result, _ = planned("xe máy tạt đầu", gap_quote="cách 10 m", gap_m=10)
     assert {case.hazard_gap_m for case in result.cases} == {None}
 
@@ -202,7 +202,7 @@ def test_what_the_description_states_holds_every_case():
     assert {(case.behaviour, case.difficulty) for case in cases} == set(itertools.product(("cut_in", "cut_in_brake"),
                                                                                           ("LOW", "CRITICAL")))
     assert result.from_prompt == ["actor", "situation", "ego_speed_kmh", "lighting", "weather"]
-    # A value whose quote is not in the description is not stated: lighting stays open.
+    # Một giá trị mà trích dẫn không có trong mô tả thì coi như chưa nêu: ánh sáng vẫn để ngỏ.
     result, _ = planned(lighting_quote="ban ngày", lighting="day")
     assert {case.lighting for case in result.cases} == {"day", "sunset", "night"}
 
@@ -210,13 +210,13 @@ def test_what_the_description_states_holds_every_case():
 def test_the_form_and_the_maps_narrow_the_cases():
     night = planned(form={"Town01": {"actor_types": [], "environment_codes": ["night"]}})[0].cases
     assert {case.lighting for case in night} == {"night"}
-    # A cut-in needs a neighbouring lane: the single-lane map gets no case of it.
+    # Cut-in cần một lane bên cạnh: bản đồ một lane không có case nào loại này.
     assert {case.map_name for case in planned(snapshots=(TOWN01, SINGLE))[0].cases} == {"Town01"}
     result, _ = planned(snapshots=(SINGLE,))
     assert result.cases == [] and result.failure[0] == "NO_BUILDABLE_CASE"
-    # The form ticks trucks: the description's motorcycle is not one of them.
+    # Form đánh dấu xe tải: xe máy trong mô tả không thuộc số đó.
     assert planned(form={"Town01": {"actor_types": ["truck"], "environment_codes": []}})[0].failure[0] == "NO_BUILDABLE_CASE"
-    # Without an actor in the description, the form's kinds are the actors.
+    # Khi mô tả không có actor, các loại trong form là actor.
     trucks = planned("tạt đầu ô tô ego", actor=None, form={"Town01": {"actor_types": ["truck"], "environment_codes": []}})[0]
     assert {case.critical_actor_kind for case in trucks.cases} == {"truck"}
 
@@ -265,7 +265,7 @@ def test_a_builder_session_composes_each_family_once_then_tunes_its_other_cases(
     assert len(events[0]["cases"]) == 2
     done = sorted((event for event in events if event["event"] == "case_done"), key=lambda event: event["case_no"])
     assert [event["case_no"] for event in done] == [1, 2] and all(event["scenario"]["xosc"] for event in done)
-    # One planner call, then ONE composing LLM for the one family: the other case comes from its structure.
+    # Một lần gọi planner, rồi MỘT LLM soạn scenario cho family duy nhất: case còn lại lấy từ structure của nó.
     assert len(made) == 2
     levels = {event["scenario"]["plan"]["danger_level"] for event in done}
     assert levels == {"HIGH", "MEDIUM"}
@@ -292,7 +292,7 @@ def test_the_builder_endpoint_streams_ndjson(monkeypatch):
     checked = []
 
     def from_settings(settings, override=None):
-        # The first client only proves a key is configured; the planner and the families get their own.
+        # Client đầu tiên chỉ chứng minh đã cấu hình key; planner và các family có client riêng.
         checked.append(override)
         return ScriptedLLM([]) if len(checked) == 1 else new_llm()
 
@@ -318,7 +318,7 @@ def test_the_prompts_hold_no_catalog_the_code_gives_it():
     assert set(data["behaviours"]) == set(BEHAVIOURS) and data["actor_actions"] == ["speed", "lane_change", "brake_to_stop"]
     assert "motorcycle" in data["actor_kinds"] and "night" in data["lighting"] and "rain" in data["weather_conditions"]
     for prompt in (ASSESS_SYSTEM, SYSTEM):
-        assert prompt.isascii()  # English
+        assert prompt.isascii()  # tiếng Anh
         assert not [key for key in BEHAVIOURS if key in prompt]
     assert not [kind for kind in data["actor_kinds"] if f" {kind}" in ASSESS_SYSTEM]
 

@@ -1,11 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone
-
-try:
-    from datetime import UTC
-except ImportError:  # Python 3.10
-    UTC = timezone.utc
+from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy import select
@@ -22,12 +17,32 @@ router = APIRouter(tags=["execution"])
 
 
 def serialize_result(result: RunResult | None) -> RunResultResponse | None:
-    if result is None: return None
-    return RunResultResponse(id=result.id, run_job_id=result.run_job_id, test_case_id=result.test_case_id, revision=result.revision, verdict=result.verdict, metrics=result.metrics, scenario_runner_exit_code=result.scenario_runner_exit_code, duration_ms=result.duration_ms)
+    if result is None:
+        return None
+    return RunResultResponse(
+        id=result.id,
+        run_job_id=result.run_job_id,
+        test_case_id=result.test_case_id,
+        revision=result.revision,
+        verdict=result.verdict,
+        metrics=result.metrics,
+        scenario_runner_exit_code=result.scenario_runner_exit_code,
+        duration_ms=result.duration_ms,
+    )
 
 
 def serialize_job(job: RunJob) -> RunJobResponse:
-    return RunJobResponse(id=job.id, suite_run_id=job.suite_run_id, test_case_id=job.test_case_id, status=job.status.value, worker_id=job.worker_id, attempt=job.attempt, error_code=job.error_code, error_message=job.error_message, result=serialize_result(job.result))
+    return RunJobResponse(
+        id=job.id,
+        suite_run_id=job.suite_run_id,
+        test_case_id=job.test_case_id,
+        status=job.status.value,
+        worker_id=job.worker_id,
+        attempt=job.attempt,
+        error_code=job.error_code,
+        error_message=job.error_message,
+        result=serialize_result(job.result),
+    )
 
 
 def result_list_item(result: RunResult, case: TestCase) -> RunResultListItem:
@@ -57,16 +72,20 @@ async def get_job(session: AsyncSession, job_id: int, *, project_id: int | None 
     statement = select(RunJob).where(RunJob.id == job_id).options(selectinload(RunJob.result))
     if project_id is not None:
         statement = statement.where(RunJob.project_id == project_id)
-    if locked: statement = statement.with_for_update()
+    if locked:
+        statement = statement.with_for_update()
     job = await session.scalar(statement)
-    if job is None: raise NotFound("Run job not found")
+    if job is None:
+        raise NotFound("Run job not found")
     return job
 
 
 async def refresh_suite_status(session: AsyncSession, job: RunJob) -> None:
-    if job.suite_run_id is None: return
+    if job.suite_run_id is None:
+        return
     suite_run = await session.get(TestSuiteRun, job.suite_run_id, with_for_update=True)
-    if suite_run is None: return
+    if suite_run is None:
+        return
     terminal = (await session.scalars(select(RunJob.status).where(RunJob.suite_run_id == suite_run.id))).all()
     suite_run.completed_jobs = sum(value in {RunJobStatus.COMPLETED, RunJobStatus.FAILED, RunJobStatus.CANCELLED} for value in terminal)
     if suite_run.completed_jobs == suite_run.total_jobs:
@@ -89,7 +108,8 @@ async def read_job(job_id: int, actor: Principal = Depends(require("suite:read")
 @router.get("/run-results/{result_id}", response_model=RunResultResponse)
 async def read_result(result_id: int, actor: Principal = Depends(require("suite:read")), session: AsyncSession = Depends(get_session)) -> RunResultResponse:
     result = await session.scalar(select(RunResult).where(RunResult.id == result_id, RunResult.project_id == actor.project_id))
-    if result is None: raise NotFound("Run result not found")
+    if result is None:
+        raise NotFound("Run result not found")
     return serialize_result(result)
 
 

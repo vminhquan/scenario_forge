@@ -17,7 +17,7 @@ import { ProjectMenu, useProjectActions } from "./project-actions";
 const ROLES: Role[] = ["ADMIN", "MEMBER"];
 const RESPONSIBILITIES: Responsibility[] = ["TESTCASE_CREATE", "TESTCASE_REVIEW", "TESTCASE_SELF_REVIEW"];
 
-// SELF_REVIEW only makes sense on top of REVIEW; keep the set valid while toggling.
+// SELF_REVIEW chỉ có nghĩa khi đã có REVIEW. Giữ tập quyền hợp lệ khi bật/tắt.
 function toggleResponsibility(current: Responsibility[], item: Responsibility): Responsibility[] {
   const next = new Set(current);
   if (next.has(item)) {
@@ -115,7 +115,7 @@ export function ProjectsScreen() {
         <Icon name="search" />
         <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Tìm Project…" aria-label="Tìm Project" />
       </label>
-      {/* Guests keep to their sandbox project. */}
+      {/* Khách chỉ dùng sandbox project của mình. */}
       {!guest && <button className="button primary" onClick={() => setCreating(true)}><Icon name="plus" size={14} />Tạo Project</button>}
     </div>
 
@@ -261,17 +261,17 @@ export function ProjectUsersScreen() {
     }))) return;
     const responsibilitiesChanged = draft.responsibilities.join() !== member.responsibilities.join();
     try {
-      // Responsibilities first: after a self-demotion the caller no longer has member:manage.
+      // Đổi trách nhiệm trước: sau khi tự hạ quyền, người gọi không còn member:manage.
       if (responsibilitiesChanged) await api.updateProjectUserResponsibilities(session.access_token, project.id, member.id, draft.responsibilities);
       if (draft.role !== member.role) await api.updateProjectUserRole(session.access_token, project.id, member.id, draft.role);
     } catch (reason) {
-      // The first call may have succeeded; show what is actually stored.
+      // Lần gọi đầu có thể đã thành công. Hiện đúng dữ liệu đang được lưu.
       await load();
       throw reason;
     }
     setModal(null);
     toast(`Đã cập nhật phân quyền của ${member.email}.`);
-    // Editing yourself changes the permissions cached in the session.
+    // Sửa chính mình sẽ đổi các quyền đã cache trong session.
     if (self) await refreshUser();
     await load();
   }
@@ -323,7 +323,7 @@ export function ProjectUsersScreen() {
         {visible.map((user) => {
           const self = user.id === session.user.id;
           const rowBusy = busyId === user.id;
-          // Mirrors the backend: an admin removes neither themselves (they leave instead) nor the creator.
+          // Giống backend: admin không xoá được chính mình (họ rời project) và không xoá được người tạo.
           const removeLocked = self || user.is_owner;
           return <li key={user.id} className="member-row">
             <span className="avatar member-avatar">{initials(user.display_name || user.email)}</span>

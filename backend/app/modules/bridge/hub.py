@@ -1,9 +1,9 @@
-"""WebSocket hub: live Bridge sockets and the Start up / Simulator Runner pages listening per project.
+"""WebSocket hub: các socket Bridge đang sống và các trang Start up / Simulator Runner lắng nghe theo project.
 
-Works with several backend processes (uvicorn --workers N or several instances on one database):
-each process delivers to the sockets it holds and relays the message to the other processes over
-Postgres LISTEN/NOTIFY on one channel. A Bridge socket lives in exactly one process, so a message
-for a Bridge (or a "dispatch this run" request) is acted on only by the process that holds it.
+Chạy được với nhiều process backend (uvicorn --workers N hoặc nhiều instance trên cùng một database):
+mỗi process gửi tới các socket nó giữ và chuyển tiếp message tới các process khác qua
+Postgres LISTEN/NOTIFY trên một channel. Mỗi socket Bridge chỉ nằm trong đúng một process, nên message
+cho một Bridge (hoặc yêu cầu "dispatch run này") chỉ được xử lý bởi process đang giữ nó.
 """
 from __future__ import annotations
 
@@ -22,7 +22,7 @@ from sqlalchemy import text
 logger = logging.getLogger(__name__)
 
 CHANNEL = "scenario_forge_hub"
-# Postgres refuses NOTIFY payloads of 8000 bytes or more; bigger messages are delivered in this process only.
+# Postgres từ chối payload NOTIFY từ 8000 byte trở lên; message lớn hơn chỉ được gửi trong process này.
 MAX_NOTIFY_BYTES = 7900
 
 DispatchHandler = Callable[[int, int], Awaitable[None]]
@@ -32,15 +32,15 @@ class BridgeHub:
     def __init__(self) -> None:
         self._project_listeners: dict[int, set[WebSocket]] = defaultdict(set)
         self._bridges: dict[int, WebSocket] = {}
-        # connection_uid -> latest catalog sync state, kept in step across processes by the relayed progress events.
+        # connection_uid -> trạng thái đồng bộ catalog mới nhất, được giữ khớp giữa các process nhờ sự kiện tiến độ được chuyển tiếp.
         self.syncs: dict[str, dict[str, Any]] = {}
         self._lock = asyncio.Lock()
         self.origin = secrets.token_hex(8)
         self._listen_task: asyncio.Task | None = None
-        # Set by the run dispatcher: (bridge_id, run_id) -> send run.assign over the local socket.
+        # Do run dispatcher gán: (bridge_id, run_id) -> gửi run.assign qua socket cục bộ.
         self.on_dispatch: DispatchHandler | None = None
 
-    # ---- Cross-process relay ----
+    # ---- Chuyển tiếp giữa các process ----
 
     async def start(self, dsn: str) -> None:
         if self._listen_task is None:
@@ -66,7 +66,7 @@ class BridgeHub:
                 if connection is not None:
                     await connection.close()
                 raise
-            except Exception:  # noqa: BLE001 - database restarting: retry with backoff
+            except Exception:  # noqa: BLE001 - database đang khởi động lại: thử lại với backoff
                 logger.warning("Hub listener disconnected; retrying in %.0fs", delay)
             await asyncio.sleep(delay)
             delay = min(delay * 2, 30.0)
@@ -89,11 +89,11 @@ class BridgeHub:
                 await self._send_local(int(envelope["bridge_id"]), envelope["message"])
             elif kind == "dispatch" and self.on_dispatch is not None and self.is_local(int(envelope["bridge_id"])):
                 await self.on_dispatch(int(envelope["bridge_id"]), int(envelope["run_id"]))
-        except Exception:  # noqa: BLE001 - one bad relay must not stop the listener
+        except Exception:  # noqa: BLE001 - một lần chuyển tiếp lỗi không được làm dừng listener
             logger.exception("Hub relay %s failed", kind)
 
     async def _notify(self, envelope: dict[str, Any]) -> None:
-        from app.shared.infrastructure.db import engine  # late import: the hub is imported by the db-free tests
+        from app.shared.infrastructure.db import engine  # import muộn: các test không có db cũng import hub
 
         payload = json.dumps({**envelope, "origin": self.origin}, separators=(",", ":"), default=str)
         if len(payload.encode()) > MAX_NOTIFY_BYTES:
@@ -102,10 +102,10 @@ class BridgeHub:
         try:
             async with engine.begin() as connection:
                 await connection.execute(text("SELECT pg_notify(:channel, :payload)"), {"channel": CHANNEL, "payload": payload})
-        except Exception:  # noqa: BLE001 - the local delivery already happened
+        except Exception:  # noqa: BLE001 - việc gửi cục bộ đã xong rồi
             logger.warning("Hub relay of %s failed", envelope.get("kind"))
 
-    # ---- Frontend listeners (Start up / Test Suite / Simulator Runner pages) ----
+    # ---- Listener phía frontend (trang Start up / Test Suite / Simulator Runner) ----
 
     async def add_listener(self, project_id: int, socket: WebSocket) -> None:
         async with self._lock:
@@ -129,20 +129,20 @@ class BridgeHub:
         for socket in listeners:
             try:
                 await socket.send_json(message)
-            except Exception:  # noqa: BLE001 - a closed tab must not break the others
+            except Exception:  # noqa: BLE001 - một tab đã đóng không được làm hỏng các tab khác
                 await self.remove_listener(project_id, socket)
 
-    # ---- Bridge sockets ----
+    # ---- Socket Bridge ----
 
     async def attach_bridge(self, bridge_id: int, socket: WebSocket) -> WebSocket | None:
-        """Registers the Bridge socket and returns the socket it replaces (same Bridge reconnecting)."""
+        """Đăng ký socket Bridge và trả về socket bị nó thay thế (cùng Bridge kết nối lại)."""
         async with self._lock:
             previous = self._bridges.get(bridge_id)
             self._bridges[bridge_id] = socket
         return previous
 
     async def detach_bridge(self, bridge_id: int, socket: WebSocket) -> bool:
-        """Removes the socket if it is still the current one; False when a newer socket already replaced it."""
+        """Gỡ socket nếu nó vẫn là socket hiện tại; False khi một socket mới hơn đã thay nó."""
         async with self._lock:
             if self._bridges.get(bridge_id) is not socket:
                 return False
@@ -150,12 +150,12 @@ class BridgeHub:
             return True
 
     def is_local(self, bridge_id: int) -> bool:
-        """This process holds the Bridge socket (use bridge_online() for "online in any process")."""
+        """Process này đang giữ socket Bridge (dùng bridge_online() để biết "online ở bất kỳ process nào")."""
         return bridge_id in self._bridges
 
     async def send_bridge(self, bridge_id: int, message: dict[str, Any]) -> bool:
-        """Sends over the local socket, else relays to the process that holds it. False = sent nowhere locally
-        and could not be relayed; callers check presence with bridge_online() beforehand."""
+        """Gửi qua socket cục bộ, nếu không thì chuyển tiếp tới process đang giữ nó. False = không gửi được cục bộ
+        và không chuyển tiếp được; bên gọi kiểm tra sự hiện diện bằng bridge_online() trước."""
         if self.is_local(bridge_id):
             return await self._send_local(bridge_id, message)
         await self._notify({"kind": "bridge", "bridge_id": bridge_id, "message": message})
@@ -173,7 +173,7 @@ class BridgeHub:
             return False
 
     async def request_dispatch(self, bridge_id: int, run_id: int) -> None:
-        """Have the process holding the Bridge socket send run.assign for this run."""
+        """Nhờ process đang giữ socket Bridge gửi run.assign cho run này."""
         if self.is_local(bridge_id) and self.on_dispatch is not None:
             await self.on_dispatch(bridge_id, run_id)
         else:

@@ -6,15 +6,16 @@ import { BridgeEvent, bridgeEventsUrl } from "@/lib/api";
 import { useSession } from "@/shared/auth/session-context";
 
 /**
- * One WebSocket per project (`/projects/{id}/bridges/events`) shared by every hook of the page: Bridge events, runtime
- * mode changes and the shared machine's status all arrive on it. Reconnects with backoff and the newest access token.
+ * Mỗi project có một WebSocket (`/projects/{id}/bridges/events`), dùng chung cho mọi hook của trang.
+ * Sự kiện Bridge, thay đổi chế độ runtime và trạng thái máy dùng chung đều đến qua socket này.
+ * Socket kết nối lại có backoff, với access token mới nhất.
  */
 
 type Listener = {
-  /** Newest access token of the subscriber. */
+  /** Access token mới nhất của subscriber. */
   token: () => string | undefined;
   onEvent: (event: BridgeEvent) => void;
-  /** Called on every (re)connect, so the caller can catch up on anything missed. */
+  /** Gọi mỗi lần kết nối (lại), để caller cập nhật những gì đã bỏ lỡ. */
   onOpen?: () => void;
   onLive?: (live: boolean) => void;
 };
@@ -44,7 +45,7 @@ function open(projectId: number, hub: Hub) {
   };
   socket.onmessage = (message) => {
     let event: BridgeEvent;
-    try { event = JSON.parse(message.data) as BridgeEvent; } catch { return; /* ignore malformed frames */ }
+    try { event = JSON.parse(message.data) as BridgeEvent; } catch { return; /* bỏ qua frame sai định dạng */ }
     hub.listeners.forEach((listener) => listener.onEvent(event));
   };
   socket.onclose = () => {
@@ -78,7 +79,7 @@ function subscribe(projectId: number, listener: Listener): () => void {
   };
 }
 
-/** Subscribes `onEvent` to the project's live event socket; returns whether the socket is connected. */
+/** Đăng ký `onEvent` vào socket sự kiện của project. Trả về socket có đang kết nối hay không. */
 export function useProjectEvents(projectId: number | null | undefined, onEvent: (event: BridgeEvent) => void, onOpen?: () => void) {
   const { session } = useSession();
   const token = session?.access_token;

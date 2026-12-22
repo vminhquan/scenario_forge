@@ -48,7 +48,7 @@ function EditProjectModal({ project, onClose, onSaved }: { project: Project; onC
 
 export type ProjectAction = "edit" | "leave" | "delete";
 
-// Options depend on the caller's role in that project: edit (admin), leave (anyone but the creator), delete (creator).
+// Lựa chọn tuỳ vai trò của người gọi trong project: sửa (admin), rời (mọi người trừ người tạo), xoá (người tạo).
 export function projectActions(project: ProjectSummary): ProjectAction[] {
   const actions: ProjectAction[] = [];
   if (project.permissions.includes("project:update")) actions.push("edit");
@@ -94,8 +94,8 @@ export function ProjectMenu({ project, disabled, onAction }: { project: ProjectS
 type ProjectLike = ProjectSummary & { description?: string | null };
 
 /**
- * Edit / leave / delete for a project, shared by the project list and the in-project navigation.
- * Render `dialogs`; `onDone` runs after a successful action (session is already refreshed).
+ * Sửa / rời / xoá một project, dùng chung cho danh sách project và thanh điều hướng trong project.
+ * Hãy render `dialogs`. `onDone` chạy sau khi thao tác thành công (session đã được làm mới).
  */
 export function useProjectActions(onDone: (action: ProjectAction, project: ProjectLike) => void | Promise<void>) {
   const { session, setSession, refreshUser } = useSession();
@@ -109,7 +109,7 @@ export function useProjectActions(onDone: (action: ProjectAction, project: Proje
     setError("");
     if (action === "edit") {
       try {
-        // The in-project navigation only has a summary; the form needs the description too.
+        // Thanh điều hướng trong project chỉ có bản tóm tắt. Form cần cả mô tả.
         setEditing(await api.getProject(session.access_token, project.id));
       } catch (reason) {
         setError(errorText(reason, "Không thể tải thông tin Project."));
@@ -124,7 +124,7 @@ export function useProjectActions(onDone: (action: ProjectAction, project: Proje
     try {
       if (action === "leave") await api.leaveProject(session.access_token, project.id);
       else await api.deleteProject(session.access_token, project.id);
-      // The token still points at the project just left/deleted; refresh falls back to another membership.
+      // Token vẫn trỏ tới project vừa rời/xoá. Refresh sẽ chuyển sang một membership khác.
       if (session.active_project?.id === project.id) setSession(await api.refresh(session.refresh_token));
       else await refreshUser();
       await onDone(action, project);
@@ -138,7 +138,7 @@ export function useProjectActions(onDone: (action: ProjectAction, project: Proje
   const dialogs = <>
     {editing && <EditProjectModal project={editing} onClose={() => setEditing(null)} onSaved={async (saved) => {
       setEditing(null);
-      // Project names are cached in the session (rail, project navigation).
+      // Tên project được cache trong session (rail, điều hướng project).
       await refreshUser();
       await onDone("edit", saved);
     }} />}

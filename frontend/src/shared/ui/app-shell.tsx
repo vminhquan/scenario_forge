@@ -17,59 +17,28 @@ import { ErrorNotice, initials, Loading } from "@/shared/ui/components";
 import { Icon, IconName } from "@/shared/ui/icons";
 import { innerPath, projectIdOf, projectPath } from "@/shared/ui/project-path";
 
-// Shown when the member has any of the listed permissions.
+// Hiện khi thành viên có ít nhất một trong các quyền được liệt kê.
 type NavItem = {
   href: string;
   label: string;
   icon: IconName;
   permission: string | string[];
-  // Section the item stays highlighted for when it differs from `href`.
+  // Section mà mục này vẫn được tô sáng, khi khác với `href`.
   section?: string;
 };
 
-// Features inside the open project; shown in the second (project) navigation bar.
+// Các tính năng trong project đang mở; hiện ở thanh điều hướng thứ hai (của project).
 const projectNavigation: NavItem[] = [
-  // First step of a project: choose Scenario Forge Bridge or the built-in CARLA maps.
-  {
-    href: "/start-up",
-    label: "Start up",
-    icon: "power",
-    permission: "testcase:read",
-  },
-  {
-    href: "/dashboard",
-    label: "Tổng quan",
-    icon: "grid",
-    permission: "testcase:read",
-  },
-  // Opens a new agent session; the session list (/test-case-builder) and details stay in this section.
-  {
-    href: "/test-case-builder/create",
-    section: "/test-case-builder",
-    label: "Test Case Builder",
-    icon: "file",
-    permission: "testcase:read",
-  },
-  // Approved test cases from the Test Case Builder review flow.
-  {
-    href: "/test-suite",
-    label: "Test Suite",
-    icon: "tick",
-    permission: "testcase:read",
-  },
-  // Runs created from Test Suite selections; run details stay in this section.
-  {
-    href: "/simulator-runs",
-    label: "Simulator Runner",
-    icon: "activity",
-    permission: "testcase:read",
-  },
-  {
-    href: "/users",
-    label: "Phân quyền",
-    icon: "users",
-    permission: "member:read",
-  },
+  // Bước đầu tiên của project: chọn Scenario Forge Bridge hoặc các map CARLA có sẵn.
+  { href: "/start-up", label: "Start up", icon: "power", permission: "testcase:read" },
+  { href: "/dashboard", label: "Tổng quan", icon: "grid", permission: "testcase:read" },
+  // Mở một agent session mới; danh sách session (/test-case-builder) và trang chi tiết vẫn thuộc section này.
+  { href: "/test-case-builder/create", section: "/test-case-builder", label: "Test Case Builder", icon: "file", permission: "testcase:read" },
+  // Các test case đã duyệt từ luồng review của Test Case Builder.
+  { href: "/test-suite", label: "Test Suite", icon: "tick", permission: "testcase:read" },
+  // Các run tạo từ lựa chọn trong Test Suite; trang chi tiết run vẫn thuộc section này.
+  { href: "/simulator-runs", label: "Simulator Runner", icon: "activity", permission: "testcase:read" },
+  { href: "/users", label: "Phân quyền", icon: "users", permission: "member:read" },
 ];
 const SUPPORT_EMAIL = "vmquan44@gmail.com";
 const SUPPORT_PHONE = "0397154405";
@@ -78,7 +47,7 @@ function isActive(pathname: string, href: string) {
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
-// `item.href` is the path inside the project; `pathname` is the current path inside the project.
+// `item.href` là đường dẫn trong project; `pathname` là đường dẫn hiện tại trong project.
 function NavLink({ item, pathname, projectId }: { item: NavItem; pathname: string; projectId: number }) {
   return (
     <Link
@@ -99,9 +68,10 @@ export function ProtectedShell({ children }: { children: ReactNode }) {
   const router = useRouter();
   const [find, setFind] = useState("");
   const [accountOpen, setAccountOpen] = useState(false);
-  // Cài đặt AI (own OpenAI key / model): loaded once per session; the dot asks for a key when the system gives none.
+  // Cài đặt AI (key OpenAI / model riêng): tải một lần mỗi session.
+  // Dấu chấm nhắc nhập key khi hệ thống không cấp sẵn.
   const llm = useLlmSettings();
-  // Edit / leave / delete without going back to the project list; leaving or deleting returns there.
+  // Sửa / rời / xóa mà không cần quay lại danh sách project; rời hoặc xóa thì quay về danh sách.
   const projectActions = useProjectActions((action) => {
     if (action !== "edit") router.replace("/projects");
   });
@@ -110,7 +80,7 @@ export function ProtectedShell({ children }: { children: ReactNode }) {
     if (ready && !session) router.replace("/login");
   }, [ready, session, router]);
   useEffect(() => {
-    // Project pages (/projects/{id}/…) select their project themselves; anything else without one goes to the list.
+    // Trang project (/projects/{id}/…) tự chọn project của mình; trang khác mà chưa có project thì về danh sách.
     if (ready && session && !session.active_project && pathname !== "/projects" && projectIdOf(pathname) === null)
       router.replace("/projects");
   }, [ready, session, pathname, router]);
@@ -122,24 +92,18 @@ export function ProtectedShell({ children }: { children: ReactNode }) {
     );
 
   const project = session.active_project;
-  // Pages under /projects/{id}/ belong to that project; the project nav shows once it is the active project.
+  // Trang dưới /projects/{id}/ thuộc project đó; thanh điều hướng project hiện khi nó là project đang hoạt động.
   const urlProjectId = projectIdOf(pathname);
   const insideProject = Boolean(project) && urlProjectId !== null && project?.id === urlProjectId;
   const inner = innerPath(pathname);
-  // Test case details (/test-cases/…) belong to the Test Suite section.
+  // Trang chi tiết test case (/test-cases/…) thuộc section Test Suite.
   const sectionPath = inner.startsWith("/test-cases/") ? "/test-suite" : inner;
-  const activeItem = projectNavigation.find(
-    (item) => isActive(sectionPath, item.section ?? item.href),
-  );
-  const activeProjects = session.projects.filter(
-    (item) => item.status === "ACTIVE",
-  );
+  const activeItem = projectNavigation.find((item) => isActive(sectionPath, item.section ?? item.href));
+  const activeProjects = session.projects.filter((item) => item.status === "ACTIVE");
   const allowed = (item: NavItem) =>
-    (Array.isArray(item.permission) ? item.permission : [item.permission]).some(
-      (permission) => can(permission),
-    );
+    (Array.isArray(item.permission) ? item.permission : [item.permission]).some((permission) => can(permission));
 
-  // The project pages switch the active project to the one in their URL.
+  // Trang project tự chuyển project đang hoạt động sang project trên URL.
   function openProject(id: number) {
     router.push(projectPath(id, "/dashboard"));
   }
@@ -147,9 +111,7 @@ export function ProtectedShell({ children }: { children: ReactNode }) {
     event.preventDefault();
     const query = find.trim();
     router.push(
-      query
-        ? projectPath(urlProjectId ?? project?.id ?? 0, `/test-suite?${new URLSearchParams({ q: query }).toString()}`)
-        : projectPath(urlProjectId ?? project?.id ?? 0, "/test-suite"),
+      projectPath(urlProjectId ?? project?.id ?? 0, query ? `/test-suite?${new URLSearchParams({ q: query }).toString()}` : "/test-suite"),
     );
   }
 

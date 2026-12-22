@@ -1,10 +1,10 @@
-"""Simulator Runner over the Bridge socket.
+"""Simulator Runner qua socket Bridge.
 
-Send:    dispatch_local() builds run.assign (every test case of the run, XOSC inline) and sends it over the
-         Bridge socket held by this process. The database is the source of truth: jobs stay QUEUED until the
-         Bridge answers run.accepted, and unaccepted runs are re-sent (reconnect + maintenance loop).
-Receive: handle_run_message() applies run.accepted / run.rejected / job.started / job.completed / job.failed /
-         run.completed and returns the ack (or error) frame for the Bridge. Every message is idempotent.
+Gửi:    dispatch_local() dựng run.assign (mọi test case của run, kèm XOSC) và gửi qua socket Bridge mà
+        process này đang giữ. Database là nguồn sự thật: job ở trạng thái QUEUED cho tới khi Bridge trả lời
+        run.accepted, và run chưa được nhận sẽ được gửi lại (khi kết nối lại + vòng bảo trì).
+Nhận:   handle_run_message() áp dụng run.accepted / run.rejected / job.started / job.completed / job.failed /
+        run.completed và trả về frame ack (hoặc error) cho Bridge. Mọi message đều idempotent.
 """
 from __future__ import annotations
 
@@ -52,11 +52,11 @@ MAINTENANCE_SECONDS = 15
 RUN_MESSAGES = ("run.accepted", "run.rejected", "job.started", "job.completed", "job.failed", "run.completed")
 
 
-# ---------------------------------------------------------------- send
+# ---------------------------------------------------------------- gửi
 
 
 async def build_assign(session: AsyncSession, run: TestSuiteRun) -> dict[str, Any] | None:
-    """run.assign with every test case of the run that has no final result yet, grouped by map."""
+    """run.assign gồm mọi test case của run chưa có kết quả cuối, nhóm theo map."""
     rows = (
         await session.execute(
             select(RunJob, TestCase, Artifact)
@@ -73,7 +73,7 @@ async def build_assign(session: AsyncSession, run: TestSuiteRun) -> dict[str, An
         "type": "run.assign",
         "run_id": run.id,
         "project_id": run.project_id,
-        # Who drives the ego (Bridge: ADS_CONTROLLERS); None for older runs = the no-brain ego.
+        # Ai lái ego (Bridge: ADS_CONTROLLERS); None với run cũ = ego không có ADS.
         "ads": run.ads,
         "test_cases": [
             {
@@ -91,7 +91,7 @@ async def build_assign(session: AsyncSession, run: TestSuiteRun) -> dict[str, An
 
 
 async def _runs_on(session: AsyncSession, run: TestSuiteRun | None, bridge_id: int) -> bool:
-    """The run belongs to this Bridge: its live connection (OWN), or the shared machine (SHARED)."""
+    """Run thuộc về Bridge này: qua connection còn hiệu lực (OWN), hoặc là máy dùng chung (SHARED)."""
     if run is None:
         return False
     if run.target is RuntimeMode.SHARED:
@@ -102,7 +102,7 @@ async def _runs_on(session: AsyncSession, run: TestSuiteRun | None, bridge_id: i
 
 
 async def dispatch_local(bridge_id: int, run_id: int) -> bool:
-    """Sends run.assign over this process's socket for the Bridge. Registered as hub.on_dispatch."""
+    """Gửi run.assign qua socket của Bridge trong process này. Được đăng ký làm hub.on_dispatch."""
     async with SessionFactory() as session:
         run = await session.get(TestSuiteRun, run_id)
         if not await _runs_on(session, run, bridge_id):
@@ -119,10 +119,10 @@ async def dispatch_local(bridge_id: int, run_id: int) -> bool:
 
 
 async def dispatch_pending(bridge_id: int) -> None:
-    """On (re)connect: re-send every run of this Bridge that still has unfinished test cases.
+    """Khi kết nối (lại): gửi lại mọi run của Bridge này còn test case chưa xong.
 
-    Accepted runs are included too; a Bridge that restarted without its state re-runs what is left,
-    a Bridge that kept its state answers run.accepted again and goes on."""
+    Gồm cả run đã được nhận; Bridge khởi động lại mà mất trạng thái sẽ chạy lại phần còn lại,
+    Bridge còn giữ trạng thái thì trả lời run.accepted lần nữa và chạy tiếp."""
     async with SessionFactory() as session:
         run_ids = (
             await session.scalars(
@@ -142,10 +142,10 @@ async def dispatch_pending(bridge_id: int) -> None:
 
 
 async def dispatch_shared(*, force: bool = False, only_bridge_id: int | None = None) -> int | None:
-    """The shared machine runs one run at a time for every SHARED project: only the oldest unfinished run is sent.
+    """Máy dùng chung chạy từng run một cho mọi project SHARED: chỉ gửi run chưa xong cũ nhất.
 
-    It goes out when never sent, when sent but not accepted within RESEND_AFTER, or always with `force` (the shared
-    Bridge reconnected and may have lost its state). Returns the run id sent, if any."""
+    Run được gửi khi chưa từng gửi, khi đã gửi mà không được nhận trong RESEND_AFTER, hoặc luôn gửi khi có `force`
+    (Bridge dùng chung vừa kết nối lại và có thể đã mất trạng thái). Trả về id của run đã gửi, nếu có."""
     from app.modules.runtime.service import shared_bridge, unfinished_shared_runs
 
     async with SessionFactory() as session:
@@ -164,7 +164,7 @@ async def dispatch_shared(*, force: bool = False, only_bridge_id: int | None = N
 
 
 async def resend_unaccepted() -> None:
-    """run.assign that got no run.accepted (lost frame, Bridge busy reconnecting) is sent again."""
+    """Gửi lại run.assign chưa nhận được run.accepted (mất frame, Bridge đang bận kết nối lại)."""
     for bridge_id in hub.local_bridge_ids():
         async with SessionFactory() as session:
             run_ids = (
@@ -185,7 +185,7 @@ async def resend_unaccepted() -> None:
 
 
 async def fail_timed_out() -> None:
-    """A test case RUNNING well past its timeout never reported back: fail it so the run can finish."""
+    """Test case RUNNING quá xa timeout mà không báo về: đánh fail để run có thể kết thúc."""
     limit = now() - timedelta(seconds=get_settings().bridge_job_timeout_seconds + 60)
     async with SessionFactory() as session:
         jobs = (
@@ -217,14 +217,14 @@ async def maintenance_loop() -> None:
             await dispatch_shared()
         except asyncio.CancelledError:
             raise
-        except Exception:  # noqa: BLE001 - e.g. database restarting; try again next tick
+        except Exception:  # noqa: BLE001 - vd. database đang khởi động lại; thử lại ở nhịp sau
             logger.exception("Simulator Runner maintenance failed")
 
 
 hub.on_dispatch = dispatch_local
 
 
-# ---------------------------------------------------------------- receive
+# ---------------------------------------------------------------- nhận
 
 
 def _ack(kind: str, run_id: int, test_case_id: int | None = None, *, duplicate: bool = False) -> dict[str, Any]:
@@ -245,7 +245,7 @@ def _error(kind: str, code: str, message: str, raw: dict[str, Any]) -> dict[str,
 
 
 async def _owned_run(session: AsyncSession, bridge_id: int, run_id: int) -> TestSuiteRun | None:
-    """The run, locked, only if it was sent to a live connection of this Bridge."""
+    """Trả về run (đã khoá) chỉ khi nó được gửi tới một connection còn hiệu lực của Bridge này."""
     run = await session.get(TestSuiteRun, run_id, with_for_update=True)
     return run if await _runs_on(session, run, bridge_id) else None
 
@@ -270,7 +270,7 @@ async def handle_run_message(bridge_id: int, message: dict[str, Any]) -> dict[st
     if project_id is not None and not reply.get("duplicate") and reply["type"] == "ack":
         await hub.publish_project(project_id, {"type": "run.updated", "run_id": run_id, "test_case_id": message.get("test_case_id")})
     if kind in ("run.accepted", "run.rejected", "run.completed") and reply["type"] == "ack" and await _is_shared(bridge_id):
-        # The shared queue moved: send the next run and tell every SHARED project's pages.
+        # Hàng đợi dùng chung đã dịch chuyển: gửi run kế tiếp và báo cho các trang của mọi project SHARED.
         if kind != "run.accepted":
             await dispatch_shared()
         await _publish_shared_status()
@@ -327,7 +327,7 @@ async def _apply(session: AsyncSession, bridge_id: int, kind: str, message: dict
             for job in active:
                 await _finish_job(session, job, RunJobStatus.FAILED, body.reason, body.message)
             return _ack(kind, run.id, duplicate=not active), run.project_id, run.id
-        # run.completed: anything the Bridge did not report is failed so the run can close.
+        # run.completed: mọi thứ Bridge chưa báo đều bị đánh fail để run có thể đóng.
         for job in active:
             await _finish_job(session, job, RunJobStatus.FAILED, "MISSING_RESULT", "Bridge kết thúc phiên nhưng không gửi kết quả test case này")
         return _ack(kind, run.id), run.project_id, run.id
@@ -338,13 +338,13 @@ async def _apply(session: AsyncSession, bridge_id: int, kind: str, message: dict
     if job is None:
         return _error(kind, "TEST_CASE_NOT_IN_RUN", "Test case is not part of this run", message), None, None
     if job.status in TERMINAL:
-        # A re-sent result (lost ack): already settled.
+        # Kết quả gửi lại (do mất ack): đã xử lý rồi.
         return _ack(kind, run.id, job.test_case_id, duplicate=True), run.project_id, run.id
 
     if kind == "job.started":
         if job.status is RunJobStatus.RUNNING:
             return _ack(kind, run.id, job.test_case_id, duplicate=True), run.project_id, run.id
-        if job.status is RunJobStatus.QUEUED:  # run.accepted was lost
+        if job.status is RunJobStatus.QUEUED:  # run.accepted bị mất
             job.attempt += 1
         job.status, job.started_at = RunJobStatus.RUNNING, now()
         await refresh_suite_status(session, job)

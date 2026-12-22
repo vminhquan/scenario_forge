@@ -1,11 +1,13 @@
 """Run the ASSESS step on the prompts in eval/prompts/*.json against a real model and score the answers.
 
+(Dòng đầu giữ tiếng Anh vì argparse dùng nó làm mô tả CLI.)
+
     cd agent && OPENAI_API_KEY=sk-... python -m eval.run_assess [--model gpt-4o-mini] [--out report.json]
 
-Each case is {"prompt", "form_actor_types"?, "expect": {...}}; the expectations it may hold:
-valid, actor, situation (verbatim quotes, case ignored), behaviours_any (at least one of them), missing,
-questions (true: at least one), unsupported_contains, unsupported_any, fixed (values every case must keep),
-not_fixed (dimensions that must stay open), objective_contains, requirement_ref.
+Mỗi case có dạng {"prompt", "form_actor_types"?, "expect": {...}}. Các kỳ vọng có thể có:
+valid, actor, situation (trích nguyên văn, không phân biệt hoa thường), behaviours_any (ít nhất một trong số đó),
+missing, questions (true: có ít nhất một câu hỏi), unsupported_contains, unsupported_any,
+fixed (các giá trị mọi case phải giữ), not_fixed (các chiều phải để mở), objective_contains, requirement_ref.
 """
 
 from __future__ import annotations
@@ -30,7 +32,7 @@ def lower(text: str | None) -> str:
 
 
 def score(expect: dict[str, Any], prompt: str, verdict, problems: list[str]) -> list[str]:
-    """What the answer got wrong; [] when it meets every expectation."""
+    """Những chỗ câu trả lời sai; trả về [] khi đạt mọi kỳ vọng."""
     if verdict is None:
         return [f"no valid assessment: {problems}"]
     answer, rejection = verdict

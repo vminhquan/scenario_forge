@@ -34,7 +34,7 @@ def test_the_bridge_answers_agent_over_its_own_socket() -> None:
             info.update(ws_url=f"ws://127.0.0.1:{port}", token="tok")
             link = asyncio.create_task(agent_link.run(lambda: info or None, executor, lambda _: None))
             result = await asyncio.wait_for(answered, 10)
-            info.clear()  # the backend stops offering agent: the link ends after this session
+            info.clear()  # backend ngừng cấp agent: link kết thúc sau phiên này
             link.cancel()
         return result, seen.get("auth"), executor
 

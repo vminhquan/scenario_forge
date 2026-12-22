@@ -1,7 +1,7 @@
-"""trace.v1 of the CARLA validation run (no-brain ego) that agent got from the Bridge: the test case preview.
+"""trace.v1 của lần chạy kiểm tra trên CARLA (ego không phản ứng) mà agent nhận từ Bridge: bản xem trước của test case.
 
-agent sends it base64(gzip(json)) with the saved scenario; it is kept as a TRACE artifact and its id goes into
-result.validation.carla.trace_artifact_id, which save_generation_as_case copies into scenario_input.
+agent gửi nó dạng base64(gzip(json)) cùng kịch bản đã lưu; nó được giữ thành artifact TRACE và id của nó nằm ở
+result.validation.carla.trace_artifact_id, được save_generation_as_case chép vào scenario_input.
 """
 from __future__ import annotations
 
@@ -20,13 +20,13 @@ from app.shared.infrastructure.models import Artifact, ArtifactKind, TestCase
 
 log = logging.getLogger(__name__)
 
-# Same bound as the Bridge sends (VALIDATION_TRACE_MAX_BYTES); a trace unpacks to a few MB at most.
+# Cùng giới hạn mà Bridge gửi (VALIDATION_TRACE_MAX_BYTES); một trace giải nén ra tối đa vài MB.
 MAX_PACKED_BYTES = 4_000_000
 MAX_UNPACKED_BYTES = 64_000_000
 
 
 def unpack_trace(packed_b64: str) -> tuple[bytes, dict[str, Any]] | None:
-    """(gzip bytes, trace) when `packed_b64` is a well-formed trace.v1; None otherwise (logged, never raised)."""
+    """(gzip bytes, trace) khi `packed_b64` là trace.v1 hợp lệ; ngược lại None (có ghi log, không ném lỗi)."""
     try:
         packed = base64.b64decode(packed_b64, validate=True)
         if len(packed) > MAX_PACKED_BYTES:
@@ -53,7 +53,7 @@ def store_validation_trace(
         project_id=project_id, kind=ArtifactKind.TRACE, original_name=f"validation-trace-{xosc_sha256[:12]}.json.gz",
         content_type="application/gzip", content=packed, size_bytes=len(packed), sha256=hashlib.sha256(packed).hexdigest(),
         created_by=created_by,
-        # xosc_sha256: the preview only stands for this exact XOSC (an edited case drops it).
+        # xosc_sha256: bản xem trước chỉ đúng cho chính XOSC này (case bị sửa sẽ bỏ nó).
         metadata_={"schema": "trace.v1", "source": "validation", "frames": len(trace["frames"]), "xosc_sha256": xosc_sha256},
     )
     session.add(artifact)
@@ -67,7 +67,7 @@ def trace_artifact_id(case: TestCase) -> int | None:
 
 
 def read_case_trace(artifact: Artifact | None, case: TestCase) -> dict[str, Any] | None:
-    """The preview trace of `case`, or None when missing or recorded for another XOSC (the case was edited)."""
+    """Trace xem trước của `case`, hoặc None khi thiếu hoặc được ghi cho XOSC khác (case đã bị sửa)."""
     if artifact is None or artifact.project_id != case.project_id or artifact.kind != ArtifactKind.TRACE:
         return None
     if (artifact.metadata_ or {}).get("xosc_sha256") != case.xosc_sha256:

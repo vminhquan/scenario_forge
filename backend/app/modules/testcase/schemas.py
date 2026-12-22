@@ -9,7 +9,7 @@ from app.shared.infrastructure.models import DangerLevel, TestCaseDecisionValue,
 
 
 class TestCaseContent(BaseModel):
-    """Everything a person can set on a test case (hand-written cases; generated ones come from the Agent)."""
+    """Mọi thứ người dùng đặt được trên một test case (case viết tay; case sinh tự động thì lấy từ Agent)."""
 
     title: str = Field(min_length=1, max_length=300)
     description: str | None = None
@@ -23,10 +23,10 @@ class TestCaseContent(BaseModel):
 
 
 class TestCaseUpdate(BaseModel):
-    """In-place edit; omitted (or null) fields keep their value, an empty description clears it.
-    Any change sends the case back to PENDING."""
+    """Sửa tại chỗ. Trường bị bỏ qua (hoặc null) giữ nguyên giá trị; description rỗng thì xóa nó.
+    Mọi thay đổi đều đưa case về lại PENDING."""
 
-    # Revision the editor loaded; a different current revision means someone else saved first (409).
+    # Revision mà người sửa đã tải. Revision hiện tại khác đi nghĩa là người khác đã lưu trước (409).
     expected_revision: int = Field(ge=1)
     title: str | None = Field(default=None, min_length=1, max_length=300)
     description: str | None = None
@@ -70,18 +70,18 @@ class TestCaseResponse(BaseModel):
     created_at: datetime
     updated_at: datetime
     tags: list[str]
-    # Test Case Builder session that generated the case, and its position in that session.
+    # Phiên Test Case Builder đã sinh case, và vị trí của case trong phiên đó.
     builder_session_id: int | None = None
     builder_variant_no: int | None = None
-    # Platform the case runs on (ISO 34505 test case): scenario_input.test_spec.platform, else derived from its CARLA
-    # data for cases saved before test_spec existed; None without CARLA data.
+    # Nền tảng case chạy trên đó (test case theo ISO 34505): scenario_input.test_spec.platform. Với case lưu trước
+    # khi có test_spec thì suy ra từ dữ liệu CARLA của nó; None nếu không có dữ liệu CARLA.
     platform: dict[str, Any] | None = None
-    # What the caller may do with this case right now: edit, discard, restore, decide.
+    # Những việc người gọi được làm với case này lúc này: edit, discard, restore, decide.
     can: list[str] = Field(default_factory=list)
 
 
 class CaseMatch(BaseModel):
-    """Why a case matched a natural-language search (semantic=None: not embedded yet, or keywords only)."""
+    """Lý do case khớp một truy vấn ngôn ngữ tự nhiên (semantic=None: chưa có embedding, hoặc chỉ khớp từ khóa)."""
     case_id: int
     score: float
     semantic: float | None = None
@@ -93,7 +93,7 @@ class PageResponse(BaseModel):
     page: int
     page_size: int
     total: int
-    # Natural-language search only: "hybrid" (pgvector + keywords) or "keyword" (embeddings off); items keep this order.
+    # Chỉ dùng cho tìm kiếm ngôn ngữ tự nhiên: "hybrid" (pgvector + từ khóa) hoặc "keyword" (tắt embedding); items giữ thứ tự này.
     retrieval_mode: str | None = None
     matches: list[CaseMatch] = []
 
@@ -113,7 +113,7 @@ class UploadResponse(BaseModel):
 
 class DecisionRequest(BaseModel):
     decision: TestCaseDecisionValue
-    # Revision the reviewer looked at; deciding on a newer edit by mistake is refused (409).
+    # Revision mà reviewer đã xem. Lỡ quyết định trên một bản sửa mới hơn thì bị từ chối (409).
     expected_revision: int | None = Field(default=None, ge=1)
 
 
@@ -143,7 +143,7 @@ class LockRequest(BaseModel):
 
 class LockResponse(BaseModel):
     locked: list[int]
-    # Cases that are not APPROVED (e.g. edited back to PENDING) are left out of the run.
+    # Case không ở trạng thái APPROVED (vd. bị sửa về PENDING) thì bị loại khỏi run.
     skipped: list[BatchItemResult]
 
 

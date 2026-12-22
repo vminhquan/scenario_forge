@@ -8,14 +8,15 @@ import { useSession } from "@/shared/auth/session-context";
 import { useProjectEvents } from "./project-events";
 
 /**
- * Runtime mode of the project (docs/07-bridge-va-chay-kich-ban.md): SHARED = the system's default CARLA machine, OWN = the
- * user's CARLA through a paired Bridge, null = not chosen yet (lists behave like OWN). Kept live from the project socket
- * (`runtime.changed`, `shared.status`).
+ * Chế độ runtime của project (docs/07-bridge-va-chay-kich-ban.md).
+ * SHARED = máy CARLA mặc định của hệ thống. OWN = CARLA của người dùng qua Bridge đã ghép nối.
+ * null = chưa chọn (các danh sách xử lý như OWN).
+ * Được cập nhật trực tiếp từ socket của project (`runtime.changed`, `shared.status`).
  */
 
 export const SHARED_ADS = "simple";
 
-/** Catalog source the generation / builder requests send: the shared machine's DEFAULT snapshots, else the project's. */
+/** Nguồn catalog mà request sinh kịch bản / builder gửi đi: snapshot DEFAULT của máy dùng chung, nếu không thì của project. */
 export const catalogSourceFor = (mode: RuntimeMode | null | undefined): "DEFAULT" | "PROJECT" => (mode === "SHARED" ? "DEFAULT" : "PROJECT");
 
 export function useRuntime(projectId: number | null | undefined) {
@@ -39,14 +40,14 @@ export function useRuntime(projectId: number | null | undefined) {
     }
   }, [projectId]);
 
-  // Only a new project or the first token reloads (refreshed access tokens do not).
+  // Chỉ tải lại khi đổi project hoặc có token lần đầu. Access token được làm mới thì không tải lại.
   const hasToken = Boolean(token);
   useEffect(() => { if (hasToken) void reload(); }, [reload, hasToken]);
 
   const handle = useCallback((event: BridgeEvent) => {
     if (event.type === "runtime.changed") {
       setRuntime((previous) => (previous ? { ...previous, mode: event.mode } : previous));
-      void reload(); // the shared machine's maps / queue come with the full GET
+      void reload(); // map / hàng đợi của máy dùng chung chỉ có trong GET đầy đủ
       return;
     }
     if (event.type === "shared.status") {
@@ -56,7 +57,7 @@ export function useRuntime(projectId: number | null | undefined) {
       });
       return;
     }
-    // Pairing a Bridge switches the project to OWN.
+    // Ghép nối Bridge sẽ chuyển project sang OWN.
     if (event.type === "bridge.paired") void reload();
   }, [reload]);
   const live = useProjectEvents(projectId, handle, () => void reload());
@@ -72,7 +73,7 @@ export function useRuntime(projectId: number | null | undefined) {
     }
   }, [projectId]);
 
-  /** PUT the new mode; returns the ids of the runs the Backend cancelled (null on failure). */
+  /** PUT chế độ mới. Trả về id các run bị Backend huỷ (null nếu lỗi). */
   const switchTo = useCallback(async (mode: RuntimeMode): Promise<number[] | null> => {
     const current = tokenRef.current;
     if (!current || !projectId) return null;
@@ -97,7 +98,7 @@ export type RuntimeState = ReturnType<typeof useRuntime>;
 
 export type SharedStatus = { label: string; tone: "ready" | "demo" | "pending"; detail: string };
 
-/** Status pill of the shared machine. */
+/** Nhãn trạng thái của máy dùng chung. */
 export function sharedStatus(runtime: ProjectRuntime | null): SharedStatus {
   if (!runtime) return { label: "Đang kiểm tra…", tone: "pending", detail: "Đang tải trạng thái máy CARLA mặc định." };
   const shared = runtime.shared;
@@ -108,7 +109,7 @@ export function sharedStatus(runtime: ProjectRuntime | null): SharedStatus {
   return { label: "Máy mặc định sẵn sàng", tone: "ready", detail: `${shared.name} online, CARLA đang chạy${queue}.` };
 }
 
-/** Readable message for the Backend's run errors (rate limit, case of the other mode). */
+/** Thông báo dễ hiểu cho lỗi run từ Backend (vượt giới hạn tần suất, test case thuộc chế độ khác). */
 export function runErrorText(reason: unknown, fallback: string): string {
   if (!(reason instanceof ApiError)) return fallback;
   if (reason.status === 429 || reason.code === "RATE_LIMITED") {

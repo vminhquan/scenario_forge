@@ -1,7 +1,7 @@
-"""What the system can build, read from the code: the one source every LLM prompt gets its catalog from.
+"""Những gì hệ thống dựng được, đọc thẳng từ code: nguồn duy nhất mà mọi prompt LLM lấy catalog.
 
-The system prompts only describe the role, the steps and the output; adding or removing a behaviour, an actor kind or
-an action type changes this data, never a prompt.
+System prompt chỉ mô tả vai trò, các bước và đầu ra. Thêm hoặc bớt một behaviour, một loại actor hay một loại
+action chỉ đổi dữ liệu này, không bao giờ đổi prompt.
 """
 
 from __future__ import annotations
@@ -12,16 +12,16 @@ from app.scenario.physics import LIMITS
 from app.scenario.plan import BEHAVIOURS, MAX_BACKGROUND, ActorKind, Lighting, Road
 from app.scenario.spec import ActionSpec
 
-# Where actors can be: the scenario places vehicles on lanes by lane_offset from the ego (simulate, render).
+# Actor có thể ở đâu: scenario đặt xe lên lane theo lane_offset so với ego (simulate, render).
 PLACEMENT = ("Every vehicle drives on a driving lane that runs in the same direction as the ego's lane, or is parked at "
              "the roadside; a pedestrian stands at the road edge next to the ego's lane (the near side) and dashes straight across into it; the ego "
              "keeps its lane and drives straight on along its road.")
-# What the description may add around the incident, placed by the system (app.scenario.scene), never part of it.
+# Những gì mô tả có thể thêm quanh sự cố, do hệ thống đặt (app.scenario.scene), không bao giờ là một phần của sự cố.
 BACKGROUND = ("On request only: up to {n} vehicles parked at the roadside and up to {n} people standing still on the "
               "pavement, along the ego's way. They never move.").format(n=MAX_BACKGROUND)
 WeatherCondition = Literal["rain", "fog", "cloudy", "sunny", "wet", "dust"]  # app.scenario.environment.preset
-# Everyday words users write for each actor kind and behaviour (Vietnamese and English): a description may use any of
-# them, or others meaning the same.
+# Từ thường ngày người dùng viết cho mỗi loại actor và behaviour (tiếng Việt và tiếng Anh). Mô tả có thể dùng bất kỳ
+# từ nào trong đó, hoặc từ khác cùng nghĩa.
 KIND_NAMES = {
     "car": ["ô tô", "ô tô con", "xe con", "xe hơi", "xe 4 bánh", "car", "sedan", "SUV"],
     "van": ["xe van", "xe bán tải", "xe 16 chỗ", "van", "minivan", "pickup"],

@@ -1,8 +1,8 @@
-"""Simulator Runner: run the test cases of a run.assign on this machine's CARLA with ScenarioRunner.
+"""Simulator Runner: chạy các test case của một run.assign trên CARLA của máy này bằng ScenarioRunner.
 
-Contract: docs/07-bridge-va-chay-kich-ban.md. Every test case runs in its own child process
-(`<runner_python> scenario_runner.py --openscenario …`): the packaged Bridge has no `carla` package, and
-ScenarioRunner calls sys.exit and keeps py_trees state, so it must not share the Bridge process.
+Hợp đồng: docs/07-bridge-va-chay-kich-ban.md. Mỗi test case chạy trong một tiến trình con riêng
+(`<runner_python> scenario_runner.py --openscenario …`). Lý do: bản Bridge đóng gói không có gói `carla`, còn
+ScenarioRunner gọi sys.exit và giữ state của py_trees, nên không được chạy chung tiến trình với Bridge.
 """
 from __future__ import annotations
 
@@ -33,65 +33,65 @@ from scenario_forge_bridge.scenario_forge_route import Ruler
 Log = Callable[[str], None]
 Send = Callable[[dict], Awaitable[None]]
 
-# Who drives the ego in a test run: run.assign's `ads`, picked on the Test Suite screen (backend ADS_OPTIONS; None for
-# older runs). Validation runs for agent always use NO_BRAIN: the ego keeps its lane and exactly the scenario's speed
-# and never reacts (NO_BRAIN_CONTROLLER).
-# ScenarioRunner v0.9.15/16 refuses --agent with --openscenario ("Agents are currently only compatible with route
-# scenarios"), so an ADS is one of its OpenSCENARIO controllers, assigned to the ego in the Init (ControllerAction).
+# Ai lái ego trong một test run: trường `ads` của run.assign, chọn ở màn hình Test Suite (ADS_OPTIONS của backend;
+# None với các run cũ). Các lần chạy kiểm tra cho agent luôn dùng NO_BRAIN: ego giữ làn, giữ đúng tốc độ của kịch bản
+# và không bao giờ phản ứng (NO_BRAIN_CONTROLLER).
+# ScenarioRunner v0.9.15/16 từ chối --agent khi dùng --openscenario ("Agents are currently only compatible with route
+# scenarios"), nên ADS là một OpenSCENARIO controller của nó, gắn cho ego trong Init (ControllerAction).
 NO_BRAIN = "no-brain"
-# scenario_forge_vehicle_control.py: CARLA physics along the lane (NpcVehicleControl), the horizontal velocity put back
-# when it drifts from the planned speed; it never reacts. Every other vehicle of a scenario drives with it too, slowing
-# down at the rate the XOSC gives (max_deceleration). ScenarioRunner imports a module given as a .py path.
+# scenario_forge_vehicle_control.py: vật lý CARLA dọc làn (NpcVehicleControl), đặt lại vận tốc ngang khi lệch khỏi tốc
+# độ kế hoạch; không bao giờ phản ứng. Mọi xe khác trong kịch bản cũng chạy bằng controller này, giảm tốc theo mức XOSC
+# cho (max_deceleration). ScenarioRunner import module được truyền dưới dạng đường dẫn .py.
 NO_BRAIN_CONTROLLER = {"module": str(Path(__file__).with_name("scenario_forge_vehicle_control.py"))}
 ADS_CONTROLLERS: dict[str, dict[str, str]] = {
-    # srunner/scenariomanager/actorcontrols/simple_vehicle_control.py: follows the lane at the scenario's speed and
-    # brakes for vehicles, bikes and pedestrians ahead (sensor.other.obstacle, forward channel only, no swerving).
-    # Traffic lights are ignored: their phase is not part of the scenario and would make runs differ.
+    # srunner/scenariomanager/actorcontrols/simple_vehicle_control.py: bám làn ở tốc độ của kịch bản và phanh khi có
+    # xe, xe đạp, người đi bộ phía trước (sensor.other.obstacle, chỉ kênh phía trước, không đánh lái tránh).
+    # Bỏ qua đèn giao thông: pha đèn không thuộc kịch bản và sẽ làm các lần chạy khác nhau.
     "simple": {"module": "simple_vehicle_control", "consider_obstacles": "true", "max_deceleration": "8.0"},
-    # No-brain from standstill: gets going at 2 m/s² up to the scenario's speed and never reacts. A run with it shows
-    # that the standing start still meets the prompt at the gate (it hits the critical actor as planned).
+    # No-brain xuất phát từ đứng yên: tăng tốc 2 m/s² tới tốc độ của kịch bản và không bao giờ phản ứng. Chạy với nó
+    # cho thấy xuất phát đứng yên vẫn khớp prompt tại gate (đâm vào critical actor như kế hoạch).
     "cruise": {**NO_BRAIN_CONTROLLER, "max_acceleration": "2.0"},
 }
 ADS_CHOICES = (NO_BRAIN, *ADS_CONTROLLERS)
-# An ADS that needs the XOSC's standing start (sf_ads): it cannot play the no-brain timeline.
+# ADS cần điểm xuất phát đứng yên của XOSC (sf_ads): không chạy được theo timeline của no-brain.
 ADS_NEED_START = frozenset({"cruise"})
-# scenario_forge_ads_gate.py wraps the ADS of a run from standstill: it starts the scenario's timeline when the ego
-# passes the gate at the prompt's speed (global parameter ADS_ELAPSED, seconds since then).
+# scenario_forge_ads_gate.py bọc ADS của lần chạy xuất phát từ đứng yên: bắt đầu timeline của kịch bản khi ego qua gate
+# với tốc độ của prompt (tham số toàn cục ADS_ELAPSED, số giây kể từ lúc đó).
 ADS_GATE_MODULE = str(Path(__file__).with_name("scenario_forge_ads_gate.py"))
 ADS_ELAPSED = "sf_t0_elapsed"
-# How long a run from standstill may take to reach the gate beyond twice the run-up at the prompt's speed.
+# Thời gian thêm, ngoài hai lần thời gian chạy đà ở tốc độ prompt, để lần chạy từ đứng yên tới được gate.
 ADS_GATE_GRACE_S = 30.0
 
-# Without criteria_* conditions in the StopTrigger, ScenarioRunner prints "Nothing to analyze" and passes.
+# Không có điều kiện criteria_* trong StopTrigger thì ScenarioRunner in "Nothing to analyze" và cho qua.
 CRITERIA = ("CollisionTest",)
-# --timeout of scenario_runner.py: how long the CARLA client waits for the simulator (map loads are slow).
+# --timeout của scenario_runner.py: CARLA client chờ simulator bao lâu (tải map chậm).
 CARLA_CLIENT_TIMEOUT_S = 60
-# Act end time when the XOSC gives none (seconds of simulation).
+# Thời điểm kết thúc Act khi XOSC không cho (giây mô phỏng).
 END_AFTER_S = 60
 KILL_GRACE_S = 10
-# While a scenario runs, log its elapsed time and last output line this often (shows where it is stuck).
+# Khi kịch bản đang chạy, cứ chừng này lại log thời gian đã chạy và dòng output cuối (cho thấy đang kẹt ở đâu).
 PROGRESS_EVERY_S = 30
-# ScenarioRunner prints this when it is done; after an exception its watchdog thread can keep the process alive.
+# ScenarioRunner in dòng này khi xong; sau một exception, watchdog thread của nó có thể giữ tiến trình sống.
 EXIT_MARKER = "No more scenarios .... Exiting"
 EXIT_GRACE_S = 15
 POLL_S = 5
-# With a cancel event the wait loop wakes this often, so run.cancel stops ScenarioRunner within about a second.
+# Khi có cancel event, vòng chờ thức dậy theo chu kỳ này, để run.cancel dừng ScenarioRunner trong khoảng một giây.
 CANCEL_POLL_S = 0.5
 LOG_TAIL_CHARS = 3000
 CLEANUP_TIMEOUT_S = 20
-# Trace recorder (TRACE_CODE): samples per simulated second, and how long it may take to notice the ego is gone
-# and write trace.json on its own after ScenarioRunner exits before it gets SIGTERM.
+# Trace recorder (TRACE_CODE): số mẫu mỗi giây mô phỏng, và thời gian nó được phép dùng để tự nhận ra ego đã mất và
+# ghi trace.json sau khi ScenarioRunner thoát, trước khi bị SIGTERM.
 TRACE_HZ = 100
 TRACE_SELF_EXIT_S = 3
 TRACE_FILE = "trace.json"
-# Contacts with road/ground meshes or sub-threshold physics solver jitter are not vehicle/obstacle collisions.
+# Tiếp xúc với mesh mặt đường/mặt đất, hoặc rung của physics solver dưới ngưỡng, không phải va chạm với xe/vật cản.
 IGNORED_COLLISION_TYPES = frozenset({"static.road", "static.ground", "static.roadline"})
 MIN_COLLISION_IMPULSE = 5.0
 
-# Runs in the runner Python while a scenario plays: keeps the CARLA window camera on the ego ("hero" / "Ego"),
-# and pulls back to frame both vehicles when another actor comes within 30 m. Exits when the ego is gone.
-# The camera stays low (a few metres above the ego's road, looking almost level): from higher up it ended above
-# the ceiling in tunnels and showed nothing.
+# Chạy trong Python của runner khi kịch bản đang chạy: giữ camera cửa sổ CARLA theo ego ("hero" / "Ego"), và lùi ra
+# để thấy cả hai xe khi có actor khác tới gần trong 30 m. Thoát khi ego không còn.
+# Camera đặt thấp (cao hơn mặt đường của ego vài mét, nhìn gần như ngang): đặt cao hơn thì trong hầm camera nằm trên
+# trần và không thấy gì.
 CAMERA_CODE = r"""
 import math, sys, time
 import carla
@@ -129,10 +129,10 @@ while time.time() < deadline:
     time.sleep(0.02)
 """
 
-# Runs in the runner Python before every test case and validation: a cancelled or timed-out case (or a crashed
-# ScenarioRunner) can leave the world in synchronous mode, where nothing moves until some client ticks, and leave its
-# vehicles, walkers and sensors on the map. The traffic manager is not touched: it lives in the ScenarioRunner process
-# and goes away with it (a new one is created by the next run), so asking for it here would only start a new one.
+# Chạy trong Python của runner trước mỗi test case và mỗi lần kiểm tra. Một case bị huỷ hoặc quá giờ (hoặc
+# ScenarioRunner bị crash) có thể để world ở sync mode, khi đó không gì chuyển động cho tới khi có client tick, và để
+# lại xe, người đi bộ, sensor trên map. Không động vào traffic manager: nó sống trong tiến trình ScenarioRunner và mất
+# theo tiến trình đó (lần chạy sau tạo cái mới), nên hỏi tới nó ở đây chỉ làm khởi động thêm một cái mới.
 CLEANUP_CODE = r"""
 import sys
 import carla
@@ -156,16 +156,16 @@ if left:
 print(f"removed={len(left)} was_sync={was_sync}")
 """
 
-# Runs in the runner Python next to ScenarioRunner during a test run and writes trace.v1 (docs/07-bridge-va-chay-kich-ban.md)
-# to argv[3]: waits for the ego (role_name hero / ego), samples every vehicle and walker on world.on_tick every
-# round(1 / (hz * fixed_delta)) ticks, records ego collisions with its own sensor.other.collision, and writes the file
-# when the ego disappears (ScenarioRunner cleans up) or on SIGTERM (the Bridge stops it), then exits.
-# Approximations in the summary (positions are actor origins, not bounding-box centres):
-# - min_distance_m: centre distance minus half of both lengths, floored at 0.
-# - min_ttc_s: actors ahead of the ego (along its heading) within 2.5 m laterally, gap (longitudinal distance minus
-#   half lengths) divided by the closing speed along the ego heading; only while closing faster than 0.1 m/s.
-# Actor positions come from the tick's WorldSnapshot (no RPC inside the callback); new actors are found by the main
-# loop. Samples hold `lock`, which the main loop also takes to add actors and to write the file.
+# Chạy trong Python của runner, song song với ScenarioRunner trong test run, và ghi trace.v1
+# (docs/07-bridge-va-chay-kich-ban.md) vào argv[3]. Script chờ ego (role_name hero / ego), lấy mẫu mọi xe và người đi
+# bộ trong world.on_tick cứ mỗi round(1 / (hz * fixed_delta)) tick, ghi các va chạm của ego bằng sensor.other.collision
+# riêng, rồi ghi file khi ego biến mất (ScenarioRunner dọn dẹp) hoặc khi nhận SIGTERM (Bridge dừng nó), sau đó thoát.
+# Các giá trị xấp xỉ trong summary (vị trí là gốc của actor, không phải tâm bounding box):
+# - min_distance_m: khoảng cách tâm trừ nửa chiều dài của cả hai, nhỏ nhất là 0.
+# - min_ttc_s: với actor phía trước ego (theo hướng của ego) và lệch ngang trong 2.5 m, lấy khoảng hở (khoảng cách
+#   dọc trừ nửa chiều dài) chia cho tốc độ tiếp cận dọc hướng ego; chỉ tính khi tiếp cận nhanh hơn 0.1 m/s.
+# Vị trí actor lấy từ WorldSnapshot của tick (không gọi RPC trong callback); vòng chính tìm actor mới. Lấy mẫu giữ
+# `lock`, vòng chính cũng lấy lock này để thêm actor và ghi file.
 TRACE_CODE = r"""
 import json, math, os, signal, sys, threading, time
 import carla
@@ -330,7 +330,7 @@ finally:
 
 
 class CaseFailed(Exception):
-    """A test case could not be run: reported as job.failed with this error code."""
+    """Không chạy được test case: báo về dạng job.failed với mã lỗi này."""
 
     def __init__(self, code: str, message: str = "") -> None:
         super().__init__(message or code)
@@ -345,11 +345,11 @@ class Outcome:
     metrics: dict
 
 
-# ---------------------------------------------------------------- environment
+# ---------------------------------------------------------------- môi trường
 
 
 def runner_problems(cfg: BridgeConfig) -> list[str]:
-    """What is missing to run scenarios (empty list = ready). CARLA itself is checked per test case."""
+    """Những gì còn thiếu để chạy kịch bản (danh sách rỗng = sẵn sàng). Bản thân CARLA được kiểm tra theo từng test case."""
     problems = []
     if not cfg.runner_python:
         problems.append("Chưa cài môi trường chạy test: chạy `scenario-forge-bridge setup-runner`")
@@ -367,8 +367,10 @@ def runner_problems(cfg: BridgeConfig) -> list[str]:
 
 
 def match_runtime(cfg: BridgeConfig, actual: str | None, log: Log | None = None) -> str | None:
-    """The CARLA server runs `actual`: points cfg at the runner set up for that version (one machine may have both
-    0.9.15 and 0.9.16). Returns a message when that version has no runner (None = fine or unknown)."""
+    """CARLA server đang chạy bản `actual`: trỏ cfg vào runner đã cài cho bản đó (một máy có thể có cả 0.9.15 và 0.9.16).
+
+    Trả về message khi bản đó chưa có runner (None = ổn hoặc không xác định).
+    """
     if not actual or not cfg.carla_version or actual == cfg.carla_version:
         return None
     installed = runtime.installed_runner(actual)
@@ -391,7 +393,7 @@ def match_runtime(cfg: BridgeConfig, actual: str | None, log: Log | None = None)
 
 
 def version_mismatch(cfg: BridgeConfig, log: Log | None = None) -> str | None:
-    """Switches to the runner of the running CARLA server's version; message when there is none (None = fine or unknown)."""
+    """Chuyển sang runner của phiên bản CARLA server đang chạy. Trả về message khi không có (None = ổn hoặc không xác định)."""
     if not cfg.carla_version or not cfg.runner_python:
         return None
     actual = runtime.server_version(cfg.runner_python, cfg.carla_host, cfg.carla_port, cfg.carla_root or None)
@@ -400,15 +402,15 @@ def version_mismatch(cfg: BridgeConfig, log: Log | None = None) -> str | None:
 
 def child_env(cfg: BridgeConfig) -> dict[str, str]:
     env = runtime.runner_env(cfg.carla_root or None, cfg.runner_root)
-    # ScenarioRunner imports pkg_resources / distutils: their DeprecationWarnings were the only lines in the log of a
-    # crashed run and read like the cause. They are noise.
+    # ScenarioRunner import pkg_resources / distutils: DeprecationWarning của chúng từng là những dòng duy nhất trong log
+    # của một lần chạy bị crash, trông như nguyên nhân. Thực ra chỉ là nhiễu.
     env["PYTHONWARNINGS"] = "ignore::DeprecationWarning"
     return env
 
 
-# Repeated reachability checks go through the CARLA client (RPC handshake, then a clean disconnect): CARLA 0.9.15 under
-# systemd crashed ("close: Bad file descriptor", Signal 11) within a minute of the Bridge's bare TCP connect-and-close
-# probes, and ran for minutes without them.
+# Các lần kiểm tra kết nối lặp lại đi qua CARLA client (RPC handshake, rồi ngắt kết nối gọn): CARLA 0.9.15 chạy dưới
+# systemd bị crash ("close: Bad file descriptor", Signal 11) trong vòng một phút khi Bridge probe bằng TCP mở rồi đóng
+# trần, và chạy được nhiều phút khi không có các probe đó.
 RPC_PROBE_CODE = r"""
 import sys
 import carla
@@ -420,7 +422,7 @@ RPC_PROBE_TIMEOUT_S = 10
 
 
 def probe_carla_rpc(cfg: BridgeConfig) -> CarlaProbe:
-    """Blocking. CARLA reachability through the runner's `carla` client; the TCP probe until the runner is set up."""
+    """Chặn. Kiểm tra kết nối CARLA qua `carla` client của runner; dùng probe TCP cho tới khi cài runner."""
     if not cfg.runner_python or not Path(cfg.runner_python).is_file():
         return probe_carla(cfg.carla_host, cfg.carla_port)
     try:
@@ -437,33 +439,34 @@ def probe_carla_rpc(cfg: BridgeConfig) -> CarlaProbe:
     return CarlaProbe(cfg.carla_host, cfg.carla_port, False, (lines[-1] if lines else f"exit {done.returncode}")[:300])
 
 
-# ---------------------------------------------------------------- XOSC and results
+# ---------------------------------------------------------------- XOSC và kết quả
 
 
 def prepare_xosc(xosc: str, names: tuple[str, ...] = CRITERIA, ads: str = NO_BRAIN) -> str:
-    """Makes a Scenario Forge XOSC end and get judged under ScenarioRunner v0.9.16:
+    """Sửa XOSC của Scenario Forge để kịch bản kết thúc và được chấm điểm dưới ScenarioRunner v0.9.16:
 
-    - ScenarioRunner ignores the Storyboard StopTrigger except its criteria_* conditions (open_scenario.py:581);
-      only an Act StopTrigger ends the scenario (open_scenario.py:492). Every Act without one gets the
-      Storyboard's SimulationTimeCondition (else END_AFTER_S), otherwise a maneuver that never completes
-      runs until the Bridge timeout. An Act also ends once its maneuvers are done, so each gets an event at its
-      stop time that holds it open until then.
-    - An Init RoutingAction keeps ScenarioRunner's init behavior RUNNING until the actor reaches the last waypoint,
-      and the scenario cannot end before that (the "behavior" Parallel is SUCCESS_ON_ALL, open_scenario.py:513).
-      Such routes move into the first Act as an event starting at once, so the Act StopTrigger cancels them.
-    - ScenarioRunner reads RelativeTargetLane as lane changes from the actor's own lane (> 0 = left) and ignores
-      entityRef (openscenario_parser.py:1383); "0" divides by zero. A "0" becomes ±1 toward the referenced entity.
-    - criteria_<Name> conditions go into the Storyboard StopTrigger: without any, every run "passes".
-    - `ads` other than NO_BRAIN: the ego gets that controller in the Init instead of any it had (ADS_CONTROLLERS).
-      Its Act's hold event then starts after the Act's time limit, so no SpeedAction ever drives that ego.
-    - ScenarioRunner builds those criteria for its ego vehicles only, and an ego is a Vehicle whose Property
-      `type` is `ego_vehicle` (openscenario_configuration.py). With none, it prints "Nothing to analyze" and
-      writes no report: the vehicle playing the hero (role_name hero, or named Ego) is marked as the ego.
+    - ScenarioRunner bỏ qua StopTrigger của Storyboard, trừ các điều kiện criteria_* (open_scenario.py:581).
+      Chỉ StopTrigger của Act mới kết thúc kịch bản (open_scenario.py:492). Mỗi Act chưa có thì nhận
+      SimulationTimeCondition của Storyboard (nếu không có thì END_AFTER_S). Nếu không, một maneuver không bao giờ
+      xong sẽ chạy tới timeout của Bridge. Act cũng kết thúc khi các maneuver của nó xong, nên mỗi Act được thêm một
+      event tại thời điểm dừng để giữ Act mở tới lúc đó.
+    - RoutingAction trong Init giữ init behavior của ScenarioRunner ở RUNNING tới khi actor tới waypoint cuối, và kịch
+      bản không thể kết thúc trước đó (Parallel "behavior" là SUCCESS_ON_ALL, open_scenario.py:513). Các route này
+      được chuyển vào Act đầu tiên thành một event bắt đầu ngay, để StopTrigger của Act huỷ được chúng.
+    - ScenarioRunner hiểu RelativeTargetLane là số lần đổi làn tính từ làn của chính actor (> 0 = trái) và bỏ qua
+      entityRef (openscenario_parser.py:1383); "0" gây chia cho 0. Giá trị "0" được đổi thành ±1 về phía entity được
+      tham chiếu.
+    - Các điều kiện criteria_<Name> được đưa vào StopTrigger của Storyboard: thiếu chúng thì mọi lần chạy đều "pass".
+    - `ads` khác NO_BRAIN: ego nhận controller đó trong Init, thay cho controller cũ (ADS_CONTROLLERS). Event giữ Act
+      khi đó bắt đầu sau giới hạn thời gian của Act, nên không SpeedAction nào điều khiển ego đó.
+    - ScenarioRunner chỉ tạo các criteria đó cho xe ego, và ego là một Vehicle có Property `type` là `ego_vehicle`
+      (openscenario_configuration.py). Không có ego thì nó in "Nothing to analyze" và không ghi báo cáo: xe đóng vai
+      hero (role_name hero, hoặc tên Ego) được đánh dấu là ego.
     """
     root = ET.fromstring(xosc)
     header = root.find("FileHeader")
     if header is not None and header.get("description"):
-        # ScenarioRunner names its JSON report after FileHeader.description: long UTF-8 titles hit Errno 36 on Linux.
+        # ScenarioRunner đặt tên báo cáo JSON theo FileHeader.description: tiêu đề UTF-8 dài gặp Errno 36 trên Linux.
         header.set("description", "ScenarioForge")
     _, incident_start_s = incident_facts(xosc)
     _ensure_ego(root)
@@ -478,7 +481,7 @@ def prepare_xosc(xosc: str, names: tuple[str, ...] = CRITERIA, ads: str = NO_BRA
     trigger = storyboard.find("StopTrigger")
     if trigger is None:
         trigger = ET.SubElement(storyboard, "StopTrigger")
-    end_after = next((item.get("value") for item in trigger.iter("SimulationTimeCondition") if item.get("value")), None) or str(END_AFTER_S)
+    end_after = _time_limit(trigger) or str(END_AFTER_S)
 
     _fix_lane_changes(storyboard)
     _assign_ads(root, storyboard, ads, ads_start)
@@ -496,10 +499,8 @@ def prepare_xosc(xosc: str, names: tuple[str, ...] = CRITERIA, ads: str = NO_BRA
 
     for act in storyboard.iter("Act"):
         if act.find("StopTrigger") is None:
-            # OpenSCENARIO 1.0: Act = ManeuverGroup+, StartTrigger, StopTrigger? (StopTrigger comes last).
-            cond = ET.SubElement(ET.SubElement(ET.SubElement(act, "StopTrigger"), "ConditionGroup"), "Condition",
-                                 {"name": "ActEndAfterTime", "delay": "0", "conditionEdge": "rising"})
-            ET.SubElement(ET.SubElement(cond, "ByValueCondition"), "SimulationTimeCondition", {"value": end_after, "rule": "greaterThan"})
+            # OpenSCENARIO 1.0: Act = ManeuverGroup+, StartTrigger, StopTrigger? (StopTrigger đứng cuối).
+            _time_condition(ET.SubElement(act, "StopTrigger"), "ActEndAfterTime", end_after)
         _stop_on_ego_collision(root, act)
         _guard_stand_still(act, ads, incident_start_s)
         _hold_until_stop(root, act)
@@ -519,11 +520,48 @@ def prepare_xosc(xosc: str, names: tuple[str, ...] = CRITERIA, ads: str = NO_BRA
     return '<?xml version="1.0" encoding="utf-8"?>\n' + ET.tostring(root, encoding="unicode") + "\n"
 
 
+def _is_ego(item: ET.Element) -> bool:
+    return any(prop.get("name") == "type" and prop.get("value") == "ego_vehicle" for prop in item.iter("Property"))
+
+
+def _ego_name(root: ET.Element) -> str | None:
+    """Tên ScenarioObject đầu tiên được đánh dấu là ego (Property `type` = `ego_vehicle`)."""
+    return next((item.get("name") for item in root.findall("Entities/ScenarioObject") if _is_ego(item)), None)
+
+
+def _time_limit(trigger: ET.Element | None) -> str | None:
+    """Giá trị của SimulationTimeCondition đầu tiên có value trong `trigger`."""
+    if trigger is None:
+        return None
+    return next((item.get("value") for item in trigger.iter("SimulationTimeCondition") if item.get("value")), None)
+
+
+def _time_condition(parent: ET.Element, name: str, value: str) -> None:
+    """Thêm vào `parent` một ConditionGroup với điều kiện SimulationTime > `value`."""
+    condition = ET.SubElement(ET.SubElement(parent, "ConditionGroup"), "Condition",
+                              {"name": name, "delay": "0", "conditionEdge": "rising"})
+    ET.SubElement(ET.SubElement(condition, "ByValueCondition"), "SimulationTimeCondition", {"value": value, "rule": "greaterThan"})
+
+
+def _event_group(group_attrs: dict[str, str], entity: str, maneuver: str, event_attrs: dict[str, str]) -> tuple[ET.Element, ET.Element]:
+    """ManeuverGroup của `entity` với một Maneuver và một Event. Trả về (group, event)."""
+    group = ET.Element("ManeuverGroup", group_attrs)
+    ET.SubElement(ET.SubElement(group, "Actors", {"selectTriggeringEntities": "false"}), "EntityRef", {"entityRef": entity})
+    event = ET.SubElement(ET.SubElement(group, "Maneuver", {"name": maneuver}), "Event", event_attrs)
+    return group, event
+
+
+def _speed_action(event: ET.Element, name: str, value: str) -> None:
+    """Thêm vào `event` một Action đặt ngay tốc độ `value` (SpeedAction dạng step)."""
+    speed = ET.SubElement(ET.SubElement(ET.SubElement(ET.SubElement(event, "Action", {"name": name}),
+                                                      "PrivateAction"), "LongitudinalAction"), "SpeedAction")
+    ET.SubElement(speed, "SpeedActionDynamics", {"dynamicsShape": "step", "value": "0", "dynamicsDimension": "time"})
+    ET.SubElement(ET.SubElement(speed, "SpeedActionTarget"), "AbsoluteTargetSpeed", {"value": value})
+
+
 def _stop_on_ego_collision(root: ET.Element, act: ET.Element) -> None:
-    """Give saved and imported XOSC the same collision end condition as newly generated scenarios."""
-    ego = next((item.get("name") for item in root.findall("Entities/ScenarioObject")
-                if any(prop.get("name") == "type" and prop.get("value") == "ego_vehicle"
-                       for prop in item.iter("Property"))), None)
+    """Cho XOSC đã lưu và XOSC import cùng điều kiện kết thúc khi va chạm như kịch bản mới sinh."""
+    ego = _ego_name(root)
     stop = act.find("StopTrigger")
     if ego is None or stop is None:
         return
@@ -542,8 +580,11 @@ def _stop_on_ego_collision(root: ET.Element, act: ET.Element) -> None:
 
 
 def _guard_stand_still(act: ET.Element, ads: str, incident_start_s: float | None) -> None:
-    """StandStillCondition is for an ADS that braked to a stop after the hazard started. Never end a no-brain baseline
-    run on standstill, and gate ADS standstill on SimulationTime > incident_start_s."""
+    """StandStillCondition dành cho ADS đã phanh tới dừng sau khi tình huống nguy hiểm bắt đầu.
+
+    Không bao giờ kết thúc lần chạy baseline no-brain vì đứng yên. Với ADS, chỉ tính đứng yên khi
+    SimulationTime > incident_start_s.
+    """
     stop = act.find("StopTrigger")
     if stop is None:
         return
@@ -562,11 +603,11 @@ def _guard_stand_still(act: ET.Element, ads: str, incident_start_s: float | None
 
 
 def _hold_until_stop(root: ET.Element, act: ET.Element) -> None:
-    """ScenarioRunner ends an Act once its maneuver groups are done, before the Act StopTrigger: a cut-in stopped
-    as soon as the motorcycle changed lanes. A group whose event starts at the stop time keeps the Act running;
-    its action re-sets the ego's initial speed (no effect)."""
-    stop = act.find("StopTrigger")
-    seconds = next((item.get("value") for item in stop.iter("SimulationTimeCondition") if item.get("value")), None) if stop is not None else None
+    """ScenarioRunner kết thúc Act khi các maneuver group của nó xong, trước StopTrigger của Act: một cut-in từng dừng
+    ngay khi xe máy đổi làn xong. Một group có event bắt đầu tại thời điểm dừng sẽ giữ Act chạy tiếp; action của nó
+    đặt lại tốc độ ban đầu của ego (không có tác dụng gì).
+    """
+    seconds = _time_limit(act.find("StopTrigger"))
     if seconds is None or any(event.get("name") == "HoldUntilEnd" for event in act.iter("Event")):
         return
     names = [item.get("name", "") for item in root.findall("Entities/ScenarioObject")]
@@ -575,31 +616,23 @@ def _hold_until_stop(root: ET.Element, act: ET.Element) -> None:
         return
     speed = next((node.get("value") for private in root.findall("Storyboard/Init/Actions/Private")
                   if private.get("entityRef") == ego for node in private.iter("AbsoluteTargetSpeed")), "0")
-    group = ET.Element("ManeuverGroup", {"name": "Timeline", "maximumExecutionCount": "1"})
-    ET.SubElement(ET.SubElement(group, "Actors", {"selectTriggeringEntities": "false"}), "EntityRef", {"entityRef": ego})
-    event = ET.SubElement(ET.SubElement(group, "Maneuver", {"name": "HoldUntilEnd"}), "Event",
-                          {"name": "HoldUntilEnd", "priority": "parallel"})
-    speed_action = ET.SubElement(ET.SubElement(ET.SubElement(ET.SubElement(event, "Action", {"name": "KeepEgoSpeed"}),
-                                                             "PrivateAction"), "LongitudinalAction"), "SpeedAction")
-    ET.SubElement(speed_action, "SpeedActionDynamics", {"dynamicsShape": "step", "value": "0", "dynamicsDimension": "time"})
-    ET.SubElement(ET.SubElement(speed_action, "SpeedActionTarget"), "AbsoluteTargetSpeed", {"value": speed})
-    start = ET.SubElement(ET.SubElement(ET.SubElement(event, "StartTrigger"), "ConditionGroup"), "Condition",
-                          {"name": "ScenarioEnd", "delay": "0", "conditionEdge": "rising"})
-    ET.SubElement(ET.SubElement(start, "ByValueCondition"), "SimulationTimeCondition", {"value": seconds, "rule": "greaterThan"})
-    # ManeuverGroups come before the Act's StartTrigger.
+    group, event = _event_group({"name": "Timeline", "maximumExecutionCount": "1"}, ego, "HoldUntilEnd",
+                                {"name": "HoldUntilEnd", "priority": "parallel"})
+    _speed_action(event, "KeepEgoSpeed", speed)
+    _time_condition(ET.SubElement(event, "StartTrigger"), "ScenarioEnd", seconds)
+    # Các ManeuverGroup đứng trước StartTrigger của Act.
     children = list(act)
     position = next((index for index, child in enumerate(children) if child.tag == "StartTrigger"), len(children))
     act.insert(position, group)
 
 
-# With an ADS, the event that holds an Act open starts this long after the Act's time limit: the StopTrigger ends the
-# Act first, so its KeepEgoSpeed never acts on the ADS's ego.
+# Khi có ADS, event giữ Act mở bắt đầu muộn chừng này sau giới hạn thời gian của Act: StopTrigger kết thúc Act trước,
+# nên KeepEgoSpeed của nó không bao giờ tác động lên ego do ADS lái.
 HOLD_AFTER_STOP_S = 1.0
 
 
 def _hold_after_stop(act: ET.Element) -> None:
-    stop = act.find("StopTrigger")
-    limit = next((item.get("value") for item in stop.iter("SimulationTimeCondition") if item.get("value")), None) if stop is not None else None
+    limit = _time_limit(act.find("StopTrigger"))
     if limit is None:
         return
     for event in act.iter("Event"):
@@ -610,8 +643,7 @@ def _hold_after_stop(act: ET.Element) -> None:
 
 def _ensure_ego(root: ET.Element) -> None:
     objects = root.findall("Entities/ScenarioObject")
-    if any(prop.get("name") == "type" and prop.get("value") == "ego_vehicle"
-           for item in objects for prop in item.iter("Property")):
+    if any(_is_ego(item) for item in objects):
         return
 
     def is_hero(item: ET.Element) -> bool:
@@ -634,18 +666,19 @@ def _ensure_ego(root: ET.Element) -> None:
 
 
 def _assign_ads(root: ET.Element, storyboard: ET.Element, ads: str, ads_start: dict | None = None) -> None:
-    """Hand the ego to the ADS controller (NO_BRAIN: NO_BRAIN_CONTROLLER): a ControllerAction in its Init
-    (ScenarioRunner reads it there), replacing any controller the XOSC assigned. In a run from standstill the ADS
-    runs inside ADS_GATE_MODULE, which starts the timeline at the gate; it gets going at 2 m/s² at most unless its
-    own arguments say otherwise."""
+    """Giao ego cho controller ADS (NO_BRAIN: NO_BRAIN_CONTROLLER).
+
+    Thêm một ControllerAction trong Init của ego (ScenarioRunner đọc ở đó), thay cho mọi controller XOSC đã gắn. Trong
+    lần chạy từ đứng yên, ADS chạy bên trong ADS_GATE_MODULE, module này bắt đầu timeline tại gate; ADS tăng tốc tối
+    đa 2 m/s², trừ khi tham số riêng của nó nói khác.
+    """
     if ads != NO_BRAIN and ads not in ADS_CONTROLLERS:
         raise CaseFailed("UNKNOWN_ADS", f"Không có ADS '{ads}'. Chọn một trong: {', '.join(ADS_CHOICES)}")
-    ego = next((item.get("name") for item in root.findall("Entities/ScenarioObject")
-                if any(prop.get("name") == "type" and prop.get("value") == "ego_vehicle" for prop in item.iter("Property"))), None)
+    ego = _ego_name(root)
     actions = storyboard.find("Init/Actions")
     if ego is None or actions is None:
         if ads == NO_BRAIN:
-            return  # nothing to drive: ScenarioRunner plays the file as it is
+            return  # không có gì để lái: ScenarioRunner chạy file như cũ
         raise CaseFailed("INVALID_XOSC", "XOSC không có xe ego hoặc Init để gắn ADS")
     private = next((item for item in actions.findall("Private") if item.get("entityRef") == ego), None)
     if private is None:
@@ -664,13 +697,13 @@ def _assign_ads(root: ET.Element, storyboard: ET.Element, ads: str, ads_start: d
 
 
 def _controller_action(name: str, properties: dict[str, str]) -> ET.Element:
-    """A PrivateAction assigning a ScenarioRunner controller (module and its arguments)."""
+    """Một PrivateAction gắn controller của ScenarioRunner (module và các tham số)."""
     control = ET.Element("ControllerAction")
     controller = ET.SubElement(ET.SubElement(control, "AssignControllerAction"), "Controller", {"name": name})
     listed = ET.SubElement(controller, "Properties")
     for key, value in properties.items():
         ET.SubElement(listed, "Property", {"name": key, "value": value})
-    # ScenarioRunner iterates this element unconditionally (openscenario_parser.get_controller): it must be present.
+    # ScenarioRunner luôn duyệt phần tử này (openscenario_parser.get_controller): bắt buộc phải có.
     override = ET.SubElement(control, "OverrideControllerValueAction")
     for tag in ("Throttle", "Brake", "Clutch", "ParkingBrake", "SteeringWheel"):
         ET.SubElement(override, tag, {"value": "0", "active": "false"})
@@ -681,16 +714,17 @@ def _controller_action(name: str, properties: dict[str, str]) -> ET.Element:
 
 
 def _drive_actors_exactly(root: ET.Element, storyboard: ET.Element, ads_start: dict | None = None) -> None:
-    """Every vehicle but the ego, unless the XOSC gives it a controller, drives with NO_BRAIN_CONTROLLER: at exactly
-    its speeds, slowing down at the strongest rate its SpeedActions give (linear over a time: the drop / that time).
-    ScenarioRunner itself sets a new target speed at once and leaves the rate to the controller. In a run from
-    standstill each vehicle of ads_start keeps pace with the ego until the gate (sync_* arguments)."""
+    """Mọi xe trừ ego, nếu XOSC chưa gắn controller, sẽ chạy bằng NO_BRAIN_CONTROLLER.
+
+    Xe chạy đúng tốc độ của nó, giảm tốc theo mức mạnh nhất mà các SpeedAction cho (tuyến tính theo thời gian: mức
+    giảm / thời gian đó). Bản thân ScenarioRunner đặt target speed mới ngay lập tức và để controller lo mức thay đổi.
+    Trong lần chạy từ đứng yên, mỗi xe trong ads_start chạy theo nhịp ego tới gate (tham số sync_*).
+    """
     pace = (ads_start or {}).get("actors") or {}
     actions = storyboard.find("Init/Actions")
     if actions is None:
         return
-    egos = {item.get("name") for item in root.findall("Entities/ScenarioObject")
-            if any(prop.get("name") == "type" and prop.get("value") == "ego_vehicle" for prop in item.iter("Property"))}
+    egos = {item.get("name") for item in root.findall("Entities/ScenarioObject") if _is_ego(item)}
     for item in root.findall("Entities/ScenarioObject"):
         name = item.get("name")
         if item.find("Vehicle") is None or name in egos:
@@ -731,8 +765,10 @@ def _text(value: float) -> str:
 
 
 def parse_ads_start(xosc: str) -> dict | None:
-    """The XOSC's sf_ads (agent app.scenario.ads: standing start, gate, pace of every vehicle); None in older files
-    and when the lanes behind were too short for it."""
+    """sf_ads của XOSC (agent app.scenario.ads: điểm xuất phát đứng yên, gate, nhịp của từng xe).
+
+    None với file cũ, và khi làn phía sau quá ngắn.
+    """
     try:
         root = ET.fromstring(xosc)
     except ET.ParseError:
@@ -747,14 +783,14 @@ def parse_ads_start(xosc: str) -> dict | None:
 
 
 def _world_position(parent: ET.Element, pose: dict | list) -> None:
-    """CARLA world coordinates as an OpenSCENARIO WorldPosition (right-handed: y and the heading negated)."""
+    """Toạ độ world của CARLA dưới dạng WorldPosition của OpenSCENARIO (hệ tay phải: đổi dấu y và heading)."""
     x, y, z, yaw = (pose["x"], pose["y"], pose.get("z", 0.0), pose.get("yaw", 0.0)) if isinstance(pose, dict) else (*pose[:3], 0.0)
     ET.SubElement(parent, "WorldPosition", {"x": _text(x), "y": _text(-y), "z": _text(z),
                                             "h": _text(-math.radians(yaw)), "p": "0", "r": "0"})
 
 
 def _route(points: list) -> ET.Element:
-    """A PrivateAction driving along `points` (the Init's routes move into the first Act, see prepare_xosc)."""
+    """Một PrivateAction chạy dọc `points` (các route trong Init được chuyển vào Act đầu tiên, xem prepare_xosc)."""
     action = ET.Element("PrivateAction")
     route = ET.SubElement(ET.SubElement(ET.SubElement(action, "RoutingAction"), "AssignRouteAction"), "Route",
                           {"name": "ScenarioForgeRoute", "closed": "false"})
@@ -764,12 +800,14 @@ def _route(points: list) -> ET.Element:
 
 
 def _start_standing(root: ET.Element, storyboard: ET.Element, ads_start: dict) -> None:
-    """A run from standstill: the ego stands at its start, a run-up back from the gate, with its route and the prompt's
-    speed as the speed to drive (set once the scenario runs: in the Init ScenarioRunner would give it that speed at
-    once); every vehicle keeping pace with it starts as far back in proportion, with its route."""
+    """Lần chạy từ đứng yên: ego đứng ở điểm xuất phát, lùi về sau gate một đoạn chạy đà, có route và lấy tốc độ của
+    prompt làm tốc độ cần chạy.
+
+    Tốc độ này được đặt khi kịch bản đã chạy: nếu đặt trong Init thì ScenarioRunner sẽ cho ego tốc độ đó ngay lập tức.
+    Mọi xe chạy theo nhịp ego xuất phát lùi về sau theo cùng tỉ lệ, kèm route của nó.
+    """
     actions = storyboard.find("Init/Actions")
-    ego = next((item.get("name") for item in root.findall("Entities/ScenarioObject")
-                if any(prop.get("name") == "type" and prop.get("value") == "ego_vehicle" for prop in item.iter("Property"))), None)
+    ego = _ego_name(root)
     if actions is None or ego is None:
         return
     starts = {ego: (ads_start["ego"], ads_start["route"])}
@@ -790,26 +828,21 @@ def _start_standing(root: ET.Element, storyboard: ET.Element, ads_start: dict) -
     act = next(storyboard.iter("Act"), None)
     if act is None:
         return
-    group = ET.Element("ManeuverGroup", {"name": "AdsSetSpeed", "maximumExecutionCount": "1"})
-    ET.SubElement(ET.SubElement(group, "Actors", {"selectTriggeringEntities": "false"}), "EntityRef", {"entityRef": ego})
-    event = ET.SubElement(ET.SubElement(group, "Maneuver", {"name": "AdsSetSpeedManeuver"}), "Event",
-                          {"name": "AdsSetSpeedEvent", "priority": "parallel"})
-    speed = ET.SubElement(ET.SubElement(ET.SubElement(ET.SubElement(event, "Action", {"name": "AdsSetSpeed"}),
-                                                      "PrivateAction"), "LongitudinalAction"), "SpeedAction")
-    ET.SubElement(speed, "SpeedActionDynamics", {"dynamicsShape": "step", "value": "0", "dynamicsDimension": "time"})
-    ET.SubElement(ET.SubElement(speed, "SpeedActionTarget"), "AbsoluteTargetSpeed", {"value": _text(ads_start["speed_mps"])})
-    condition = ET.SubElement(ET.SubElement(ET.SubElement(event, "StartTrigger"), "ConditionGroup"), "Condition",
-                              {"name": "AdsSetSpeedStart", "delay": "0", "conditionEdge": "rising"})
-    ET.SubElement(ET.SubElement(condition, "ByValueCondition"), "SimulationTimeCondition", {"value": "0", "rule": "greaterThan"})
+    group, event = _event_group({"name": "AdsSetSpeed", "maximumExecutionCount": "1"}, ego, "AdsSetSpeedManeuver",
+                                {"name": "AdsSetSpeedEvent", "priority": "parallel"})
+    _speed_action(event, "AdsSetSpeed", _text(ads_start["speed_mps"]))
+    _time_condition(ET.SubElement(event, "StartTrigger"), "AdsSetSpeedStart", "0")
     act.insert(0, group)
 
 
 def _play_from_gate(act: ET.Element, ads_start: dict) -> None:
-    """A run from standstill plays the scenario's timeline from when the ego passes the gate: every time condition
-    t > 0 of the Act (its events, its end, the event holding it open) becomes ADS_ELAPSED > t - gate_time. The Act
-    also ends ADS_GATE_GRACE_S past twice the run-up time when the ego never gets there (an invalid run). It never
-    ends on the ego standing still: it stands at the start, and ScenarioRunner AND-s conditions as "each was true
-    once", so no condition can keep that standstill out."""
+    """Lần chạy từ đứng yên phát timeline của kịch bản tính từ lúc ego qua gate.
+
+    Mọi điều kiện thời gian t > 0 của Act (các event, điểm kết thúc, event giữ Act mở) thành ADS_ELAPSED > t - gate_time.
+    Act cũng kết thúc sau hai lần thời gian chạy đà cộng ADS_GATE_GRACE_S nếu ego không tới được gate (lần chạy không
+    hợp lệ). Act không bao giờ kết thúc vì ego đứng yên: ego đứng yên ở điểm xuất phát, và ScenarioRunner AND các
+    điều kiện theo nghĩa "mỗi điều kiện đã đúng một lần", nên không điều kiện nào loại được lúc đứng yên đó.
+    """
     gate_time = float(ads_start.get("gate_time_s") or 0.0)
     for condition in act.iter("Condition"):
         by_value = condition.find("ByValueCondition")
@@ -830,14 +863,11 @@ def _play_from_gate(act: ET.Element, ads_start: dict) -> None:
     after_gate = max((_number(item.get("value")) for item in stop.iter("ParameterCondition")
                       if item.get("parameterRef") == ADS_ELAPSED), default=0.0)
     limit = 2 * run_up / max(float(ads_start["speed_mps"]), 0.1) + ADS_GATE_GRACE_S + after_gate
-    condition = ET.SubElement(ET.SubElement(stop, "ConditionGroup"), "Condition",
-                              {"name": "AdsNeverAtGate", "delay": "0", "conditionEdge": "rising"})
-    ET.SubElement(ET.SubElement(condition, "ByValueCondition"), "SimulationTimeCondition",
-                  {"value": _text(limit), "rule": "greaterThan"})
+    _time_condition(stop, "AdsNeverAtGate", _text(limit))
 
 
 def _start_poses(storyboard: ET.Element) -> dict[str, tuple[float, float, float]]:
-    """entity -> (x, y, h) of its Init TeleportAction WorldPosition (OpenSCENARIO frame)."""
+    """entity -> (x, y, h) lấy từ WorldPosition của TeleportAction trong Init (hệ toạ độ OpenSCENARIO)."""
     poses = {}
     for private in storyboard.findall("Init/Actions/Private"):
         position = private.find("PrivateAction/TeleportAction/Position/WorldPosition")
@@ -854,9 +884,9 @@ def _fix_lane_changes(storyboard: ET.Element) -> None:
             if _number(target.get("value")) != 0:
                 continue
             actor, reference = poses.get(mover.get("entityRef", "") if mover is not None else ""), poses.get(target.get("entityRef", ""))
-            value = "1"  # left when the side is unknown: any non-zero value runs instead of crashing
+            value = "1"  # trái khi không rõ phía: giá trị khác 0 nào cũng chạy được thay vì crash
             if actor and reference:
-                # OpenSCENARIO is right-handed: the reference's left is (-sin h, cos h).
+                # OpenSCENARIO là hệ tay phải: bên trái của reference là (-sin h, cos h).
                 dx, dy, heading = actor[0] - reference[0], actor[1] - reference[1], reference[2]
                 left = dx * -math.sin(heading) + dy * math.cos(heading)
                 value = "1" if left < 0 else "-1"
@@ -864,26 +894,22 @@ def _fix_lane_changes(storyboard: ET.Element) -> None:
 
 
 def _insert_route_event(act: ET.Element, entity: str, action: ET.Element) -> None:
-    """ManeuverGroup (first in the Act, as OpenSCENARIO orders ManeuverGroup before StartTrigger) running `action` at once."""
-    group = ET.Element("ManeuverGroup", {"maximumExecutionCount": "1", "name": f"MG_{entity}_route"})
-    ET.SubElement(ET.SubElement(group, "Actors", {"selectTriggeringEntities": "false"}), "EntityRef", {"entityRef": entity})
-    event = ET.SubElement(ET.SubElement(group, "Maneuver", {"name": f"Maneuver_{entity}_route"}), "Event",
-                          {"name": f"Event_{entity}_route", "priority": "overwrite"})
+    """ManeuverGroup chạy `action` ngay lập tức, đặt đầu Act (OpenSCENARIO xếp ManeuverGroup trước StartTrigger)."""
+    group, event = _event_group({"maximumExecutionCount": "1", "name": f"MG_{entity}_route"}, entity,
+                                f"Maneuver_{entity}_route", {"name": f"Event_{entity}_route", "priority": "overwrite"})
     ET.SubElement(event, "Action", {"name": f"Action_{entity}_route"}).append(action)
-    start = ET.SubElement(ET.SubElement(ET.SubElement(event, "StartTrigger"), "ConditionGroup"), "Condition",
-                          {"name": f"{entity}RouteStart", "delay": "0", "conditionEdge": "rising"})
-    ET.SubElement(ET.SubElement(start, "ByValueCondition"), "SimulationTimeCondition", {"value": "0", "rule": "greaterThan"})
+    _time_condition(ET.SubElement(event, "StartTrigger"), f"{entity}RouteStart", "0")
     act.insert(0, group)
 
 
 def parse_result(workdir: Path, exit_code: int | None, wall_ms: int) -> Outcome:
-    """Reads the --json report of ScenarioRunner:
+    """Đọc báo cáo --json của ScenarioRunner:
     {"scenario", "success", "criteria": [{"name", "actor", "optional", "expected", "actual", "success"}, …, {"name": "Duration", …}]}
     """
-    # trace.json (TRACE_CODE) is written after the report: never take it for one.
+    # trace.json (TRACE_CODE) được ghi sau báo cáo: không bao giờ coi nó là báo cáo.
     reports = sorted((path for path in workdir.glob("*.json") if path.name != TRACE_FILE), key=lambda path: path.stat().st_mtime)
     if "Traceback (most recent call last)" in log_tail(workdir):
-        # An exception inside the scenario (e.g. an action ScenarioRunner cannot execute): any report is partial.
+        # Exception bên trong kịch bản (ví dụ action ScenarioRunner không thực hiện được): báo cáo nào cũng chỉ là một phần.
         raise CaseFailed("SCENARIO_RUNNER_ERROR", f"ScenarioRunner gặp lỗi khi chạy kịch bản (exit {exit_code}).\n{log_tail(workdir)}")
     if not reports:
         crashed = crash_message(exit_code)
@@ -905,8 +931,8 @@ def parse_result(workdir: Path, exit_code: int | None, wall_ms: int) -> Outcome:
         raise CaseFailed("SCENARIO_RUNNER_ERROR", "CollisionTest không có số lần va chạm hợp lệ.")
     collisions = sum(counts)
     scenario_s = _number(duration.get("actual")) if duration else None
-    # This run judges ego safety by collision. Other ScenarioRunner criteria remain in metrics for diagnosis.
-    # The exit code is not reliable (120 when stdout cannot be flushed).
+    # Lần chạy này đánh giá an toàn của ego theo va chạm. Các criteria khác của ScenarioRunner vẫn để trong metrics
+    # để chẩn đoán. Exit code không đáng tin (120 khi không flush được stdout).
     return Outcome(
         verdict="FAIL" if collisions > 0 else "PASS",
         exit_code=exit_code,
@@ -924,7 +950,7 @@ def parse_result(workdir: Path, exit_code: int | None, wall_ms: int) -> Outcome:
 
 
 def incident_facts(xosc: str) -> tuple[str | None, float | None]:
-    """(critical_actor, incident_start_s) from the XOSC's global parameters (agent render.py); None in older files."""
+    """(critical_actor, incident_start_s) lấy từ tham số toàn cục của XOSC (agent render.py); None với file cũ."""
     try:
         root = ET.fromstring(xosc)
     except ET.ParseError:
@@ -950,15 +976,17 @@ def _is_valid_collision(event: dict) -> bool:
 
 
 def judge(outcome: Outcome, trace: dict, critical: str, incident_start_s: float | None, ads: str = NO_BRAIN) -> None:
-    """Unified collision & non-collision verdict:
-    - Road/ground mesh contacts (static.road/ground/roadline) and sub-threshold micro-impulses are ignored.
-    - Any first valid collision before `incident_start_s` (T0, the hazard) is INVALID: the corner case had not
-      started, whatever was hit.
-    - Baseline (no-brain): FAIL (valid collision) only when the first valid collision is with `critical`; hitting
-      anything else first is INVALID.
-    - ADS test run: FAIL when the ego collides with `critical`, OR collides with any obstacle/vehicle at or after
-      `incident_start_s` (e.g. swerving into a guardrail).
-    - PASS: zero valid collisions and the scenario ran up to or past `incident_start_s` (shorter runs are INVALID)."""
+    """Verdict chung cho trường hợp có và không có va chạm:
+
+    - Bỏ qua tiếp xúc với mesh mặt đường/mặt đất (static.road/ground/roadline) và các xung lực nhỏ dưới ngưỡng.
+    - Va chạm hợp lệ đầu tiên xảy ra trước `incident_start_s` (T0, lúc bắt đầu nguy hiểm) là INVALID: corner case
+      chưa bắt đầu, dù đâm vào cái gì.
+    - Baseline (no-brain): FAIL (va chạm hợp lệ) chỉ khi va chạm hợp lệ đầu tiên là với `critical`; đâm vào thứ khác
+      trước là INVALID.
+    - Test run có ADS: FAIL khi ego va chạm với `critical`, HOẶC va chạm với bất kỳ vật cản/xe nào từ
+      `incident_start_s` trở đi (ví dụ đánh lái tránh rồi đâm vào lan can).
+    - PASS: không có va chạm hợp lệ và kịch bản chạy tới hoặc quá `incident_start_s` (chạy ngắn hơn là INVALID).
+    """
     actors = trace.get("actors") or {}
     raw_collisions = [event for event in (trace.get("events") or []) if event.get("type") == "collision"]
     non_road = [event for event in raw_collisions
@@ -985,20 +1013,15 @@ def judge(outcome: Outcome, trace: dict, critical: str, incident_start_s: float 
         else:
             outcome.verdict = "INVALID"
             outcome.metrics["invalid_reason"] = f"Ego va chạm {hit_name} trước, không phải {critical}."
-    elif non_road and not hits:
-        # Only sub-threshold micro-impulses occurred: treat as non-collision.
+        return
+    if non_road:
+        # Chỉ có các xung lực nhỏ dưới ngưỡng: coi như không va chạm.
         outcome.metrics["collision"] = False
         outcome.metrics["collision_count"] = 0
-        if incident_start_s is not None and scenario_s is not None and scenario_s < incident_start_s:
-            outcome.verdict = "INVALID"
-            outcome.metrics["invalid_reason"] = (f"Kịch bản kết thúc lúc {scenario_s:g} s, trước khi {critical} bắt đầu "
-                                                 f"sự cố ({incident_start_s:g} s).")
-        else:
-            outcome.verdict = "PASS"
     elif outcome.metrics["collision"]:
-        # ScenarioRunner's CollisionTest counted a real (non-road) collision that the trace missed: keep FAIL.
+        # CollisionTest của ScenarioRunner đếm được một va chạm thật (không phải mặt đường) mà trace bỏ sót: giữ FAIL.
         return
-    elif incident_start_s is not None and scenario_s is not None and scenario_s < incident_start_s:
+    if incident_start_s is not None and scenario_s is not None and scenario_s < incident_start_s:
         outcome.verdict = "INVALID"
         outcome.metrics["invalid_reason"] = (f"Kịch bản kết thúc lúc {scenario_s:g} s, trước khi {critical} bắt đầu "
                                              f"sự cố ({incident_start_s:g} s).")
@@ -1007,8 +1030,10 @@ def judge(outcome: Outcome, trace: dict, critical: str, incident_start_s: float 
 
 
 def gate_crossing(trace: dict, ads_start: dict) -> dict | None:
-    """When the ego passed the gate (along its route, as the gate controller measures) in the trace: {"t_s", "speed_mps",
-    "max_before_mps"} interpolated between the two frames around it; None when it never got there."""
+    """Thời điểm ego qua gate trong trace (đo dọc route, giống cách gate controller đo).
+
+    Trả về {"t_s", "speed_mps", "max_before_mps"}, nội suy giữa hai frame quanh thời điểm đó; None khi ego không tới.
+    """
     actors = trace.get("actors") or {}
     ego = next((key for key, item in actors.items() if str(item.get("role", "")).lower() in ("hero", "ego", "ego_vehicle")), None)
     gate = ads_start["gate"]
@@ -1027,7 +1052,7 @@ def gate_crossing(trace: dict, ads_start: dict) -> dict | None:
         t, speed = float(frame["t"]), float(row[4])
         if ahead <= 0:
             if before is None:
-                return None  # already past it at the first frame: not a run from the standing start
+                return None  # đã qua gate ngay frame đầu: không phải lần chạy từ đứng yên
             t0, ahead0, speed0 = before
             share = ahead0 / (ahead0 - ahead) if ahead0 > ahead else 1.0
             return {"t_s": round(t0 + share * (t - t0), 3), "speed_mps": round(speed0 + share * (speed - speed0), 2),
@@ -1041,9 +1066,11 @@ def _kmh(mps: float) -> str:
 
 
 def judge_gate(outcome: Outcome, trace: dict | None, ads_start: dict) -> float | None:
-    """A run from standstill counts only when the ego passed the gate at the prompt's speed (± the tolerance): that
-    moment is T0 of the scenario, and its time is returned. Otherwise the run is INVALID (invalid_code): the ADS never
-    got there (or there is no trace to tell), got there too slow or too fast, or slowed down before it."""
+    """Lần chạy từ đứng yên chỉ được tính khi ego qua gate với tốc độ của prompt (± dung sai).
+
+    Thời điểm đó là T0 của kịch bản, và hàm trả về thời điểm này. Ngược lại lần chạy là INVALID (invalid_code): ADS
+    không tới được (hoặc không có trace để biết), tới quá chậm hoặc quá nhanh, hoặc đã giảm tốc trước gate.
+    """
     target, tolerance = float(ads_start["speed_mps"]), float(ads_start.get("tolerance_mps") or 0.0)
     crossing = gate_crossing(trace, ads_start) if trace is not None else None
     if crossing is not None:
@@ -1082,12 +1109,12 @@ def last_line(workdir: Path) -> str:
     return lines[-1][:200] if lines else "(chưa có output)"
 
 
-# "file.py:31: DeprecationWarning: …" plus the source line Python prints under it (indented).
+# "file.py:31: DeprecationWarning: …" cùng dòng mã nguồn Python in ngay dưới (thụt lề).
 _WARNING_LINE = re.compile(r"^\S+:\d+: \w*(?:Deprecation|Pending|User|Future)Warning: ")
 
 
 def log_tail(workdir: Path) -> str:
-    """Last part of ScenarioRunner's log, without Python warnings (older runners still print them)."""
+    """Phần cuối log của ScenarioRunner, đã bỏ các Python warning (runner cũ vẫn in ra)."""
     path = workdir / "runner.log"
     if not path.is_file():
         return ""
@@ -1106,7 +1133,7 @@ def log_tail(workdir: Path) -> str:
 
 
 def crash_message(exit_code: int | None) -> str | None:
-    """Why ScenarioRunner died without a report when a signal killed it (negative exit code), else None."""
+    """Lý do ScenarioRunner chết mà không có báo cáo khi bị signal giết (exit code âm); ngược lại trả về None."""
     if exit_code is None or exit_code >= 0:
         return None
     try:
@@ -1121,7 +1148,7 @@ def crash_message(exit_code: int | None) -> str | None:
     return f"ScenarioRunner bị dừng bởi {name} (exit {exit_code}) trước khi tạo báo cáo."
 
 
-# ---------------------------------------------------------------- one test case
+# ---------------------------------------------------------------- một test case
 
 
 def _free_port(default: int = 8050) -> int:
@@ -1145,8 +1172,10 @@ def _stop(process: subprocess.Popen) -> None:
 
 
 def cleanup_world(cfg: BridgeConfig, log: Log | None = None) -> None:
-    """Leaves CARLA asynchronous and without vehicles, walkers or sensors (CLEANUP_CODE). Never raises: a failed
-    cleanup is logged and the case runs anyway."""
+    """Đưa CARLA về chế độ bất đồng bộ, không còn xe, người đi bộ hay sensor (CLEANUP_CODE).
+
+    Không bao giờ ném lỗi: dọn lỗi thì ghi log và case vẫn chạy.
+    """
     problem = None
     try:
         done = subprocess.run([cfg.runner_python, "-c", CLEANUP_CODE, cfg.carla_host, str(cfg.carla_port)], env=child_env(cfg),
@@ -1163,7 +1192,7 @@ def cleanup_world(cfg: BridgeConfig, log: Log | None = None) -> None:
 
 
 def read_trace(workdir: Path) -> dict | None:
-    """trace.json, or None when the recorder wrote none (or an unreadable one)."""
+    """trace.json, hoặc None khi recorder không ghi (hoặc ghi file không đọc được)."""
     try:
         data = json.loads((workdir / TRACE_FILE).read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -1171,12 +1200,12 @@ def read_trace(workdir: Path) -> dict | None:
     return data if isinstance(data, dict) else None
 
 
-# A validation trace travels inside validate.result (one WebSocket frame): longer recordings are left out.
+# Trace của lần kiểm tra đi kèm validate.result (một WebSocket frame): bản ghi dài hơn thì bỏ.
 VALIDATION_TRACE_MAX_BYTES = 4_000_000
 
 
 def validation_trace(workdir: Path) -> str | None:
-    """trace.json of a validation run, gzip + base64 for the JSON answer; None when absent, unreadable or too big."""
+    """trace.json của lần kiểm tra, nén gzip + base64 cho câu trả lời JSON; None khi không có, không đọc được hoặc quá lớn."""
     try:
         raw = (workdir / TRACE_FILE).read_bytes()
         json.loads(raw)
@@ -1186,10 +1215,52 @@ def validation_trace(workdir: Path) -> str | None:
     return base64.b64encode(packed).decode("ascii") if len(packed) <= VALIDATION_TRACE_MAX_BYTES else None
 
 
+def _start_helper(cfg: BridgeConfig, code: str, args: list[str], workdir: Path, env: dict[str, str],
+                  log_name: str) -> subprocess.Popen | None:
+    """Chạy `code` trong Python của runner, output ghi vào `log_name`. None khi không khởi động được."""
+    try:
+        with open(workdir / log_name, "wb") as output:
+            return subprocess.Popen([cfg.runner_python, "-c", code, cfg.carla_host, str(cfg.carla_port), *args],
+                                    cwd=workdir, env=env, stdout=output, stderr=subprocess.STDOUT)
+    except OSError:
+        return None
+
+
+def _wait_runner(process: subprocess.Popen, case: dict, workdir: Path, started: float, log: Log | None,
+                 cancel: threading.Event | None) -> int:
+    """Chờ ScenarioRunner thoát và trả về exit code. Ném CaseFailed khi bị huỷ hoặc quá giờ."""
+    limit = int(case.get("timeout_s") or 300)
+    poll = POLL_S if cancel is None else CANCEL_POLL_S
+    exited_at, next_progress = None, PROGRESS_EVERY_S
+    while True:
+        elapsed = time.monotonic() - started
+        if cancel is not None and cancel.is_set():
+            _stop(process)
+            raise CaseFailed("CANCELLED", "Phiên chạy đã bị huỷ")
+        if elapsed >= limit:
+            _stop(process)
+            raise CaseFailed("TIMEOUT", f"Quá {limit} giây.\n{log_tail(workdir)}")
+        try:
+            return process.wait(timeout=min(poll, limit - elapsed))
+        except subprocess.TimeoutExpired:
+            elapsed = time.monotonic() - started
+            if exited_at is None and EXIT_MARKER in log_tail(workdir):
+                exited_at = elapsed
+            if exited_at is not None and elapsed - exited_at >= EXIT_GRACE_S:
+                # Đã xong (thường sau một Python exception) nhưng không thoát: không giữ hàng đợi tới timeout.
+                _stop(process)
+                return process.returncode
+            if log and elapsed >= next_progress:
+                next_progress += PROGRESS_EVERY_S
+                log(f"    … {case.get('case_key')} đang chạy {int(elapsed)} s · {last_line(workdir)}")
+
+
 def run_case(cfg: BridgeConfig, case: dict, workdir: Path, log: Log | None = None, ads: str = NO_BRAIN, *,
              trace: bool = False, cancel: threading.Event | None = None) -> Outcome:
-    """Blocking: runs one test case (call it in a thread), the ego driven by `ads`. Raises CaseFailed when there is
-    no result. `trace`: also record trace.json (TRACE_CODE). `cancel` set: stop ScenarioRunner and raise CANCELLED."""
+    """Chặn: chạy một test case (gọi trong thread), ego do `ads` lái. Ném CaseFailed khi không có kết quả.
+
+    `trace`: ghi thêm trace.json (TRACE_CODE). `cancel` được set: dừng ScenarioRunner và ném CANCELLED.
+    """
     if cancel is not None and cancel.is_set():
         raise CaseFailed("CANCELLED", "Phiên chạy đã bị huỷ")
     if workdir.exists():
@@ -1201,73 +1272,39 @@ def run_case(cfg: BridgeConfig, case: dict, workdir: Path, log: Log | None = Non
     cleanup_world(cfg, log)
 
     camera = None
-    # The default (shared) machine renders off screen: nobody watches its camera.
+    # Máy mặc định (shared) render off screen: không ai xem camera của nó.
+    # Camera và trace chỉ là phần phụ: không khởi động được thì test case vẫn chạy.
     if cfg.camera == "follow" and not cfg.shared:
-        try:
-            with open(workdir / "camera.log", "wb") as camera_log:
-                camera = subprocess.Popen([cfg.runner_python, "-c", CAMERA_CODE, cfg.carla_host, str(cfg.carla_port)],
-                                          cwd=workdir, env=env, stdout=camera_log, stderr=subprocess.STDOUT)
-        except OSError:
-            camera = None  # the camera is a convenience: the test case runs without it
-
+        camera = _start_helper(cfg, CAMERA_CODE, [], workdir, env, "camera.log")
     recorder = None
     if trace:
-        try:
-            with open(workdir / "trace.log", "wb") as trace_log:
-                recorder = subprocess.Popen([cfg.runner_python, "-c", TRACE_CODE, cfg.carla_host, str(cfg.carla_port),
-                                             str(workdir / TRACE_FILE), str(TRACE_HZ), str(case.get("map_name") or ""), ads],
-                                            cwd=workdir, env=env, stdout=trace_log, stderr=subprocess.STDOUT)
-        except OSError:
-            recorder = None  # the trace is optional: the test case runs without it
+        recorder = _start_helper(cfg, TRACE_CODE, [str(workdir / TRACE_FILE), str(TRACE_HZ), str(case.get("map_name") or ""), ads],
+                                 workdir, env, "trace.log")
 
     command = [cfg.runner_python, "scenario_runner.py", "--openscenario", str(scenario),
                "--host", cfg.carla_host, "--port", str(cfg.carla_port),
                "--trafficManagerPort", str(_free_port()), "--timeout", str(CARLA_CLIENT_TIMEOUT_S),
-               # Synchronous at a fixed step: every controller, the gate and the trace see each 1/sim_hz s, whatever
-               # the machine's load (asynchronous CARLA stepped 11-95 ms apart).
+               # Sync mode với bước cố định: mọi controller, gate và trace đều thấy từng bước 1/sim_hz s, bất kể máy
+               # tải nặng hay nhẹ (CARLA bất đồng bộ từng chạy các bước cách nhau 11-95 ms).
                "--sync", "--frameRate", str(cfg.sim_hz),
                "--json", "--outputDir", str(workdir)]
     started = time.monotonic()
     exit_code = None
     try:
-        # Output goes to a file, never a pipe: a full or closed pipe hangs or breaks ScenarioRunner.
+        # Output ghi ra file, không bao giờ qua pipe: pipe đầy hoặc bị đóng làm ScenarioRunner treo hoặc hỏng.
         with open(workdir / "runner.log", "wb") as runner_log:
             process = subprocess.Popen(command, cwd=cfg.runner_root, env=env, stdout=runner_log, stderr=subprocess.STDOUT)
-            limit = int(case.get("timeout_s") or 300)
-            poll = POLL_S if cancel is None else CANCEL_POLL_S
-            exit_code, exited_at, next_progress = None, None, PROGRESS_EVERY_S
-            while exit_code is None:
-                elapsed = time.monotonic() - started
-                if cancel is not None and cancel.is_set():
-                    _stop(process)
-                    raise CaseFailed("CANCELLED", "Phiên chạy đã bị huỷ")
-                if elapsed >= limit:
-                    _stop(process)
-                    raise CaseFailed("TIMEOUT", f"Quá {limit} giây.\n{log_tail(workdir)}")
-                try:
-                    exit_code = process.wait(timeout=min(poll, limit - elapsed))
-                except subprocess.TimeoutExpired:
-                    elapsed = time.monotonic() - started
-                    if exited_at is None and EXIT_MARKER in log_tail(workdir):
-                        exited_at = elapsed
-                    if exited_at is not None and elapsed - exited_at >= EXIT_GRACE_S:
-                        # Done (usually after a Python exception) but not exiting: do not hold the queue until timeout.
-                        _stop(process)
-                        exit_code = process.returncode
-                        break
-                    if log and elapsed >= next_progress:
-                        next_progress += PROGRESS_EVERY_S
-                        log(f"    … {case.get('case_key')} đang chạy {int(elapsed)} s · {last_line(workdir)}")
+            exit_code = _wait_runner(process, case, workdir, started, log, cancel)
     except OSError as exc:
         raise CaseFailed("SCENARIO_RUNNER_ERROR", f"Không chạy được {cfg.runner_python}: {exc}") from exc
     finally:
         if exit_code is None:
-            # Stopped by the Bridge (timeout, cancel): ScenarioRunner left CARLA synchronous, frozen until the next case.
+            # Bridge đã dừng nó (timeout, cancel): ScenarioRunner để CARLA ở sync mode, đứng yên tới case sau.
             cleanup_world(cfg, log)
         if camera is not None:
             _stop(camera)
         if recorder is not None:
-            # It writes trace.json once ScenarioRunner has removed the ego; otherwise SIGTERM makes it write and exit.
+            # Recorder ghi trace.json khi ScenarioRunner đã xoá ego; nếu không thì SIGTERM khiến nó ghi rồi thoát.
             try:
                 recorder.wait(0 if cancel is not None and cancel.is_set() else TRACE_SELF_EXIT_S)
             except subprocess.TimeoutExpired:
@@ -1291,28 +1328,33 @@ def run_case(cfg: BridgeConfig, case: dict, workdir: Path, log: Log | None = Non
     return outcome
 
 
-# ---------------------------------------------------------------- runs
+# ---------------------------------------------------------------- các run
+
+
+def _check_hash(xosc: str, expected: str | None) -> None:
+    if hashlib.sha256(xosc.encode("utf-8")).hexdigest() != expected:
+        raise CaseFailed("XOSC_HASH_MISMATCH", "Nội dung XOSC nhận được không khớp xosc_sha256")
 
 
 class RunExecutor:
-    """Queues run.assign messages and runs their test cases one at a time.
+    """Xếp hàng các message run.assign và chạy lần lượt từng test case của chúng.
 
-    Lives for the whole `run` command (not one socket session): a reconnect does not stop a running case,
-    and `send` goes through whichever socket is open at that moment.
+    Sống suốt lệnh `run` (không phải một phiên socket): kết nối lại không làm dừng case đang chạy, và `send` đi qua
+    socket nào đang mở lúc đó.
     """
 
     def __init__(self, cfg: BridgeConfig, send: Send, log: Log, token: str | None = None) -> None:
         self.cfg, self.send, self.log, self.token = cfg, send, log, token
         self.queue: asyncio.Queue[dict] = asyncio.Queue()
         self.seen: set[int] = set()
-        # run.cancel: runs never to report again. The event of the run in progress stops its ScenarioRunner.
+        # run.cancel: các run không bao giờ báo cáo nữa. Event của run đang chạy dùng để dừng ScenarioRunner của nó.
         self.cancelled: set[int] = set()
         self.cancel_events: dict[int, threading.Event] = {}
         self.uploads: set[asyncio.Task] = set()
-        # Reports not yet acknowledged by the backend, in send order: re-sent after every reconnect so a
-        # dropped socket never loses a result (the backend handles repeats idempotently).
+        # Các báo cáo backend chưa xác nhận, theo thứ tự gửi: gửi lại sau mỗi lần kết nối lại để rớt socket không làm
+        # mất kết quả (backend xử lý bản gửi lặp idempotent).
         self.unacked: dict[tuple, dict] = {}
-        # One scenario at a time on this CARLA: test runs (queue) and agent's validate.request share it.
+        # Mỗi lúc một kịch bản trên CARLA này: test run (hàng đợi) và validate.request của agent dùng chung.
         self.carla = asyncio.Lock()
 
     @staticmethod
@@ -1321,12 +1363,12 @@ class RunExecutor:
 
     async def report(self, message: dict) -> None:
         if message.get("run_id") in self.cancelled:
-            return  # the backend cancelled this run: no late results, no run.completed
+            return  # backend đã huỷ run này: không gửi kết quả muộn, không run.completed
         self.unacked[self._key(message["type"], message)] = message
         await self.send(message)
 
     def acknowledged(self, frame: dict) -> None:
-        """ack (or a final error) from the backend for a report: stop re-sending it."""
+        """Backend gửi ack (hoặc lỗi cuối cùng) cho một báo cáo: ngừng gửi lại báo cáo đó."""
         self.unacked.pop(self._key(str(frame.get("ref")), frame), None)
 
     async def resend_unacked(self) -> None:
@@ -1336,7 +1378,7 @@ class RunExecutor:
             await self.send(message)
 
     def cancel(self, message: dict) -> None:
-        """run.cancel: stop the run's case in progress, skip the rest, drop it from the queue and its unsent reports."""
+        """run.cancel: dừng case đang chạy của run, bỏ các case còn lại, bỏ run khỏi hàng đợi và bỏ các báo cáo chưa gửi."""
         run_id = message.get("run_id")
         if run_id is None or run_id in self.cancelled:
             return
@@ -1350,14 +1392,20 @@ class RunExecutor:
         else:
             self.log(f"Máy chủ huỷ phiên chạy {run_id}{reason}: bỏ khỏi hàng đợi.")
 
-    async def _match_runtime(self, probe: CarlaProbe) -> None:
-        """CARLA may have been restarted as the other version since the last case: use that version's runner."""
+    async def _check_carla(self) -> None:
+        """Ném CaseFailed khi không kết nối được CARLA hoặc không có runner cho phiên bản đang chạy.
+
+        CARLA có thể đã được khởi động lại với phiên bản khác từ case trước: khi đó dùng runner của phiên bản đó.
+        """
+        probe = await asyncio.to_thread(probe_carla_rpc, self.cfg)
+        if not probe.reachable:
+            raise CaseFailed("CARLA_UNREACHABLE", f"Không kết nối được CARLA {probe.host}:{probe.port}: {probe.error}")
         mismatch = await asyncio.to_thread(match_runtime, self.cfg, probe.version, self.log)
         if mismatch:
             raise CaseFailed("CARLA_VERSION_MISMATCH", mismatch)
 
     def stop_all(self) -> None:
-        """The Bridge is exiting: stop the ScenarioRunner in progress instead of waiting for it."""
+        """Bridge đang thoát: dừng ScenarioRunner đang chạy thay vì chờ nó xong."""
         for event in self.cancel_events.values():
             event.set()
 
@@ -1367,13 +1415,13 @@ class RunExecutor:
             self.log(f"Bỏ qua phiên chạy {run_id}: máy chủ đã huỷ phiên này.")
             return
         if run_id in self.seen:
-            # The backend re-sends run.assign until it sees run.accepted, and again on every reconnect.
+            # Backend gửi lại run.assign tới khi nhận run.accepted, và gửi lại sau mỗi lần kết nối lại.
             await self.send({"type": "run.accepted", "run_id": run_id})
             return
         self.seen.add(run_id)
         ads = message.get("ads") or NO_BRAIN
         if ads not in ADS_CHOICES:
-            # A backend offering an ADS this Bridge does not have yet: update the Bridge.
+            # Backend đưa ra một ADS mà Bridge này chưa có: cần cập nhật Bridge.
             self.log(f"Không chạy được phiên {run_id}: Bridge này chưa có ADS '{ads}'.")
             await self.report({"type": "run.rejected", "run_id": run_id, "reason": "UNKNOWN_ADS",
                                "message": f"Bridge chưa có ADS '{ads}' (có: {', '.join(ADS_CHOICES)}). Cập nhật Bridge rồi chạy lại."})
@@ -1399,13 +1447,13 @@ class RunExecutor:
             message = await self.queue.get()
             try:
                 await self._run(message)
-            except Exception as exc:  # noqa: BLE001 - one broken run must not stop the queue
+            except Exception as exc:  # noqa: BLE001 - một run lỗi không được làm dừng hàng đợi
                 self.log(f"Lỗi khi chạy phiên {message.get('run_id')}: {exc}")
 
     async def _run(self, message: dict) -> None:
         run_id = message["run_id"]
         if run_id in self.cancelled:
-            return  # cancelled while queued
+            return  # bị huỷ khi còn trong hàng đợi
         ads = message.get("ads") or NO_BRAIN
         cases = message.get("test_cases") or []
         self.cancel_events[run_id] = cancel = threading.Event()
@@ -1426,7 +1474,7 @@ class RunExecutor:
             self.log(f"[{run_id}] Đã dừng phiên chạy bị huỷ.")
             return
         if cancel.is_set():
-            return  # stop_all: the Bridge is exiting, the run is not complete
+            return  # stop_all: Bridge đang thoát, run chưa hoàn tất
         await self.report({"type": "run.completed", "run_id": run_id})
         self.log(f"[{run_id}] Xong phiên chạy.")
 
@@ -1435,7 +1483,7 @@ class RunExecutor:
         return config_store.config_dir() / "runs" / str(run_id) / str(case.get("case_key") or case["test_case_id"])
 
     def _upload_trace_later(self, run_id: int, case: dict) -> None:
-        """Sends trace.json after job.completed (the backend needs the result first), in the background."""
+        """Gửi trace.json ở nền sau job.completed (backend cần có kết quả trước)."""
         path = self._workdir(run_id, case) / TRACE_FILE
         if not self.token or not path.is_file():
             return
@@ -1461,14 +1509,9 @@ class RunExecutor:
     async def _run_one(self, run_id: int, case: dict, ads: str = NO_BRAIN, cancel: threading.Event | None = None) -> dict:
         base = {"run_id": run_id, "test_case_id": case["test_case_id"]}
         try:
-            xosc = case.get("xosc") or ""
-            if hashlib.sha256(xosc.encode("utf-8")).hexdigest() != case.get("xosc_sha256"):
-                raise CaseFailed("XOSC_HASH_MISMATCH", "Nội dung XOSC nhận được không khớp xosc_sha256")
+            _check_hash(case.get("xosc") or "", case.get("xosc_sha256"))
             async with self.carla:
-                probe = await asyncio.to_thread(probe_carla_rpc, self.cfg)
-                if not probe.reachable:
-                    raise CaseFailed("CARLA_UNREACHABLE", f"Không kết nối được CARLA {probe.host}:{probe.port}: {probe.error}")
-                await self._match_runtime(probe)
+                await self._check_carla()
                 if cancel is not None and cancel.is_set():
                     raise CaseFailed("CANCELLED", "Phiên chạy đã bị huỷ")
                 await self.report({"type": "job.started", **base})
@@ -1478,7 +1521,7 @@ class RunExecutor:
             if exc.code != "CANCELLED":
                 self.log(f"  ✗ {case.get('case_key')}: {exc.code}")
             return {"type": "job.failed", **base, "error_code": exc.code, "error_message": (exc.message or None) and exc.message[-4000:]}
-        except Exception as exc:  # noqa: BLE001 - report instead of losing the case
+        except Exception as exc:  # noqa: BLE001 - báo lỗi thay vì làm mất case
             self.log(f"  ✗ {case.get('case_key')}: {exc}")
             return {"type": "job.failed", **base, "error_code": "BRIDGE_ERROR", "error_message": f"{type(exc).__name__}: {exc}"[:4000]}
         collision = f", {outcome.metrics['collision_count']} va chạm" if outcome.metrics["collision"] else ""
@@ -1488,39 +1531,38 @@ class RunExecutor:
                 "duration_ms": outcome.duration_ms, "metrics": outcome.metrics}
 
     async def validate(self, message: dict) -> dict:
-        """validate.request from agent: run a just-generated XOSC once with the no-brain ego (it only keeps its lane
-        and speed) and report whether it collided. Never raises: problems come back as status "error"."""
+        """validate.request từ agent: chạy một lần XOSC vừa sinh với ego no-brain (chỉ giữ làn và tốc độ) và báo có va
+        chạm hay không.
+
+        Không bao giờ ném lỗi: sự cố được trả về với status "error".
+        """
         request_id = str(message.get("request_id") or "")
         name = re.sub(r"[^A-Za-z0-9_-]", "", request_id)[:32] or "request"
         try:
             xosc = message.get("xosc") or ""
-            if hashlib.sha256(xosc.encode("utf-8")).hexdigest() != message.get("xosc_sha256"):
-                raise CaseFailed("XOSC_HASH_MISMATCH", "Nội dung XOSC nhận được không khớp xosc_sha256")
+            _check_hash(xosc, message.get("xosc_sha256"))
             problems = runner_problems(self.cfg)
             if problems:
                 raise CaseFailed("RUNNER_NOT_READY", "; ".join(problems))
             if self.carla.locked():
                 self.log(f"Kiểm tra kịch bản {name[:8]} cho agent: đợi lượt chạy đang dùng CARLA…")
             async with self.carla:
-                probe = await asyncio.to_thread(probe_carla_rpc, self.cfg)
-                if not probe.reachable:
-                    raise CaseFailed("CARLA_UNREACHABLE", f"Không kết nối được CARLA {probe.host}:{probe.port}: {probe.error}")
-                await self._match_runtime(probe)
+                await self._check_carla()
                 self.log(f"Kiểm tra kịch bản {name[:8]} cho agent (ego không phản ứng)…")
                 case = {"case_key": "validate", "test_case_id": name, "xosc": xosc, "timeout_s": message.get("timeout_s") or 120}
-                # Validations run one at a time: one folder keeps the last run for diagnosis without piling up.
+                # Mỗi lúc chỉ một lần kiểm tra: một thư mục giữ lần chạy gần nhất để chẩn đoán mà không bị dồn đống.
                 workdir = config_store.config_dir() / "validations" / "latest"
-                # Same camera setting as test runs (cfg.camera): the CARLA window follows the ego unless set to off.
-                # Always the no-brain ego, whatever ADS test runs use: the scenario is valid only if it then collides.
-                # Recorded too: the test case page replays this run as its preview.
+                # Camera giống test run (cfg.camera): cửa sổ CARLA bám theo ego trừ khi đặt off.
+                # Luôn dùng ego no-brain, dù test run dùng ADS nào: kịch bản chỉ hợp lệ nếu khi đó có va chạm.
+                # Cũng ghi trace: trang test case phát lại lần chạy này làm bản xem trước.
                 outcome = await asyncio.to_thread(run_case, self.cfg, case, workdir, self.log, NO_BRAIN, trace=True)
         except CaseFailed as exc:
             self.log(f"  ✗ kiểm tra {name[:8]}: {exc.code}")
             return {"status": "error", "error_code": exc.code, "error_message": (exc.message or None) and exc.message[-4000:]}
-        except Exception as exc:  # noqa: BLE001 - agent is waiting for an answer
+        except Exception as exc:  # noqa: BLE001 - agent đang chờ câu trả lời
             self.log(f"  ✗ kiểm tra {name[:8]}: {exc}")
             return {"status": "error", "error_code": "BRIDGE_ERROR", "error_message": f"{type(exc).__name__}: {exc}"[:4000]}
-        # Valid only when the no-brain ego collides with the critical actor (judge: FAIL), not with a guard rail.
+        # Chỉ hợp lệ khi ego no-brain va chạm với critical actor (judge: FAIL), không phải với lan can.
         collided = outcome.verdict == "FAIL"
         hit = outcome.metrics.get("collision_with")
         self.log(f"  ✓ kiểm tra {name[:8]}: {'va chạm' if collided else 'KHÔNG va chạm'}{f' ({hit})' if hit else ''} "

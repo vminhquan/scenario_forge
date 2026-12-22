@@ -1,9 +1,9 @@
-"""Test specification of a generated test case, shaped after ISO 34505:2025. Pure functions — no I/O.
+"""Đặc tả kiểm thử của một test case được sinh, theo khuôn ISO 34505:2025. Chỉ gồm hàm thuần, không I/O.
 
-A test case there is the inputs, steps, platform and expected (pass/fail) result for one test objective. The XOSC holds
-inputs and steps; this adds what the planner LLM read from the prompt (objective, test scenario), the fixed pass/fail
-rule the runs are judged by (bridge/verdict.py), the platform the case was built for (CARLA + OpenDRIVE map) and the
-scenario tags (ISO 34504).
+Trong chuẩn đó, một test case gồm đầu vào, các bước, nền tảng và kết quả mong đợi (pass/fail) cho một test objective.
+XOSC chứa đầu vào và các bước; phần này bổ sung những gì planner LLM đọc từ prompt (objective, test scenario),
+quy tắc pass/fail cố định dùng để chấm các run (bridge/verdict.py), nền tảng mà case được dựng cho (CARLA + map OpenDRIVE)
+và các scenario tag (ISO 34504).
 """
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ from app.shared.infrastructure.models import CatalogSource
 SPEC_VERSION = "iso34505-v2"
 STANDARD = "ISO 34505:2025"
 
-# The verdict of every run (Bridge runner.judge, bridge/verdict.py): one rule for all cases, not chosen by the LLM.
+# Verdict của mọi run (Bridge runner.judge, bridge/verdict.py): một quy tắc cho mọi case, không do LLM chọn.
 PASS_CRITERIA = {
     "pass": "Xử lý được: ego không va chạm",
     "fail": "Không xử lý được: ego va chạm tác nhân gây sự cố",
@@ -24,19 +24,19 @@ PASS_CRITERIA = {
     "metric": "Va chạm đầu tiên của ego (cảm biến va chạm CARLA)",
 }
 
-# CasePlan fields that describe the test scenario (the objective and the bookkeeping fields are kept apart).
+# Các trường CasePlan mô tả test scenario (objective và các trường quản lý được để riêng).
 SCENARIO_FIELDS = ("map_name", "title", "behaviour", "critical_actor_kind", "supporting_actor_kinds", "side", "road",
                    "ego_speed_kmh", "hazard_gap_m", "critical_speed_kmh", "parked_vehicles", "bystanders",
                    "weather_preset", "lighting", "details", "speed_band")
 
-# Where the CARLA version comes from: the shared machine (DEFAULT data) or the CARLA the data was synced from.
+# Nguồn của phiên bản CARLA: máy dùng chung (dữ liệu DEFAULT) hoặc CARLA mà dữ liệu được đồng bộ từ đó.
 CARLA_SOURCES = {CatalogSource.DEFAULT: "SHARED", CatalogSource.WORKER: "BRIDGE", CatalogSource.IMPORT: "IMPORT"}
 
 _HEADER = re.compile(r"<header\b[^>]*>", re.IGNORECASE)
 
 
 def opendrive_info(opendrive_xml: str | None, opendrive_hash: str | None) -> dict[str, Any] | None:
-    """Format version (header revMajor.revMinor) and content hash of the map's OpenDRIVE; None without OpenDRIVE."""
+    """Phiên bản định dạng (header revMajor.revMinor) và content hash của OpenDRIVE của map; None khi không có OpenDRIVE."""
     if not opendrive_xml and not opendrive_hash:
         return None
     version = None
@@ -51,7 +51,7 @@ def opendrive_info(opendrive_xml: str | None, opendrive_hash: str | None) -> dic
 
 def platform(source: CatalogSource, carla_version: str, shared_carla_version: str,
              opendrive: dict[str, Any] | None = None) -> dict[str, Any]:
-    """DEFAULT data runs on the shared CARLA machine; synced data carries the version its Bridge reported."""
+    """Dữ liệu DEFAULT chạy trên máy CARLA dùng chung; dữ liệu đồng bộ mang phiên bản mà Bridge của nó báo về."""
     return {
         "type": "SIMULATION",
         "simulator": "CARLA",
@@ -64,9 +64,9 @@ def platform(source: CatalogSource, carla_version: str, shared_carla_version: st
 
 
 def scenario_tags(case_plan: dict[str, Any] | None, cell: dict[str, str]) -> list[dict[str, str]]:
-    """ISO 34504-style tags (meta-attributes) in three groups, derived from the case, never chosen by the LLM.
+    """Tag kiểu ISO 34504 (meta-attribute) theo các nhóm, suy ra từ case, không bao giờ do LLM chọn.
 
-    Tag names are this system's vocabulary grouped as the standard groups them; they are not the standard's own list."""
+    Tên tag là từ vựng của hệ thống này, được nhóm theo cách chuẩn nhóm; đó không phải danh sách riêng của chuẩn."""
     plan = case_plan or {}
     tags: list[tuple[str, str, str]] = []
     if plan.get("behaviour"):
@@ -89,7 +89,7 @@ def scenario_tags(case_plan: dict[str, Any] | None, cell: dict[str, str]) -> lis
 
 
 def build_test_spec(case_plan: dict[str, Any] | None, test_platform: dict[str, Any], cell: dict[str, str]) -> dict[str, Any]:
-    """The spec saved in scenario_input.test_spec; objective and test_scenario are None without a planner frame."""
+    """Spec được lưu trong scenario_input.test_spec; objective và test_scenario là None khi không có khung của planner."""
     plan = case_plan or {}
     return {
         "spec_version": SPEC_VERSION,

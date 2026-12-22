@@ -16,7 +16,7 @@ import { CaseReplay, RunReplay } from "./run-replay";
 import { ERROR_LABELS, jobStatus, runBadge, runStatusText, targetLabel, useCaseRuns, useSimulatorRun, useSimulatorRuns } from "./run-store";
 
 const runCode = (id: number) => `SIM-${String(id).padStart(4, "0")}`;
-/** Who drove the ego: the ADS picked for the run, or the no-brain ego of runs made before that choice. */
+/** Ai lái ego: ADS được chọn cho run, hoặc ego vô tri (no-brain) với các run tạo trước khi có lựa chọn này. */
 const egoDriver = (ads: string | null) => (ads ? `ADS ${ads}` : "no-brain");
 
 function Heading({ title, description, actions }: { title: string; description?: React.ReactNode; actions?: React.ReactNode }) {
@@ -58,7 +58,7 @@ function Outcome({ job }: { job: SimulatorRunJob }) {
   return <>—</>;
 }
 
-/* /simulator-runs — every run of the open project. */
+/* /simulator-runs: mọi run của project đang mở. */
 export function SimRunListScreen() {
   const p = useProjectPath();
   const router = useRouter();
@@ -130,7 +130,7 @@ export function SimRunListScreen() {
 
 const SKIP_REASONS: Record<string, string> = { NOT_APPROVED: "chưa được phê duyệt", NOT_FOUND: "không tìm thấy", NO_XOSC: "chưa có tệp .xosc" };
 
-/* /simulator-runs/[id] — pass / fail of every test case in one run. */
+/* /simulator-runs/[id]: pass / fail của từng test case trong một run. */
 export function SimRunDetailScreen() {
   const p = useProjectPath();
   const params = useParams<{ id: string }>();
@@ -244,7 +244,7 @@ const FACTOR_GROUPS: { key: string; title: string; label: (value: string) => str
   { key: "speed_band", title: "Dải tốc độ", label: (value) => SPEED_BAND_LABEL[value] ?? value },
 ];
 
-/** Share of cases the ego handled, by each coverage factor. Only PASS/FAIL count: INVALID and errors tested nothing. */
+/** Tỉ lệ test case ego xử lý được, theo từng yếu tố coverage. Chỉ tính PASS/FAIL, vì INVALID và lỗi không kiểm tra được gì. */
 function CoverageReport({ jobs }: { jobs: SimulatorRunJob[] }) {
   const judged = jobs.filter((job) => job.verdict === "PASS" || job.verdict === "FAIL");
   if (!judged.length) return null;
@@ -292,12 +292,12 @@ function CoverageReport({ jobs }: { jobs: SimulatorRunJob[] }) {
 
 const caseResultPath = (p: (path: string) => string, runId: number, caseId: number) => p(`/simulator-runs/${runId}/cases/${caseId}`);
 
-/* /simulator-runs/[id]/cases/[caseId] — one test case of a run: its result and the replay recorded on CARLA. */
+/* /simulator-runs/[id]/cases/[caseId]: một test case của run, gồm kết quả và bản replay ghi trên CARLA. */
 export function SimRunCaseScreen() {
   const p = useProjectPath();
   const params = useParams<{ id: string; caseId: string }>();
   const { data: run, error, loading } = useSimulatorRun(params.id);
-  // "run": what this run recorded (ego driven by its ADS); "case": the test case itself, its no-brain run at generation.
+  // "run": bản ghi của run này (ego do ADS của run lái). "case": chính test case, tức lần chạy no-brain lúc sinh kịch bản.
   const [previewTab, setPreviewTab] = useState<"run" | "case">("run");
   const runPath = p(`/simulator-runs/${params.id}`);
   if (loading) return <main className="main"><Loading /></main>;
@@ -374,8 +374,7 @@ export function SimRunCaseScreen() {
   );
 }
 
-/* Run history panel on the test case detail page: every run that included this case. */
-/** One line: what the no-brain ego did in the test case (recorded when it was generated) next to this run's ADS. */
+/** Một dòng so sánh: ego no-brain đã làm gì trong test case (ghi lúc sinh kịch bản) bên cạnh ADS của run này. */
 function NoAdsComparison({ caseId, job, ads }: { caseId: number; job: SimulatorRunJob; ads: string | null }) {
   const { session } = useSession();
   const token = session?.access_token;
@@ -403,6 +402,7 @@ function NoAdsComparison({ caseId, job, ads }: { caseId: number; job: SimulatorR
   );
 }
 
+/* Panel lịch sử chạy trên trang chi tiết test case: mọi run có chứa test case này. */
 export function CaseRunHistory({ caseId }: { caseId: number }) {
   const p = useProjectPath();
   const { data, error } = useCaseRuns(caseId);

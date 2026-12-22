@@ -1,6 +1,6 @@
-"""What each kind of road user can physically do, and its size when the catalog does not say.
+"""Giới hạn vật lý của từng loại người tham gia giao thông, và kích thước khi catalog không ghi.
 
-These are vehicle limits, not scenarios: any scenario the LLM composes is checked against the same table.
+Đây là giới hạn của phương tiện, không phải kịch bản: mọi kịch bản LLM soạn đều được kiểm tra theo cùng bảng này.
 """
 
 from __future__ import annotations
@@ -18,7 +18,7 @@ class Limits:
     max_speed_kmh: float
     max_accel_mps2: float
     max_decel_mps2: float
-    # Sideways speed during a lane change; a 3.5 m lane change takes at least 3.5 / this.
+    # Tốc độ ngang khi đổi lane; đổi lane 3.5 m mất ít nhất 3.5 / giá trị này.
     max_lateral_mps: float
     length_m: float
     width_m: float
@@ -33,16 +33,16 @@ LIMITS: dict[str, Limits] = {
     "bus": Limits(90, 1.5, 6.0, 1.2, 11.0, 2.6, 3.2, "bus"),
     "motorcycle": Limits(120, 5.0, 8.0, 2.5, 2.2, 0.8, 1.5, "motorbike"),
     "bicycle": Limits(35, 1.5, 4.0, 1.0, 1.8, 0.6, 1.7, "bicycle"),
-    # Walking to running (no lane changes).
+    # Từ đi bộ đến chạy (không đổi lane).
     "pedestrian": Limits(15, 8.0, 8.0, 1.5, 0.5, 0.5, 1.8, "pedestrian"),
 }
-# A CARLA walker given a new speed gets there at about this rate whatever the scenario asks (measured on CARLA 0.9.16
-# traces: 0 to 10 km/h in about 0.6 s, so it ran 1.9-2.0 m in its first second).
+# Walker của CARLA khi được đặt tốc độ mới sẽ tăng tốc với gia tốc xấp xỉ giá trị này, bất kể kịch bản yêu cầu gì
+# (đo trên trace CARLA 0.9.16: 0 lên 10 km/h trong khoảng 0.6 s, nên nó đi được 1.9-2.0 m trong giây đầu).
 WALKER_ACCEL_MPS2 = 4.5
 
 
 def kind_of(blueprint: Blueprint) -> str | None:
-    """car, van, truck, bus, motorcycle, bicycle, pedestrian; None for a blueprint whose kind is unknown."""
+    """car, van, truck, bus, motorcycle, bicycle, pedestrian; None nếu không rõ loại của blueprint."""
     if blueprint.id.startswith("walker."):
         return "pedestrian"
     base_type = (blueprint.base_type or "").lower()
@@ -56,12 +56,12 @@ def kind_of(blueprint: Blueprint) -> str | None:
 
 
 def blueprints(catalog: CatalogV1) -> dict[str, Blueprint]:
-    """Every road user the catalog offers, vehicles and walkers, by blueprint id."""
+    """Mọi người tham gia giao thông trong catalog, gồm xe và walker, theo blueprint id."""
     return {item.id: item for item in [*catalog.vehicles, *catalog.walkers]}
 
 
 def size(blueprint: Blueprint, kind: str) -> tuple[float, float, float]:
-    """(length, width, height) from the catalog's bounding box, else the kind's typical size."""
+    """(length, width, height) lấy từ bounding box trong catalog, nếu không có thì dùng kích thước điển hình của loại."""
     extra = blueprint.model_extra or {}
     limits = LIMITS[kind]
     return (float(extra.get("length_m") or limits.length_m), float(extra.get("width_m") or limits.width_m),

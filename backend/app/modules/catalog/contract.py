@@ -1,9 +1,9 @@
-"""catalog.v1 / catalog.v2 shared with Bridge and agent catalog snapshots.
+"""catalog.v1 / catalog.v2 dùng chung với catalog snapshot của Bridge và agent.
 
-All poses use CARLA world coordinates: metres, left-handed (x forward, y right), yaw in degrees.
-catalog.v2 adds lane rules, corridor facts, road speeds, junctions, landmarks, traffic lights, crosswalks, topology,
-vehicle sizes, weather values and the OpenDRIVE text. Every v2 field is optional: a v1
-document is still valid, and `extraction_errors` lists the parts the user's CARLA could not provide.
+Mọi pose dùng tọa độ world của CARLA: mét, hệ tay trái (x hướng tới trước, y sang phải), yaw tính bằng độ.
+catalog.v2 thêm luật lane, dữ kiện corridor, tốc độ đường, junction, landmark, đèn giao thông, vạch qua đường,
+topology, kích thước xe, giá trị thời tiết và văn bản OpenDRIVE. Mọi field v2 đều tùy chọn: document v1
+vẫn hợp lệ, và `extraction_errors` liệt kê các phần CARLA của người dùng không cung cấp được.
 """
 from __future__ import annotations
 
@@ -52,7 +52,7 @@ class LaneMarking(BaseModel):
 
 
 class NeighborLane(WaypointRef):
-    # Driving, Sidewalk, Shoulder, Parking...; a lane_id of the other sign runs the other way.
+    # Driving, Sidewalk, Shoulder, Parking...; lane_id khác dấu thì chạy theo chiều ngược lại.
     lane_type: str | None = None
 
 
@@ -64,9 +64,9 @@ class LaneWaypoint(Pose):
     lane_width: float = Field(default=3.5, gt=0)
     is_junction: bool = False
     lane_type: str = "Driving"
-    # catalog.v2 lane rules
+    # Luật lane của catalog.v2
     junction_id: int | None = None
-    lane_change: str | None = None  # what this lane allows: NONE, Left, Right, Both
+    lane_change: str | None = None  # lane này cho phép gì: NONE, Left, Right, Both
     left_marking: LaneMarking | None = None
     right_marking: LaneMarking | None = None
     left_lane: NeighborLane | None = None
@@ -75,14 +75,14 @@ class LaneWaypoint(Pose):
 
 class Blueprint(BaseModel):
     id: str = Field(min_length=1, max_length=255)
-    # CARLA "base_type" attribute: car, truck, van, bus, motorcycle, bicycle (empty for some models).
+    # Thuộc tính "base_type" của CARLA: car, truck, van, bus, motorcycle, bicycle (trống với một số model).
     base_type: str | None = None
     number_of_wheels: int | None = None
-    # catalog.v2: bounding box of the vehicle blueprint
+    # catalog.v2: bounding box của blueprint xe
     length_m: float | None = Field(default=None, gt=0)
     width_m: float | None = Field(default=None, gt=0)
     height_m: float | None = Field(default=None, gt=0)
-    # Average deceleration braking at full force from 60 km/h to a stop, measured on the Bridge's CARLA (cars only).
+    # Gia tốc giảm tốc trung bình khi phanh hết lực từ 60 km/h đến khi dừng, đo trên CARLA của Bridge (chỉ xe hơi).
     max_brake_mps2: float | None = Field(default=None, gt=0)
 
 
@@ -92,7 +92,7 @@ class LaneWidths(BaseModel):
 
 
 class JunctionAhead(BaseModel):
-    """The junction the corridor runs into, and how far it is from the anchor."""
+    """Junction mà corridor chạy vào, và khoảng cách từ anchor tới đó."""
 
     junction_id: int
     distance_m: float
@@ -111,7 +111,7 @@ class CatalogCutInSite(BaseModel):
     motorcycle_s: float | None = Field(default=None, ge=0)
     s_direction: Literal[-1, 1] | None = None
     target_side: Literal["left", "right"] | None = None
-    # catalog.v2 corridor facts (location_tags still describe the first 60 m)
+    # Dữ kiện corridor của catalog.v2 (location_tags vẫn mô tả 60 m đầu)
     upstream_length_m: float | None = Field(default=None, ge=0)
     lane_change_allowed_throughout: bool | None = None
     marking_between: list[str] | None = None
@@ -158,14 +158,14 @@ class Junction(BaseModel):
     extent: Point | None = None
     incoming_road_ids: list[int] = Field(default_factory=list)
     incoming_road_count: int = 0
-    four_way_candidate: bool = False  # four incoming roads: a hint, not proof of a four-way crossing
+    four_way_candidate: bool = False  # bốn đường vào: chỉ là gợi ý, không chứng minh đây là ngã tư
     connections: list[JunctionConnection] = Field(default_factory=list)
     lane_paths: list[JunctionLanePath] = Field(default_factory=list)
 
 
 class Landmark(BaseModel):
     id: str
-    type: str  # 1000001 traffic light, 206 stop, 205 yield, 274 speed limit
+    type: str  # 1000001 đèn giao thông, 206 stop, 205 yield, 274 giới hạn tốc độ
     sub_type: str | None = None
     name: str | None = None
     road_id: int
@@ -177,11 +177,11 @@ class Landmark(BaseModel):
     y: float | None = None
     z: float | None = None
     yaw: float | None = None
-    affected_lanes: list[list[int]] = Field(default_factory=list)  # [from_lane, to_lane] ranges
+    affected_lanes: list[list[int]] = Field(default_factory=list)  # các khoảng [from_lane, to_lane]
 
 
 class TrafficLight(BaseModel):
-    actor_id: int  # changes when the map is reloaded; opendrive_id is the stable key
+    actor_id: int  # đổi khi map được load lại; opendrive_id mới là key ổn định
     opendrive_id: str | None = None
     x: float
     y: float
@@ -212,11 +212,11 @@ class ExtractionError(BaseModel):
 
 
 class CatalogV1(BaseModel):
-    """A catalog.v1 or catalog.v2 document (the name predates v2)."""
+    """Một document catalog.v1 hoặc catalog.v2 (tên lớp có từ trước v2)."""
 
     format: Literal["scenario-forge.catalog.v1", "scenario-forge.catalog.v2"] = CATALOG_FORMAT
     carla_version: str = Field(min_length=1, max_length=64)
-    # Short map name as CARLA loads it, e.g. "Town10HD_Opt" (not "Carla/Maps/Town10HD_Opt").
+    # Tên map ngắn như CARLA load, ví dụ "Town10HD_Opt" (không phải "Carla/Maps/Town10HD_Opt").
     map_name: str = Field(min_length=1, max_length=120)
     available_maps: list[str] = Field(default_factory=list)
     opendrive_hash: str | None = None
@@ -225,11 +225,11 @@ class CatalogV1(BaseModel):
     spawn_points: list[Pose] = Field(min_length=1)
     waypoints: list[LaneWaypoint] = Field(min_length=1)
     weather_presets: list[str] = Field(default_factory=list)
-    # None = old snapshot without a site index; [] = checked, no suitable site found.
+    # None = snapshot cũ không có chỉ mục site; [] = đã kiểm tra, không tìm thấy site phù hợp.
     cut_in_sites: list[CatalogCutInSite] | None = None
-    # Set by the Backend when it stores the snapshot; echoed into generation results for traceability.
+    # Backend gán khi lưu snapshot; được chép vào kết quả generation để truy vết.
     content_hash: str | None = None
-    # catalog.v2 map facts. opendrive_xml is stored apart from the JSON document (see ingest_snapshot).
+    # Dữ kiện map của catalog.v2. opendrive_xml được lưu tách khỏi document JSON (xem ingest_snapshot).
     opendrive_xml: str | None = None
     weather_parameters: dict[str, dict[str, float]] | None = None
     road_speeds: list[RoadSpeed] | None = None

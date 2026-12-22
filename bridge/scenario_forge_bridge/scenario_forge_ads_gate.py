@@ -1,20 +1,20 @@
-"""ScenarioRunner controller wrapping the ego's driving system under test (ADS) in a run that starts from standstill.
+"""Controller của ScenarioRunner, bọc hệ thống lái đang được test (ADS) của ego trong một lần chạy xuất phát từ đứng yên.
 
-Loaded by ScenarioRunner like scenario_forge_vehicle_control.py (class ScenarioForgeAdsGate), so it runs in the
-runner's Python: the Bridge never imports it. The ADS itself is another controller (`inner_module`, its arguments
-`inner_*`) that this one drives unchanged.
+ScenarioRunner nạp file này giống scenario_forge_vehicle_control.py (class ScenarioForgeAdsGate), nên nó chạy trong
+Python của runner. Bridge không bao giờ import nó. Bản thân ADS là một controller khác (`inner_module`, tham số
+`inner_*`), controller này điều khiển nó mà không thay đổi gì.
 
-ScenarioRunner AND-s the conditions of a ConditionGroup only as "each was true once" (every condition is a oneshot),
-so "at the gate AND at the prompt's speed" cannot be a storyboard trigger. This controller watches the ego instead
-and publishes, as global OpenSCENARIO parameters the storyboard reads (ParameterCondition):
+ScenarioRunner chỉ AND các điều kiện của một ConditionGroup theo nghĩa "mỗi điều kiện đã đúng một lần" (mọi điều kiện
+đều là oneshot). Vì vậy "tại gate VÀ đúng tốc độ của prompt" không thể là trigger của storyboard. Thay vào đó,
+controller này theo dõi ego và công bố các tham số OpenSCENARIO toàn cục để storyboard đọc (ParameterCondition):
 
-- sf_t0_elapsed: seconds since the ego passed the gate (the line across its lane at the gate pose) at the prompt's
-  speed ± tolerance; T0_NOT_YET before, and for good when it passed at another speed (the run is then invalid: the
-  Bridge says why from the trace).
-- sf_ego_to_gate_m and sf_ego_speed_mps: how far the gate still is ahead of the ego and its speed, for the vehicles
-  keeping pace with it (scenario_forge_vehicle_control.py, sync_* arguments).
+- sf_t0_elapsed: số giây kể từ khi ego đi qua gate (đường cắt ngang làn tại pose của gate) với tốc độ của prompt
+  ± dung sai. Trước đó là T0_NOT_YET. Giữ T0_NOT_YET mãi nếu ego đi qua với tốc độ khác (lần chạy khi đó không hợp lệ:
+  Bridge giải thích lý do từ trace).
+- sf_ego_to_gate_m và sf_ego_speed_mps: gate còn cách ego bao xa phía trước và tốc độ của ego, cho các xe chạy theo
+  nhịp ego (scenario_forge_vehicle_control.py, tham số sync_*).
 
-Distances run along the ego's route (scenario_forge_route.py) once ScenarioRunner hands it over.
+Khoảng cách được đo dọc route của ego (scenario_forge_route.py) từ khi ScenarioRunner giao route.
 """
 
 import math
@@ -31,19 +31,21 @@ TO_GATE = "sf_ego_to_gate_m"
 EGO_SPEED = "sf_ego_speed_mps"
 T0_NOT_YET = -1e6
 
-# ScenarioRunner loads this file by its path: its sibling scenario_forge_route.py is imported from the same folder.
+# ScenarioRunner nạp file này theo đường dẫn: file anh em scenario_forge_route.py được import từ cùng thư mục.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from scenario_forge_route import Ruler  # noqa: E402
 
 
 def ahead_of(location, gate_x, gate_y, gate_yaw_rad):
-    """How far the gate line lies ahead of `location` along the gate's heading (negative once past it): only until
-    the route arrives (update_waypoints), which measures along the lane."""
+    """Đường gate nằm phía trước `location` bao xa theo hướng của gate (âm khi đã qua).
+
+    Chỉ dùng tới khi có route (update_waypoints); route đo dọc theo làn.
+    """
     return (gate_x - location.x) * math.cos(gate_yaw_rad) + (gate_y - location.y) * math.sin(gate_yaw_rad)
 
 
 def ruler_of(waypoints, mark_x, mark_y):
-    """Ruler along ScenarioRunner's route (carla.Transform list) to the mark; None for a route of under two points."""
+    """Ruler dọc route của ScenarioRunner (danh sách carla.Transform) tới mốc. None nếu route có ít hơn hai điểm."""
     points = [(item.location.x, item.location.y) for item in waypoints or []]
     return Ruler(points, (mark_x, mark_y)) if len(points) >= 2 else None
 
@@ -61,7 +63,7 @@ class ScenarioForgeAdsGate(BasicControl):
         self._passed_at = None
         self._missed = False
         self._ruler = None
-        # Set now, as floats: the storyboard compares them from its first tick, before any run_step.
+        # Đặt ngay, dạng float: storyboard so sánh chúng từ tick đầu tiên, trước mọi run_step.
         CarlaDataProvider.update_osc_global_params({
             ELAPSED: T0_NOT_YET, TO_GATE: ahead_of(actor.get_location(), *self._gate), EGO_SPEED: 0.0})
 
@@ -97,7 +99,7 @@ class ScenarioForgeAdsGate(BasicControl):
         now = GameTime.get_time()
         if self._passed_at is None and not self._missed and ahead <= 0:
             if abs(speed - self._speed) <= self._tolerance:
-                # Passed between two ticks: back to when the line was crossed.
+                # Đi qua giữa hai tick: lùi về đúng lúc cắt qua đường gate.
                 self._passed_at = now + ahead / max(speed, 0.1)
             else:
                 self._missed = True

@@ -14,8 +14,9 @@ import { useConfirm } from "@/shared/ui/modal";
 import { Bridge, bridgeStatus, isPairExpired, PendingPair, useBridges } from "./bridge-store";
 import { SHARED_ADS, sharedStatus, useRuntime } from "./runtime-store";
 
-/* /start-up — first step of a project: pick where test cases run (the shared default CARLA machine, or the user's own
- * CARLA through Scenario Forge Bridge). The two modes exclude each other (docs/07-bridge-va-chay-kich-ban.md). */
+/* /start-up: bước đầu tiên của project, chọn nơi chạy test case.
+ * Có hai chế độ: máy CARLA mặc định dùng chung, hoặc CARLA riêng của người dùng qua Scenario Forge Bridge.
+ * Hai chế độ loại trừ nhau (docs/07-bridge-va-chay-kich-ban.md). */
 export function StartUpScreen() {
   const p = useProjectPath();
   const { session } = useSession();
@@ -24,18 +25,18 @@ export function StartUpScreen() {
   const bridges = useBridges(project?.id);
   const { confirm, dialog } = useConfirm();
   const [os, setOs] = useState<GuideOs>("ubuntu");
-  // A project uses one CARLA server; the newest connection is it (older ones only exist until the list reloads).
+  // Mỗi project dùng một CARLA server: đó là kết nối mới nhất. Kết nối cũ hơn chỉ còn tới khi danh sách tải lại.
   const server = bridges.bridges.length ? bridges.bridges[bridges.bridges.length - 1] : null;
   const impact = useServerImpact(server ? `${server.connection_uid}:${server.synced_maps.join(",")}` : "");
 
   if (!session || !project) return <Loading text="Hãy chọn một Project…" />;
   const mode = runtime.mode;
   const sharedActive = mode === "SHARED";
-  // Projects that never chose a mode but already paired a Bridge are treated as OWN (as the Backend does).
+  // Project chưa từng chọn chế độ nhưng đã ghép nối Bridge thì được coi là OWN (giống Backend).
   const ownActive = mode === "OWN" || (mode === null && server !== null);
   const status = bridgeStatus(bridges.loaded ? bridges.bridges : null, runtime.runtime);
 
-  /** Switch mode: preview what gets cancelled / disconnected, confirm when anything does, then PUT. */
+  /** Đổi chế độ: xem trước những gì bị huỷ / ngắt kết nối, hỏi xác nhận nếu có, rồi PUT. */
   async function chooseMode(next: RuntimeMode) {
     const preview = await runtime.preview(next);
     if (!preview) return;
@@ -51,12 +52,12 @@ export function StartUpScreen() {
     if (cancelled === null) return;
     if (next === "SHARED") {
       void bridges.cancelPair();
-      void bridges.reload(); // the Backend revoked the project's Bridge connection
+      void bridges.reload(); // Backend đã thu hồi kết nối Bridge của project
     }
     toast(`Đã chuyển sang ${next === "SHARED" ? "máy CARLA mặc định" : "CARLA của bạn"}.${cancelled.length ? ` Đã huỷ ${cancelled.length} phiên chạy của chế độ cũ.` : ""}`);
   }
 
-  /** Changing the CARLA server: the existing test cases were generated against the current server's data. */
+  /** Đổi CARLA server: các test case hiện có được sinh từ dữ liệu của server hiện tại. */
   async function changeServer() {
     if (!server) { void bridges.requestPair(); return; }
     const latest = await impact.reload();
@@ -162,7 +163,7 @@ export function StartUpScreen() {
   );
 }
 
-/** Card of the system's shared CARLA machine: status, queue, synced maps, and the button that turns SHARED on. */
+/** Thẻ máy CARLA dùng chung của hệ thống: trạng thái, hàng đợi, map đã đồng bộ và nút bật chế độ SHARED. */
 function SharedMachineCard({ runtime, active, busy, createHref, onChoose }: {
   runtime: ProjectRuntime | null;
   active: boolean;
@@ -234,7 +235,7 @@ function SharedMachineCard({ runtime, active, busy, createHref, onChoose }: {
   );
 }
 
-/** Body of the mode switch confirmation: runs that get cancelled, Bridge that gets disconnected. */
+/** Nội dung hộp xác nhận đổi chế độ: các run bị huỷ, Bridge bị ngắt kết nối. */
 function SwitchWarning({ preview, server }: { preview: RuntimeSwitchPreview; server: Bridge | null }) {
   return (
     <>
@@ -255,7 +256,7 @@ function SwitchWarning({ preview, server }: { preview: RuntimeSwitchPreview; ser
   );
 }
 
-/** Test cases of the project against the connected CARLA server; `key` changes when the server or its synced maps do. */
+/** Test case của project so với CARLA server đang kết nối. `key` đổi khi server hoặc map đã đồng bộ của nó đổi. */
 function useServerImpact(key: string) {
   const { session } = useSession();
   const token = session?.access_token;
@@ -267,7 +268,7 @@ function useServerImpact(key: string) {
       setData(next);
       return next;
     } catch {
-      return null; // the warning still shows, without the per-map list
+      return null; // cảnh báo vẫn hiện, chỉ thiếu danh sách theo từng map
     }
   }, [token]);
   useEffect(() => {
@@ -283,7 +284,7 @@ function mapList(items: ServerImpact["maps"]) {
   return items.map((item) => `${item.map_code} (${item.count})`).join(", ");
 }
 
-/** Body of the "Đổi CARLA server?" confirmation. */
+/** Nội dung hộp xác nhận "Đổi CARLA server?". */
 function ChangeServerWarning({ server, impact }: { server: Bridge; impact: ServerImpact | null }) {
   const versions = [...new Set(impact?.maps.flatMap((item) => item.carla_versions) ?? [])];
   return (
@@ -308,7 +309,7 @@ function ChangeServerWarning({ server, impact }: { server: Bridge; impact: Serve
   );
 }
 
-/** After a server is connected and synced: which existing test cases are on maps or CARLA versions it lacks. */
+/** Sau khi server đã kết nối và đồng bộ: những test case hiện có nằm trên map hoặc phiên bản CARLA mà server không có. */
 function ServerCompatibility({ impact }: { impact: ServerImpact | null }) {
   if (!impact || impact.test_case_count === 0 || !impact.server_maps.length) return null;
   const missing = impact.maps.filter((item) => item.on_server === false);
@@ -328,11 +329,11 @@ function ServerCompatibility({ impact }: { impact: ServerImpact | null }) {
   );
 }
 
-/** 6-digit OTP the user types into Scenario Forge Bridge (`pair <code>`); turns into the success state when it is redeemed. */
+/** OTP 6 số mà người dùng nhập vào Scenario Forge Bridge (`pair <code>`). Chuyển sang trạng thái thành công khi mã được dùng. */
 function BridgeOtp({ pending, live, replacing, onRegenerate, onClose }: {
   pending: PendingPair;
   live: boolean;
-  /** Server the new Bridge will replace (null when the project has none, or it re-paired the same one). */
+  /** Server mà Bridge mới sẽ thay thế (null khi project chưa có server, hoặc ghép lại đúng server đó). */
   replacing: Bridge | null;
   onRegenerate: () => void;
   onClose: () => void;
@@ -394,23 +395,24 @@ function BridgeOtp({ pending, live, replacing, onRegenerate, onClose }: {
   );
 }
 
-/** API address the Bridge on the CARLA machine dials; without --server it falls back to localhost:8000. */
+const pageOrigin = () => (typeof window === "undefined" ? "" : window.location.origin);
+
+/** Địa chỉ API mà Bridge trên máy CARLA gọi tới. Không có --server thì Bridge dùng localhost:8000. */
 function bridgeServerUrl(): string {
-  const origin = typeof window === "undefined" ? "" : window.location.origin;
-  return API_BASE.startsWith("http") ? API_BASE : `${origin}${API_BASE}`;
+  return API_BASE.startsWith("http") ? API_BASE : `${pageOrigin()}${API_BASE}`;
 }
 
 type GuideOs = "ubuntu" | "windows";
 
-// The installers live in frontend/public/bridge/: uv, the Bridge CLI, then `cs-runner`, which asks the CARLA version.
-// SF_SITE: the scripts fetch the wheel from this site, not from their built-in default (the production site).
+// Trình cài nằm trong frontend/public/bridge/: cài uv, Bridge CLI, rồi chạy `cs-runner` để hỏi phiên bản CARLA.
+// SF_SITE: script tải wheel từ site này, không dùng site mặc định cài sẵn trong script (site production).
 function installCommand(os: GuideOs, origin: string): string {
   return os === "ubuntu"
     ? `curl -LsSf ${origin}/bridge/install.sh | SF_SITE=${origin} sh`
     : `$env:SF_SITE = "${origin}"; irm ${origin}/bridge/install.ps1 | iex`;
 }
 
-// CARLA with a window, so the camera can follow the ego during a run (DX11 on Windows: DX12 fails on shader compilation).
+// Mở CARLA có cửa sổ để camera bám theo ego khi chạy. Trên Windows dùng DX11 vì DX12 lỗi khi biên dịch shader.
 function carlaCommand(os: GuideOs): string {
   return os === "ubuntu" ? "./CarlaUE4.sh" : "CarlaUE4.exe -dx11";
 }
@@ -433,8 +435,10 @@ function dailyCommands(os: GuideOs, origin: string): { command: string; hint: st
 type StepState = "done" | "active" | "todo";
 type SetupStepItem = { title: string; short: string; state: StepState; summary: ReactNode; body: ReactNode };
 
-/** OWN mode as a wizard: a 4-step bar and the body of one step at a time, so the card keeps the height of its neighbour.
- * Each step's state is derived from the server (paired, Bridge online + CARLA running, maps synced). */
+/**
+ * Chế độ OWN dạng wizard: thanh 4 bước và mỗi lần chỉ hiện nội dung một bước, để thẻ giữ chiều cao bằng thẻ bên cạnh.
+ * Trạng thái từng bước suy ra từ server (đã ghép nối, Bridge online + CARLA đang chạy, đã đồng bộ map).
+ */
 function OwnCarlaSetup({ os, onOs, server, pending, live, impact, createHref, onPair, onRegenerate, onCancelPair, onDisconnect, onSync }: {
   os: GuideOs;
   onOs: (os: GuideOs) => void;
@@ -449,13 +453,13 @@ function OwnCarlaSetup({ os, onOs, server, pending, live, impact, createHref, on
   onDisconnect: () => void;
   onSync: (connectionUid: string) => void;
 }) {
-  const origin = typeof window === "undefined" ? "" : window.location.origin;
+  const origin = pageOrigin();
   const paired = server !== null;
   const running = paired && server.online && server.carla_reachable === true;
   const synced = paired && server.synced_maps.length > 0;
   const syncing = paired && server.sync !== null && !server.sync.finished;
   const ready = running && synced;
-  // A new pairing code reopens step 2 even when a server exists.
+  // Mã ghép nối mới sẽ mở lại bước 2 kể cả khi đã có server.
   const pairing = pending !== null;
   const state = (done: boolean, previousDone: boolean): StepState => (done ? "done" : previousDone ? "active" : "todo");
 
@@ -566,7 +570,7 @@ function OwnCarlaSetup({ os, onOs, server, pending, live, impact, createHref, on
 
   const current = steps.findIndex((step) => step.state === "active");
   const doneCount = steps.filter((step) => step.state === "done").length;
-  // The step on screen: follows progress, but the user can open any step to read it.
+  // Bước đang hiện: đi theo tiến độ, nhưng người dùng có thể mở bất kỳ bước nào để đọc.
   const [picked, setPicked] = useState<number | null>(null);
   const [followed, setFollowed] = useState(current);
   if (followed !== current) {
@@ -642,9 +646,9 @@ function OwnCarlaSetup({ os, onOs, server, pending, live, impact, createHref, on
   );
 }
 
-/** Commands for later visits, below both cards so opening it never stretches the other card. */
+/** Lệnh dùng cho các lần sau. Đặt dưới cả hai thẻ để khi mở ra không kéo giãn thẻ còn lại. */
 function DailyCommands({ os }: { os: GuideOs }) {
-  const origin = typeof window === "undefined" ? "" : window.location.origin;
+  const origin = pageOrigin();
   return (
     <details className="bridge-guide startup-daily">
       <summary><Icon name="file" size={14} />Lệnh thường dùng trên máy chạy CARLA ({os === "ubuntu" ? "Ubuntu" : "Windows"})</summary>
@@ -684,12 +688,12 @@ function CommandLine({ command }: { command: string }) {
   );
 }
 
-/** What the Bridge synced from its CARLA, and the progress of a sync in flight. */
+/** Những gì Bridge đã đồng bộ từ CARLA của nó, và tiến độ của lần đồng bộ đang chạy. */
 function BridgeSyncStatus({ bridge, resultOnly = false }: { bridge: Bridge; resultOnly?: boolean }) {
   const sync = bridge.sync;
   const running = sync !== null && !sync.finished;
   if (resultOnly) {
-    // Step 4 is collapsed once maps exist: still show failures of the last sync.
+    // Bước 4 được thu gọn khi đã có map, nhưng vẫn hiện lỗi của lần đồng bộ gần nhất.
     return sync?.finished && sync.failed.length ? (
       <div className="bridge-sync-result warn">
         Lần đồng bộ gần nhất: {sync.synced.length} map thành công, {sync.failed.length} lỗi.

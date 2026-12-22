@@ -1,1 +1,1 @@
-"""Semantic retrieval for Scenario Forge test cases and simulation outcomes."""
+"""Tìm kiếm ngữ nghĩa cho test case Scenario Forge và kết quả mô phỏng."""

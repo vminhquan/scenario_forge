@@ -1,11 +1,11 @@
-"""Simulator Runner environment: one per CARLA version, created and owned by the Bridge.
+"""Môi trường Simulator Runner: mỗi phiên bản CARLA một môi trường, do Bridge tạo và quản lý.
 
 <config dir>/runtime/<carla version>/
-    venv/             Python picked for that CARLA (uv downloads it; the user's Python is never touched)
-    scenario_runner/  ScenarioRunner at the matching tag, with the known bugs patched
+    venv/             Python chọn cho phiên bản CARLA đó (uv tải về; không bao giờ động vào Python của user)
+    scenario_runner/  ScenarioRunner ở tag tương ứng, đã vá các lỗi đã biết
 
-The Bridge never imports `carla` itself: every CARLA call runs in this venv's Python (ScenarioRunner, the camera,
-catalog sync), so the Bridge CLI works on any Python >= 3.10 whatever CARLA the user runs.
+Bridge không bao giờ tự import `carla`. Mọi lệnh gọi CARLA chạy trong Python của venv này (ScenarioRunner, camera,
+sync catalog). Vì vậy Bridge CLI chạy được trên mọi Python >= 3.10, dù user chạy CARLA phiên bản nào.
 """
 from __future__ import annotations
 
@@ -34,13 +34,13 @@ Log = Callable[[str], None]
 
 @dataclass(frozen=True)
 class RunnerSpec:
-    tag: str             # ScenarioRunner git tag
-    python: str          # Python for the venv: the carla wheel and ScenarioRunner's pinned requirements must both exist for it
+    tag: str             # git tag của ScenarioRunner
+    python: str          # Python cho venv: phải có cả carla wheel và các requirement đã ghim của ScenarioRunner cho bản này
     patches: tuple[str, ...]
 
 
-# Default first: the menu lists them in this order and preselects the first. carla wheels: 0.9.16 cp310-312,
-# 0.9.15 cp37-310; ScenarioRunner v0.9.15 pins numpy 1.18.4 / opencv 4.2.0.32 / Shapely 1.7.1 (wheels up to cp38).
+# Bản mặc định đứng đầu: menu liệt kê theo thứ tự này và chọn sẵn bản đầu. carla wheel: 0.9.16 cp310-312,
+# 0.9.15 cp37-310. ScenarioRunner v0.9.15 ghim numpy 1.18.4 / opencv 4.2.0.32 / Shapely 1.7.1 (wheel tới cp38).
 RUNNERS: dict[str, RunnerSpec] = {
     "0.9.15": RunnerSpec(tag="v0.9.15", python="3.8", patches=("self_reset",)),
     "0.9.16": RunnerSpec(tag="v0.9.16", python="3.10", patches=("times_none", "self_reset")),
@@ -48,8 +48,8 @@ RUNNERS: dict[str, RunnerSpec] = {
 DEFAULT_VERSION = next(iter(RUNNERS))
 
 PATCHED_FILE = "srunner/scenariomanager/scenarioatomics/atomic_behaviors.py"
-# (original, fixed) in PATCHED_FILE. times_none: an Init AssignRouteAction passes times=None and len(None) crashes.
-# self_reset: a re-ticked ChangeActorControl resets its own controller, then run_step() hits a None planner.
+# (bản gốc, bản sửa) trong PATCHED_FILE. times_none: AssignRouteAction trong Init truyền times=None và len(None) crash.
+# self_reset: ChangeActorControl được tick lại sẽ reset chính controller của nó, rồi run_step() gặp planner None.
 PATCHES: dict[str, tuple[str, str]] = {
     "times_none": (
         "        if len(self._waypoints) != len(self._times):\n",
@@ -68,19 +68,19 @@ _VERSION_IN_FOLDER = re.compile(r"(\d+\.\d+\.\d+)")
 
 
 class SetupFailed(Exception):
-    """A step of the runner setup failed; the message says which and what to do."""
+    """Một bước cài runner bị lỗi. Message cho biết bước nào và cần làm gì."""
 
 
-# ---------------------------------------------------------------- finding CARLA
+# ---------------------------------------------------------------- tìm CARLA
 
 
 def is_carla_root(path: Path) -> bool:
-    # ScenarioRunner imports `agents`, shipped only in the CARLA folder (not in the pip package).
+    # ScenarioRunner import `agents`, gói này chỉ có trong thư mục CARLA (không có trong gói pip).
     return (path / "PythonAPI" / "carla" / "agents").is_dir()
 
 
 def carla_version_of(root: Path) -> str | None:
-    """Version of a CARLA install: from its bundled client wheels, else from the folder name (CARLA_0.9.16)."""
+    """Phiên bản của một bản cài CARLA: lấy từ client wheel đi kèm, nếu không có thì từ tên thư mục (CARLA_0.9.16)."""
     dist = root / "PythonAPI" / "carla" / "dist"
     if dist.is_dir():
         for item in sorted(dist.iterdir()):
@@ -92,7 +92,7 @@ def carla_version_of(root: Path) -> str | None:
 
 
 def running_carla_root() -> Path | None:
-    """Folder of the CarlaUE4 process that is running, if any."""
+    """Thư mục của tiến trình CarlaUE4 đang chạy, nếu có."""
     executables: list[Path] = []
     if sys.platform.startswith("linux"):
         for exe in Path("/proc").glob("[0-9]*/exe"):
@@ -117,7 +117,7 @@ def running_carla_root() -> Path | None:
 
 
 def find_carla_roots(explicit: str | None = None) -> list[Path]:
-    """CARLA installs on this machine, most likely first: --carla-root, $CARLA_ROOT, the running one, usual folders."""
+    """Các bản cài CARLA trên máy, khả năng cao nhất đứng trước: --carla-root, $CARLA_ROOT, bản đang chạy, các thư mục thường gặp."""
     home = Path.home()
     candidates: list[Path] = [Path(item).expanduser() for item in (explicit, os.environ.get("CARLA_ROOT")) if item]
     running = running_carla_root()
@@ -140,7 +140,7 @@ def find_carla_roots(explicit: str | None = None) -> list[Path]:
     return roots
 
 
-# ---------------------------------------------------------------- environment
+# ---------------------------------------------------------------- môi trường
 
 
 def runtime_dir(version: str) -> Path:
@@ -152,7 +152,7 @@ def venv_python(venv: Path) -> Path:
 
 
 def installed_runner(version: str) -> tuple[str, str] | None:
-    """(python, scenario_runner folder) of the runner `setup-runner` completed for `version`, else None."""
+    """(python, thư mục scenario_runner) của runner mà `setup-runner` đã cài xong cho `version`, nếu không thì None."""
     base = runtime_dir(version)
     python, scenario_runner = venv_python(base / "venv"), base / "scenario_runner"
     if (base / ".installed").is_file() and python.is_file() and (scenario_runner / "scenario_runner.py").is_file():
@@ -176,10 +176,10 @@ def find_uv() -> str | None:
 
 
 def runner_env(carla_root: str | None, scenario_runner: str | None = None) -> dict[str, str]:
-    """Environment for the runner Python: nothing inherited that could point it at another Python's packages."""
+    """Biến môi trường cho Python của runner: không kế thừa gì có thể trỏ nó sang gói của Python khác."""
     env = os.environ.copy()
     if getattr(sys, "frozen", False):
-        # PyInstaller points LD_LIBRARY_PATH at its own bundle; the runner Python needs the system one.
+        # PyInstaller trỏ LD_LIBRARY_PATH vào bundle của nó; Python của runner cần bản của hệ thống.
         original = env.pop("LD_LIBRARY_PATH_ORIG", None)
         if original is None:
             env.pop("LD_LIBRARY_PATH", None)
@@ -188,7 +188,7 @@ def runner_env(carla_root: str | None, scenario_runner: str | None = None) -> di
     for key in ("PYTHONHOME", "PYTHONPATH", "PYTHONSTARTUP", "PYTHONUSERBASE", "VIRTUAL_ENV", "CONDA_PREFIX", "__PYVENV_LAUNCHER__"):
         env.pop(key, None)
     if carla_root:
-        env["PYTHONPATH"] = str(Path(carla_root, "PythonAPI", "carla"))  # the `agents` package
+        env["PYTHONPATH"] = str(Path(carla_root, "PythonAPI", "carla"))  # gói `agents`
         env["CARLA_ROOT"] = carla_root
     if scenario_runner:
         env["SCENARIO_RUNNER_ROOT"] = scenario_runner
@@ -211,7 +211,7 @@ def _run(command: list[str], what: str, env: dict[str, str] | None = None, timeo
 
 
 def server_version(python: str, host: str, port: int, carla_root: str | None = None) -> str | None:
-    """Version reported by the running CARLA server, asked through the runner Python (None when it cannot tell)."""
+    """Phiên bản do CARLA server đang chạy báo, hỏi qua Python của runner (None khi không xác định được)."""
     code = "import sys, carla\nc = carla.Client(sys.argv[1], int(sys.argv[2])); c.set_timeout(10.0)\nprint(c.get_server_version())"
     try:
         done = subprocess.run([python, "-c", code, host, str(port)], capture_output=True, text=True, encoding="utf-8", errors="replace",
@@ -222,7 +222,7 @@ def server_version(python: str, host: str, port: int, carla_root: str | None = N
     return match.group(1) if done.returncode == 0 and match else None
 
 
-# ---------------------------------------------------------------- setup steps
+# ---------------------------------------------------------------- các bước cài đặt
 
 
 def _download_scenario_runner(spec: RunnerSpec, target: Path, log: Log) -> None:
@@ -246,7 +246,7 @@ def _download_scenario_runner(spec: RunnerSpec, target: Path, log: Log) -> None:
 
 
 def apply_patches(scenario_runner: Path, names: tuple[str, ...]) -> list[str]:
-    """Applies each patch once; returns a line per patch ("đã vá", "đã có", "không cần")."""
+    """Áp mỗi bản vá một lần. Trả về một dòng cho mỗi bản vá ("đã vá", "đã có", "không cần")."""
     path = scenario_runner / PATCHED_FILE
     text = path.read_text(encoding="utf-8")
     report = []
@@ -264,7 +264,7 @@ def apply_patches(scenario_runner: Path, names: tuple[str, ...]) -> list[str]:
 
 
 def _client_wheel(carla_root: Path | None, version: str, python: str) -> str:
-    """The CARLA install's own client wheel for this Python (always matches the server), else the PyPI release."""
+    """Client wheel của chính bản cài CARLA cho Python này (luôn khớp với server), nếu không có thì dùng bản trên PyPI."""
     if carla_root:
         tag = "cp" + python.replace(".", "")
         for wheel in sorted((carla_root / "PythonAPI" / "carla" / "dist").glob(f"carla-{version}-{tag}-*.whl")):
@@ -273,7 +273,7 @@ def _client_wheel(carla_root: Path | None, version: str, python: str) -> str:
 
 
 def install(version: str, carla_root: Path | None, log: Log) -> BridgeConfig:
-    """Creates (or completes) the runner for `version` and points the Bridge config at it."""
+    """Tạo (hoặc cài nốt) runner cho `version` và trỏ config của Bridge vào đó."""
     spec = RUNNERS.get(version)
     if spec is None:
         raise SetupFailed(f"CARLA {version} chưa được hỗ trợ (hỗ trợ: {', '.join(RUNNERS)}).")
@@ -314,11 +314,11 @@ def install(version: str, carla_root: Path | None, log: Log) -> BridgeConfig:
     return cfg
 
 
-# ---------------------------------------------------------------- catalog sync through the runner
+# ---------------------------------------------------------------- sync catalog qua runner
 
 
 def _catalog_script() -> Path:
-    """carla_catalog.py as a file the runner Python can execute (bundled as data in the PyInstaller build)."""
+    """carla_catalog.py dưới dạng file mà Python của runner chạy được (được đóng gói dạng data trong bản PyInstaller)."""
     source = Path(carla_catalog.__file__)
     if source.suffix == ".py" and source.is_file():
         return source
@@ -333,8 +333,10 @@ def collect(
     load_timeout: float = carla_catalog.LOAD_TIMEOUT_S,
     on_loading: Callable[[int, int, str], None] | None = None,
 ) -> Iterator[MapResult]:
-    """carla_catalog.collect() run in the runner Python; falls back to this process when no runner is set up
-    (older setups that installed `carla` next to the Bridge)."""
+    """Chạy carla_catalog.collect() trong Python của runner.
+
+    Khi chưa cài runner thì chạy ngay trong tiến trình này (các bản cài cũ đặt `carla` cạnh Bridge).
+    """
     if not cfg.runner_python or not Path(cfg.runner_python).is_file():
         yield from carla_catalog.collect(cfg.carla_host, cfg.carla_port, maps=maps, load_opt=load_opt,
                                          load_timeout=load_timeout, on_loading=on_loading)

@@ -9,7 +9,7 @@ export function Modal({ title, onClose, children, footer }: { title: string; onC
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
-      // With stacked modals (e.g. a confirmation over an edit form) only the topmost one closes.
+      // Khi modal chồng nhau (ví dụ hộp xác nhận trên form sửa), chỉ modal trên cùng đóng.
       const backdrops = document.querySelectorAll(".modal-backdrop");
       if (backdrops[backdrops.length - 1] === ref.current) onClose();
     };
@@ -29,7 +29,7 @@ export type ConfirmOptions = {
   title: string;
   message: ReactNode;
   confirmLabel: string;
-  // "danger" for destructive actions (delete, remove, leave).
+  // "danger" cho thao tác phá hủy (xóa, gỡ, rời).
   tone?: "danger" | "default";
 };
 
@@ -43,8 +43,8 @@ function ConfirmModal({ title, message, confirmLabel, tone = "danger", onConfirm
 }
 
 /**
- * In-app replacement for window.confirm: `if (!(await confirm({...}))) return;`
- * Render `dialog` somewhere in the component's output.
+ * Thay thế window.confirm trong app: `if (!(await confirm({...}))) return;`
+ * Render `dialog` ở đâu đó trong output của component.
  */
 export function useConfirm() {
   const [pending, setPending] = useState<(ConfirmOptions & { resolve: (ok: boolean) => void }) | null>(null);

@@ -1,10 +1,10 @@
-"""The plan of one test case, made by code before the composing loop (app.scenario.coverage), and what a map can host.
+"""Plan của một test case, do code lập trước vòng soạn kịch bản (app.scenario.coverage), và những gì một map dựng được.
 
-A CasePlan says WHAT the case is (who causes the incident, how, where, in which weather); the composing LLM then
-decides WHERE on the map and WITH WHICH NUMBERS. Behaviours are the manoeuvres the simulation and the XOSC export can
-play: vehicles on same-direction lanes with timed speed changes, lane changes and braking, and a pedestrian at the road
-edge walking across into the ego's path. People standing and vehicles parked around (the background) come only from
-the description (parked_vehicles, bystanders): the system places them (app.scenario.scene).
+CasePlan nói case LÀ GÌ (ai gây sự cố, bằng cách nào, ở đâu, trong thời tiết nào). Sau đó LLM soạn kịch bản quyết định
+Ở ĐÂU trên map và VỚI NHỮNG CON SỐ NÀO. Behaviour là các thao tác mà simulation và phần export XOSC phát lại được: xe
+trên các lane cùng chiều với các lần đổi tốc độ có thời điểm, lane change và phanh, và một người đi bộ ở mép đường đi
+ngang vào đường đi của ego. Người đứng và xe đỗ xung quanh (background) chỉ đến từ mô tả (parked_vehicles,
+bystanders): hệ thống tự đặt chúng (app.scenario.scene).
 """
 
 from __future__ import annotations
@@ -27,9 +27,9 @@ Lighting = Literal["day", "sunset", "night"]
 @dataclass(frozen=True)
 class BehaviourInfo:
     label: str
-    # How to build it with the scenario actions; shown to both LLMs.
+    # Cách dựng behaviour bằng các action của kịch bản; hiển thị cho cả hai LLM.
     recipe: str
-    adjacent_lane: bool  # needs a same-direction lane next to the ego
+    adjacent_lane: bool  # cần một lane cùng chiều cạnh ego
 
 
 BEHAVIOURS: dict[str, BehaviourInfo] = {
@@ -80,17 +80,17 @@ BEHAVIOURS: dict[str, BehaviourInfo] = {
         "(target_speed_kmh 8-15, a run, unless case_plan states its speed) makes it run across into the ego's lane.", False),
 }
 CUT_IN_FAMILY = {"cut_in", "cut_in_brake", "overtake_cut_in", "occluded_cut_in", "weaving"}
-# Behaviours where another road user hides the critical one or moves away to reveal it: the kinds that can.
+# Các behaviour mà một người/xe khác che critical actor hoặc tránh đi để lộ nó ra: các loại làm được việc đó.
 OCCLUDER_KINDS = {"occluded_cut_in": ("truck", "bus", "van"), "cut_out_reveal": ("car", "van", "truck", "bus"),
                   "occluded_pedestrian": ("car", "van", "truck", "bus")}
 PEDESTRIAN_BEHAVIOURS = {"pedestrian_crossing", "occluded_pedestrian"}
-# A pedestrian in these behaviours dashes out (km/h), unless the description states its speed: Euro NCAP's running
-# adult crosses at 8 km/h; a walk is no surprise to the ego.
+# Người đi bộ trong các behaviour này lao ra (km/h), trừ khi mô tả nêu tốc độ: người lớn chạy của Euro NCAP băng qua
+# ở 8 km/h; đi bộ thong thả thì không gây bất ngờ cho ego.
 PEDESTRIAN_RUN_KMH = (8.0, 15.0)
-# Background the description may ask for: at most this many of each.
+# Background mà mô tả có thể yêu cầu: mỗi loại tối đa chừng này.
 MAX_BACKGROUND = 10
 
-# What the form (or the request's locked fields) may say about the critical actor, in the Backend's vocabulary.
+# Những gì form (hoặc các field bị khoá của request) có thể nói về critical actor, theo từ vựng của Backend.
 ADVERSARY_KINDS: dict[str, set[str]] = {
     "motorcycle": {"motorcycle"}, "cyclist": {"bicycle"}, "bicycle": {"bicycle"}, "car": {"car", "van"},
     "van": {"van", "car"}, "truck": {"truck", "bus"}, "bus": {"bus", "truck"}, "pedestrian": {"pedestrian"},
@@ -129,23 +129,23 @@ class CasePlan(BaseModel):
     details: str = Field(description="Chi tiết từ prompt mà người dựng phải giữ (tốc độ, khoảng cách, số xe...); "
                                      "'' nếu không có.")
     objective: CaseObjective
-    # Coverage cell (app.scenario.coverage): the ego speed band, the speeds it allows, the difficulty level to reach.
+    # Ô coverage (app.scenario.coverage): dải tốc độ ego, các tốc độ dải đó cho phép, mức khó cần đạt.
     speed_band: Literal["slow", "legal", "over", "stated"] | None = None
     ego_speed_range_kmh: tuple[float, float] | None = None
     difficulty: Literal["LOW", "MEDIUM", "HIGH", "CRITICAL"] | None = None
-    # What the description states about the hazard moment (app.scenario.check.hazard_s), held within
-    # check.HAZARD_GAP_TOLERANCE_M / HAZARD_SPEED_TOLERANCE_KMH; None when it does not say.
+    # Những gì mô tả nêu về hazard moment (app.scenario.check.hazard_s), giữ trong phạm vi
+    # check.HAZARD_GAP_TOLERANCE_M / HAZARD_SPEED_TOLERANCE_KMH; None khi mô tả không nói.
     hazard_gap_m: float | None = Field(default=None, description="Gap from the ego's front to the critical actor's rear, "
                                        "along the ego's lane, when the hazard starts (m).")
     critical_speed_kmh: float | None = Field(default=None, description="The critical actor's speed when the hazard "
                                              "starts (km/h).")
-    # Background the description asks for (0 when it says nothing): vehicles parked at the roadside and people
-    # standing on the pavement, static, placed by app.scenario.scene; never part of the incident.
+    # Background mà mô tả yêu cầu (0 khi không nói gì): xe đỗ ở lề đường và người đứng trên vỉa hè, đứng yên, do
+    # app.scenario.scene đặt; không bao giờ tham gia sự cố.
     parked_vehicles: int = Field(default=0, ge=0, le=MAX_BACKGROUND)
     bystanders: int = Field(default=0, ge=0, le=MAX_BACKGROUND)
 
     def speed_bounds(self) -> tuple[float, float]:
-        """The ego speeds the case allows: its band's range, else the planned speed ±10 km/h."""
+        """Các tốc độ ego mà case cho phép: khoảng của dải tốc độ, nếu không có thì tốc độ đã plan ±10 km/h."""
         if self.ego_speed_range_kmh is not None:
             return self.ego_speed_range_kmh
         return self.ego_speed_kmh - 10.0, self.ego_speed_kmh + 10.0
@@ -155,10 +155,10 @@ class CasePlan(BaseModel):
 
 
 def behaviour_tags(behaviour: str, side: str | None) -> set[str]:
-    """Location tags (app.scenario.explore) a behaviour needs where the ego starts."""
+    """Các tag vị trí (app.scenario.explore) mà một behaviour cần ở nơi ego xuất phát."""
     if BEHAVIOURS[behaviour].adjacent_lane:
         return {"multi_lane"}
-    # A pedestrian steps out on the near side: the ego drives in the lane next to that road edge.
+    # Người đi bộ bước ra từ phía gần: ego chạy ở lane sát mép đường đó.
     if behaviour == "occluded_pedestrian":
         return {f"outer_lane_{side or 'right'}", f"roadside_parking_{side or 'right'}"}
     if behaviour == "pedestrian_crossing":
@@ -179,7 +179,7 @@ def has_location(graph: LaneGraph, tags: set[str], side: str | None = None) -> b
 
 
 def environment_matches(code: str, weather_preset: str, lighting: str) -> bool:
-    """Does a ticked environment (a CARLA preset or a standard code) allow this weather and light?"""
+    """Môi trường được chọn (một preset của CARLA hoặc một mã chuẩn) có cho phép thời tiết và ánh sáng này không?"""
     if code not in STANDARD_ENVIRONMENTS:
         found = preset(code)
         return code == weather_preset and (found is None or lighting == found.lighting)

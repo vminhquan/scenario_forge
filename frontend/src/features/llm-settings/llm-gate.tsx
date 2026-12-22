@@ -4,7 +4,7 @@ import { Icon } from "@/shared/ui/icons";
 
 import { effectiveModelText, openLlmSettings, useLlmSettings } from "./llm-store";
 
-/** Shown on generation screens when generation needs the user's own OpenAI key (missing, or the Backend said so). */
+/** Hiện trên màn hình sinh kịch bản khi cần key OpenAI riêng của người dùng (chưa có key, hoặc Backend báo vậy). */
 export function LlmKeyNotice({ message }: { message?: string }) {
   return (
     <div className="notice notice-warning llm-gate" role="alert">
@@ -16,7 +16,7 @@ export function LlmKeyNotice({ message }: { message?: string }) {
   );
 }
 
-/** "Model: gpt-4.1-mini · key của bạn" next to a generate button. */
+/** Dòng "Model: gpt-4.1-mini · key của bạn" cạnh nút sinh kịch bản. */
 export function LlmModelLine() {
   const { settings } = useLlmSettings();
   const text = effectiveModelText(settings);

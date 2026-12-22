@@ -13,7 +13,7 @@ export function SuccessNotice({ children }: { children: ReactNode }) { return <d
 export function Loading({ text = "Đang tải dữ liệu…" }: { text?: string }) { return <div className="empty" role="status"><span className="spinner" />{text}</div>; }
 export function Empty({ children }: { children: ReactNode }) { return <div className="empty">{children}</div>; }
 export function BackLink({ href, children = "Quay lại" }: { href: string; children?: ReactNode }) { return <Link className="back-link" href={href}>← {children}</Link>; }
-// Avatar initials from the first letter or digit of each word ("VF8 (bản mới)" -> "VB", "lan@x.vn" -> "LX").
+// Chữ viết tắt cho avatar: chữ cái hoặc chữ số đầu của mỗi từ ("VF8 (bản mới)" -> "VB", "lan@x.vn" -> "LX").
 export function initials(name: string | null) {
   const words = (name || "User").split(/[\s@._-]+/).map((word) => word.match(/[\p{L}\p{N}]/u)?.[0]).filter(Boolean);
   return (words.join("").slice(0, 2) || "?").toUpperCase();
@@ -27,6 +27,6 @@ export function downloadBlob(blob: Blob, filename: string) {
   document.body.appendChild(link);
   link.click();
   link.remove();
-  // Revoking in the same tick cancels the download in Firefox/Safari.
+  // Thu hồi URL ngay trong cùng tick sẽ hủy tải xuống trên Firefox/Safari.
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

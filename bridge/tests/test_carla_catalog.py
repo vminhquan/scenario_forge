@@ -32,10 +32,10 @@ def fake_carla(monkeypatch):
 
 def test_skips_utility_maps_and_loads_each_road_network_once(fake_carla) -> None:
     results = list(carla_catalog.collect("127.0.0.1", 2000))
-    # Open map first, then the others; AnnotationColorLandscape is not a road map.
+    # Map đang mở trước, rồi tới các map khác; AnnotationColorLandscape không phải map có đường.
     assert [item.map_name for item in results] == ["Town10HD_Opt", "Town01", "Town01_Opt", "Town03"]
     assert all(item.error is None for item in results)
-    # Town01_Opt reuses Town01's roads: Town01 loaded once, Town01_Opt never; the open map is restored at the end.
+    # Town01_Opt dùng lại đường của Town01: Town01 tải một lần, Town01_Opt không tải; cuối cùng mở lại map ban đầu.
     assert fake_carla.LOADS == ["Town01", "Town03", "Town10HD_Opt"]
     town01, town01_opt = results[1].catalog, results[2].catalog
     assert town01_opt["map_name"] == "Town01_Opt" and town01_opt["waypoints"] == town01["waypoints"]
@@ -46,8 +46,8 @@ def test_catalog_shape(fake_carla) -> None:
     assert town03["format"] == "scenario-forge.catalog.v2" and town03["map_name"] == "Town03"
     assert "AnnotationColorLandscape" in town03["available_maps"]
     assert len(town03["waypoints"]) == 300 and town03["spawn_points"]
-    assert town03["cut_in_sites"] == []  # Fake CARLA exposes no neighboring-lane topology.
-    # number_of_wheels is an Int attribute in CARLA (as_str() would raise): read through as_int().
+    assert town03["cut_in_sites"] == []  # CARLA giả không có topology làn bên cạnh.
+    # number_of_wheels là attribute kiểu Int trong CARLA (as_str() sẽ ném lỗi): đọc qua as_int().
     wheels = {item["id"]: item["number_of_wheels"] for item in town03["vehicles"]}
     assert wheels == {"vehicle.tesla.model3": 4, "vehicle.yamaha.yzf": 2}
     assert town03["weather_presets"] == ["ClearNoon", "WetNight"]
@@ -60,9 +60,9 @@ def test_catalog_v2_facts(fake_carla) -> None:
     waypoint = town03["waypoints"][0]
     assert waypoint["junction_id"] == 900 and waypoint["lane_change"] == "Left"
     assert waypoint["left_marking"] == {"type": "Broken", "color": "White", "lane_change": "Both"}
-    assert waypoint["left_lane"] is None and waypoint["right_lane"] is None  # get_right_lane raised: no neighbor
+    assert waypoint["left_lane"] is None and waypoint["right_lane"] is None  # get_right_lane ném lỗi: không có làn bên cạnh
     assert town03["waypoints"][1]["junction_id"] is None
-    # 40 mph -> km/h; "no limit" is not a number and is skipped.
+    # 40 mph -> km/h; "no limit" không phải số nên bị bỏ qua.
     assert town03["road_speeds"] == [{"road_id": 1, "from_s": 0.0, "max_kmh": 64.4}]
     junction = next(item for item in town03["junctions"] if item["junction_id"] == 900)
     assert junction["incoming_road_ids"] == [1] and junction["four_way_candidate"] is False
@@ -78,8 +78,8 @@ def test_catalog_v2_facts(fake_carla) -> None:
     assert town03["topology"][0]["end"]["road_id"] == 2
     tesla = next(item for item in town03["vehicles"] if item["id"] == "vehicle.tesla.model3")
     assert (tesla["length_m"], tesla["width_m"], tesla["height_m"]) == (4.0, 2.0, 1.6)
-    assert set(fake_carla.DESTROYED) == {"vehicle.tesla.model3", "vehicle.yamaha.yzf"}  # every probe actor removed
-    # Full braking measured for the car only (the ego is always a car); the world gets its settings back.
+    assert set(fake_carla.DESTROYED) == {"vehicle.tesla.model3", "vehicle.yamaha.yzf"}  # mọi actor thử nghiệm đều đã bị xoá
+    # Chỉ đo phanh hết cỡ cho xe con (ego luôn là xe con); world được trả lại settings ban đầu.
     assert tesla["max_brake_mps2"] == pytest.approx(fake_carla.BRAKE_MPS2, abs=0.3)
     assert "max_brake_mps2" not in next(item for item in town03["vehicles"] if item["id"] == "vehicle.yamaha.yzf")
     assert fake_carla.SETTINGS == [(True, 0.05), (False, None)]
@@ -113,7 +113,7 @@ def test_unresponsive_server_stops_the_run(fake_carla) -> None:
             seen.append((result.map_name, result.error is None))
     assert seen[:2] == [("Town10HD_Opt", True), ("Town01", True)]
     assert ("Town02", False) in seen and ("Town03", False) in seen
-    # Town03 was skipped without trying to load it, and no restore was attempted on the dead server.
+    # Town03 bị bỏ qua mà không thử tải, và không thử mở lại map trên server đã chết.
     assert fake_carla.LOADS == ["Town01", "Town02"]
 
 

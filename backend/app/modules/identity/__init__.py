@@ -1,1 +1,1 @@
-"""Identity, sessions and RBAC."""
+"""Định danh, session và RBAC."""

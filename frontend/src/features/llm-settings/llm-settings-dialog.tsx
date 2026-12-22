@@ -18,7 +18,7 @@ const LLM_ERRORS: Record<string, string> = {
   LLM_KEY_REQUIRED: "Chưa có API key OpenAI. Nhập key của bạn trong Cài đặt AI để sinh kịch bản.",
 };
 
-/** Vietnamese text of an LLM error code (falls back to the Backend's message). */
+/** Câu tiếng Việt cho mã lỗi LLM. Nếu không có thì dùng message của Backend. */
 export function llmErrorText(reason: unknown, fallback: string) {
   if (reason instanceof ApiError) return (reason.code && LLM_ERRORS[reason.code]) || reason.message;
   return fallback;
@@ -26,7 +26,7 @@ export function llmErrorText(reason: unknown, fallback: string) {
 
 const FORM_ID = "llm-settings-form";
 
-/** Cài đặt AI: the user's own OpenAI key and model. Opened from the navbar or a blocked generation screen. */
+/** Cài đặt AI: key OpenAI và model riêng của người dùng. Mở từ navbar hoặc từ màn hình sinh kịch bản bị chặn. */
 export function LlmSettingsDialog({ onClose }: { onClose: () => void }) {
   const { settings, loading, error } = useLlmSettings();
   if (!settings)
@@ -41,7 +41,7 @@ export function LlmSettingsDialog({ onClose }: { onClose: () => void }) {
 function LlmSettingsForm({ settings, onClose }: { settings: LlmSettings; onClose: () => void }) {
   const { session } = useSession();
   const { confirm, dialog } = useConfirm();
-  // A saved key is never sent back: show its hint, and ask for a new one only after "Thay key".
+  // Key đã lưu không bao giờ được gửi lại. Chỉ hiện gợi ý của key, và chỉ hỏi key mới sau khi bấm "Thay key".
   const [replacing, setReplacing] = useState(!settings.configured);
   const [apiKey, setApiKey] = useState("");
   const [model, setModel] = useState(settings.model ?? settings.suggested_models[0] ?? "");

@@ -1,4 +1,4 @@
-"""`scenario-forge-bridge` (alias `sfbridge`) command line."""
+"""Dòng lệnh `scenario-forge-bridge` (tên tắt `sfbridge`)."""
 from __future__ import annotations
 
 import asyncio
@@ -49,12 +49,12 @@ def root(version: bool = typer.Option(False, "--version", callback=version_callb
     """Scenario Forge Bridge."""
 
 
-# Exit code of `run --exit-when-carla-down` when CARLA stayed down (systemd Restart=always starts the Bridge again).
+# Mã thoát của `run --exit-when-carla-down` khi CARLA không chạy quá lâu (systemd Restart=always sẽ khởi động lại Bridge).
 CARLA_DOWN_EXIT = 3
 
 
 def _lock_carla(cfg) -> int:
-    """Only one Bridge may drive this CARLA: a second one empties the world under the first one's runs."""
+    """Chỉ một Bridge được điều khiển CARLA này: Bridge thứ hai sẽ dọn sạch world khi Bridge đầu đang chạy."""
     try:
         return carla_lock.acquire(cfg.carla_host, cfg.carla_port)
     except carla_lock.CarlaBusy as exc:
@@ -81,12 +81,15 @@ SHARED_CANNOT_PAIR = "SHARED_BRIDGE_CANNOT_PAIR"
 
 
 def _park_shared_token(cfg, token: str) -> str | None:
-    """Default (shared) machine -> paired machine: keeps the shared token aside for `login` and returns the token of the
-    Bridge this machine was paired as before (None: the server registers a new one)."""
+    """Chuyển từ máy mặc định (shared) sang máy đã pair.
+
+    Cất token shared để `login` dùng lại. Trả về token của Bridge mà máy này đã pair trước đây
+    (None: server đăng ký Bridge mới).
+    """
     credentials.save_token(token, credentials.SHARED_KEY, file_only=True)
     credentials.delete_token()
     cfg.shared, cfg.connections, cfg.bridge_uid = False, [], None
-    # The default machine renders off screen; a paired machine has a CARLA window: follow the ego there again.
+    # Máy mặc định render off screen; máy đã pair có cửa sổ CARLA: lại cho camera bám theo ego.
     cfg.camera = "follow"
     log("Máy đang là máy CARLA mặc định: cất token máy mặc định, ghép như máy riêng của Project.")
     log("Quay lại máy mặc định: dừng Bridge này, chạy `scenario-forge-bridge login` rồi start lại dịch vụ systemd.")
@@ -136,7 +139,7 @@ def pair(
         try:
             result = redeem(token)
         except api.BridgeApiError as exc:
-            # The stored token is the default machine's although config.json does not say so (no `run` since `login`).
+            # Token đã lưu là của máy mặc định dù config.json không ghi vậy (chưa `run` lần nào kể từ `login`).
             if not token or exc.code != SHARED_CANNOT_PAIR:
                 raise
             token = _park_shared_token(cfg, token)
@@ -148,7 +151,7 @@ def pair(
         where = credentials.save_token(result["device_token"])
         token = result["device_token"]
         log(f"Đã lưu device token ({where}).")
-    elif token:  # the parked Bridge token was reused: it is this machine's token again
+    elif token:  # đã dùng lại token Bridge để tạm: nó lại là token của máy này
         credentials.save_token(token)
     credentials.delete_token(credentials.PROJECT_KEY)
     connection = result["connection"]
@@ -180,13 +183,13 @@ def login(
     if server:
         cfg.server = server.rstrip("/")
     current = credentials.load_token()
-    # The machine was paired to projects: keep that Bridge's token, `pair` reuses it next time.
+    # Máy đã pair với các project: giữ token của Bridge đó, lần sau `pair` sẽ dùng lại.
     if current and current != token and not cfg.shared:
         credentials.save_token(current, credentials.PROJECT_KEY, file_only=True)
-    # Project connections and the Bridge id belonged to the previous token; bridge.welcome fills them in again.
+    # Các connection của project và Bridge id thuộc về token cũ; bridge.welcome sẽ điền lại.
     if current != token:
         cfg.connections, cfg.bridge_uid = [], None
-    # The default machine runs as a systemd service, which reads the token file only.
+    # Máy mặc định chạy dưới dạng systemd service, service này chỉ đọc file token.
     where = credentials.save_token(token, file_only=True)
     credentials.delete_token(credentials.SHARED_KEY)
     config_store.save(cfg)
@@ -250,7 +253,7 @@ AUTO = "auto"
 
 
 class DetectFailed(Exception):
-    """Auto-detect could not settle on a CARLA version: the menu is shown again."""
+    """Tự động phát hiện không chốt được phiên bản CARLA: hiện lại menu."""
 
 
 def _interactive() -> bool:
@@ -277,7 +280,7 @@ def _auto_detect(cfg, roots: list[Path]) -> tuple[str, Path | None]:
     running = runtime.running_carla_root()
     if running and runtime.carla_version_of(running):
         return runtime.carla_version_of(running), running
-    # A runner set up earlier can ask the server itself.
+    # Runner đã cài trước đó có thể tự hỏi server.
     for known in runtime.RUNNERS:
         python = runtime.venv_python(runtime.runtime_dir(known) / "venv")
         if python.is_file():
@@ -292,7 +295,7 @@ def _auto_detect(cfg, roots: list[Path]) -> tuple[str, Path | None]:
 
 
 def _pick_root(version: str, roots: list[Path], interactive: bool) -> Path | None:
-    """The CARLA folder of `version` (its PythonAPI/carla/agents is needed by ScenarioRunner)."""
+    """Thư mục CARLA của `version` (ScenarioRunner cần PythonAPI/carla/agents trong đó)."""
     matching = [root for root in roots if runtime.carla_version_of(root) == version]
     if matching:
         return matching[0]
@@ -395,7 +398,7 @@ def sync(
         fail("Máy này chưa được ghép. Chạy `scenario-forge-bridge pair <mã 6 số>` trước.")
     if shared and connection_uid:
         fail("--shared không dùng cùng --connection.")
-    # (connection_uid, label): None = the shared bridge's DEFAULT snapshot (no connection_uid in the upload).
+    # (connection_uid, nhãn): None = snapshot DEFAULT của bridge shared (không gửi connection_uid).
     targets: list[tuple[str | None, str]] = (
         [(None, "dữ liệu mặc định")] if shared
         else [(item.connection_uid, item.project_name) for item in cfg.connections if not connection_uid or item.connection_uid == connection_uid]
@@ -403,7 +406,7 @@ def sync(
     if not targets:
         fail("Không có Project nào để gửi dữ liệu (xem `status`).")
     wanted = [item.strip() for item in maps.split(",") if item.strip()] if maps else None
-    _lock_carla(cfg)  # held until the command exits: a running Bridge must not start a case while maps load
+    _lock_carla(cfg)  # giữ tới khi lệnh thoát: Bridge đang chạy không được bắt đầu case trong lúc tải map
     typer.secho("Lưu ý: Bridge sẽ lần lượt mở từng map trong CARLA rồi mở lại map hiện tại khi xong.", fg=typer.colors.YELLOW)
     synced = failed = 0
     try:

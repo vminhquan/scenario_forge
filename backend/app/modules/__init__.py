@@ -1,1 +1,1 @@
-"""Bounded business modules."""
+"""Các module nghiệp vụ tách biệt."""

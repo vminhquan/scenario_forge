@@ -82,7 +82,7 @@ def test_rejects_opendrive_s_reversal_inside_corridor() -> None:
 
 
 class RuledWaypoint(Waypoint):
-    """Waypoint with the catalog.v2 attributes: lane rule, markings and predecessors."""
+    """Waypoint có các attribute của catalog.v2: luật làn, vạch kẻ và các waypoint phía trước."""
 
     def __init__(self, x: float, y: float, lane_id: int, *, rule: str = "LaneChange.Left"):
         super().__init__(x, y, lane_id)
@@ -115,8 +115,8 @@ def long_corridor(steps: int, *, anchor: int, curve_from: int | None = None, sol
 def test_corridor_reports_full_length_upstream_and_rules() -> None:
     [site] = extract_cut_in_sites([long_corridor(90, anchor=10, curve_from=40)])
     assert site["available_length_m"] == 300.0 and site["ends_at"] == "max_length"
-    assert site["upstream_length_m"] == 50.0  # 10 verified steps behind the anchor
-    # Tags keep describing the first 60 m (straight there), the turn further on is in max_heading_change_deg.
+    assert site["upstream_length_m"] == 50.0  # 10 bước đã kiểm chứng phía sau điểm neo
+    # Tag vẫn mô tả 60 m đầu (đoạn đó thẳng), khúc cua xa hơn nằm trong max_heading_change_deg.
     assert site["location_tags"] == ["straight"] and site["max_heading_change_deg"] == 30.0
     assert site["lane_change_allowed_throughout"] is True and site["marking_between"] == ["Broken"]
     assert site["lane_width_m"] == {"ego": 3.5, "motorcycle": 3.5} and site["first_junction_m"] is None
@@ -136,14 +136,14 @@ def test_lane_rule_unknown_on_older_carla() -> None:
 
 
 def ending_at_junction(steps: int, *, junction_id: int = 77):
-    """A corridor whose lanes run into junction `junction_id` one step after the last verified waypoint."""
+    """Đoạn đường có các làn đi vào junction `junction_id` một bước sau waypoint cuối đã kiểm chứng."""
     anchor = long_corridor(steps, anchor=0)
     last = anchor
     while last.successors:
         last = last.successors[0]
     entry = RuledWaypoint(last.transform.location.x + 5.0, 0.0, -1)
     entry.is_junction, entry.junction_id = True, junction_id
-    last.successors = [entry, RuledWaypoint(last.transform.location.x + 5.0, -3.0, -1)]  # the lane branches here
+    last.successors = [entry, RuledWaypoint(last.transform.location.x + 5.0, -3.0, -1)]  # làn rẽ nhánh ở đây
     return anchor
 
 

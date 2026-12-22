@@ -1,9 +1,9 @@
-"""Guest accounts (docs/03-backend.md): try the app without signing up.
+"""Tài khoản khách (docs/03-backend.md): dùng thử app mà không cần đăng ký.
 
-A guest is a real `users` row (status GUEST, an undeliverable placeholder email, no password) that owns one sandbox
-project on the shared CARLA machine, so every project-scoped route works unchanged. Registering (email code or Google)
-while signed in as a guest turns that same row into an ACTIVE account and keeps the sandbox. A guest without a new
-session for `guest_retention_days` is suspended and its sandbox soft-deleted.
+Khách là một dòng `users` thật (status GUEST, email giữ chỗ không nhận được thư, không có mật khẩu). Khách sở hữu
+một project sandbox trên máy CARLA dùng chung, nên mọi route theo project chạy y nguyên. Khi đang đăng nhập bằng
+tài khoản khách mà đăng ký (mã email hoặc Google), chính dòng đó thành tài khoản ACTIVE và sandbox được giữ lại.
+Khách không có session mới trong `guest_retention_days` thì bị suspend và sandbox bị soft-delete.
 """
 from __future__ import annotations
 
@@ -12,12 +12,7 @@ import logging
 import secrets
 import time
 from collections import defaultdict, deque
-from datetime import datetime, timedelta, timezone
-
-try:
-    from datetime import UTC
-except ImportError:  # Python 3.10
-    UTC = timezone.utc
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -39,7 +34,7 @@ from app.shared.infrastructure.models import (
 
 logger = logging.getLogger("scenario_forge.guest")
 
-# example.com never receives mail (RFC 2606) yet passes EmailStr, unlike .invalid / .local.
+# example.com không bao giờ nhận thư (RFC 2606) nhưng vẫn qua được EmailStr, khác với .invalid / .local.
 GUEST_EMAIL_DOMAIN = "guest.example.com"
 CLEANUP_SECONDS = 3600
 
@@ -49,7 +44,7 @@ def is_guest_email(email: str) -> bool:
 
 
 class _IpLimiter:
-    """Guest accounts created per client IP per hour (in memory, per process)."""
+    """Số tài khoản khách tạo theo IP client mỗi giờ (lưu trong bộ nhớ, theo từng process)."""
 
     def __init__(self, window_s: float = 3600) -> None:
         self.window = window_s
@@ -69,7 +64,7 @@ limiter = _IpLimiter()
 
 
 async def create_guest(session: AsyncSession, client_ip: str) -> User:
-    """A new guest and its sandbox project (SHARED runtime, the guest is its owner and ADMIN)."""
+    """Tạo khách mới và project sandbox của khách (runtime SHARED, khách là owner và ADMIN)."""
     settings = get_settings()
     if not settings.guest_enabled:
         raise Forbidden("Chế độ dùng thử đang tắt: hãy đăng ký tài khoản")
@@ -92,17 +87,17 @@ async def create_guest(session: AsyncSession, client_ip: str) -> User:
     await record_audit(session, project_id=project.id, actor_user_id=user.id, action="GUEST_CREATED",
                        entity_type="USER", entity_id=user.id)
     await session.flush()
-    # Counted once the rows are written, so failed attempts do not use up the IP's allowance.
-    # Locally every click comes from one IP; 0 turns the cap off.
+    # Chỉ đếm khi các dòng đã được ghi, để lần thử thất bại không tiêu hạn mức của IP.
+    # Khi chạy local mọi click đều từ một IP; giá trị 0 tắt giới hạn.
     if settings.app_env not in {"development", "test"} and settings.guest_creations_per_ip_per_hour > 0:
         limiter.hit(client_ip, settings.guest_creations_per_ip_per_hour)
     return user
 
 
 async def claim_guest(session: AsyncSession, guest_id: int | None, email: str) -> User | None:
-    """The guest row to turn into the account for `email`, or None when there is no guest to claim.
+    """Dòng khách sẽ thành tài khoản cho `email`, hoặc None khi không có khách để nhận.
 
-    Only an email nobody uses yet is claimed: an existing (e.g. invited) account keeps its own row."""
+    Chỉ nhận khi email chưa ai dùng: tài khoản đã có (ví dụ được mời) giữ dòng riêng của nó."""
     if guest_id is None:
         return None
     user = await session.scalar(select(User).where(User.id == guest_id).with_for_update())
@@ -111,7 +106,7 @@ async def claim_guest(session: AsyncSession, guest_id: int | None, email: str) -
     if await session.scalar(select(User.id).where(User.email == email)) is not None:
         return None
     user.email = email
-    # The guest's other sessions (other tabs) end; the caller issues the new one.
+    # Các session khác của khách (tab khác) bị kết thúc; bên gọi cấp session mới.
     await session.execute(
         update(AuthSession)
         .where(AuthSession.user_id == user.id, AuthSession.revoked_at.is_(None))
@@ -123,10 +118,10 @@ async def claim_guest(session: AsyncSession, guest_id: int | None, email: str) -
 
 
 async def expire_guests(session: AsyncSession, now: datetime | None = None) -> int:
-    """Suspends guests with no session started within the retention window and soft-deletes their projects."""
+    """Suspend các khách không mở session nào trong thời hạn lưu giữ và soft-delete project của họ."""
     now = now or datetime.now(UTC)
     cutoff = now - timedelta(days=get_settings().guest_retention_days)
-    # Every refresh starts a new auth session, so the newest one is the guest's last activity.
+    # Mỗi lần refresh tạo một auth session mới, nên session mới nhất là hoạt động cuối của khách.
     last_seen = (
         select(AuthSession.user_id, func.max(AuthSession.created_at).label("seen"))
         .group_by(AuthSession.user_id)
@@ -170,6 +165,6 @@ async def guest_cleanup_loop() -> None:
                 logger.info("Expired %d guest accounts", expired)
         except asyncio.CancelledError:
             raise
-        except Exception:  # noqa: BLE001 - e.g. database restarting; try again next tick
+        except Exception:  # noqa: BLE001 - ví dụ database đang khởi động lại; thử lại ở lượt sau
             logger.exception("Guest cleanup failed")
         await asyncio.sleep(CLEANUP_SECONDS)

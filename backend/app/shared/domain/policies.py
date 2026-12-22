@@ -1,8 +1,8 @@
 from app.shared.domain.errors import Conflict, Forbidden, ValidationFailed
 from app.shared.infrastructure.models import ResponsibilityCode, RoleCode, TestCaseStatus
 
-# Every project member, whatever role or responsibility, can read and run suites and see who holds
-# which role/responsibility; only admins change them (member:manage).
+# Mọi thành viên project, bất kể role hay responsibility, đều được đọc và chạy suite, và xem ai giữ
+# role/responsibility nào. Chỉ admin mới được thay đổi chúng (member:manage).
 BASE_PERMISSIONS: frozenset[str] = frozenset({"testcase:read", "suite:read", "suite:run", "member:read"})
 
 ROLE_PERMISSIONS: dict[RoleCode, frozenset[str]] = {
@@ -10,14 +10,14 @@ ROLE_PERMISSIONS: dict[RoleCode, frozenset[str]] = {
     RoleCode.MEMBER: frozenset(),
 }
 
-# Granted only to the project creator, on top of their (always ADMIN) role.
+# Chỉ cấp cho người tạo project, cộng thêm vào role của họ (luôn là ADMIN).
 OWNER_PERMISSIONS: frozenset[str] = frozenset({"project:delete"})
 
 RESPONSIBILITY_PERMISSIONS: dict[ResponsibilityCode, frozenset[str]] = {
     ResponsibilityCode.TESTCASE_CREATE: frozenset(
         {"testcase:create", "testcase:edit", "testcase:discard", "suite:manage", "catalog:import", "odd:manage"}
     ),
-    # Reviewers may make small in-place edits too; the edit sends the case back to PENDING.
+    # Reviewer cũng được sửa nhỏ tại chỗ; lần sửa đó đưa case về lại PENDING.
     ResponsibilityCode.TESTCASE_REVIEW: frozenset({"testcase:edit", "review:decide"}),
     ResponsibilityCode.TESTCASE_SELF_REVIEW: frozenset({"review:decide_own"}),
 }
@@ -55,7 +55,7 @@ def validate_responsibilities(items: set[ResponsibilityCode]) -> None:
 
 
 def is_own_case(created_by: int, last_edited_by: int | None, actor_id: int) -> bool:
-    """A case counts as the actor's own if they created it or made its latest edit (no edit-then-self-approve)."""
+    """Case được coi là của actor nếu họ tạo ra nó hoặc sửa nó lần gần nhất (không được sửa rồi tự duyệt)."""
     return actor_id in (created_by, last_edited_by)
 
 
@@ -82,7 +82,7 @@ def ensure_editable(status: TestCaseStatus, locked_at: object | None) -> None:
 
 
 def ensure_can_change_role(target_id: int, project_owner_id: int) -> None:
-    # Any admin may demote themselves; only the creator's role is fixed.
+    # Admin nào cũng được tự hạ role của mình; chỉ role của người tạo là cố định.
     if target_id == project_owner_id:
         raise Forbidden("The project creator's role cannot be changed")
 

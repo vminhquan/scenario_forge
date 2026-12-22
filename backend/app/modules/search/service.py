@@ -35,7 +35,7 @@ def tokens(value: str) -> set[str]:
 
 def infer_filters(prompt: str, explicit: RagSearchFilters) -> RagSearchFilters:
     value = normalize(prompt)
-    # Match whole words/phrases only: substring checks turned "dam bao" (ensure) or "damage" into "dam" (crash).
+    # Chỉ khớp nguyên từ/cụm từ: kiểm tra chuỗi con từng biến "dam bao" (đảm bảo) hay "damage" thành "dam" (đâm).
     words = f" {value} ".replace(" dam bao ", " ")
 
     def has(*terms: str) -> bool:
@@ -80,9 +80,7 @@ def database_result_summary(result: RunResult | None) -> SimulationSummary | Non
     if result is None:
         return None
     metrics = result.metrics or {}
-    collision = bool(metrics.get("collision", False)) or int(
-        metrics.get("collision_count", 0)
-    ) > 0
+    collision = bool(metrics.get("collision", False)) or int(metrics.get("collision_count", 0)) > 0
     min_ttc = metrics.get("min_ttc_seconds")
     return SimulationSummary(
         run_result_id=result.id,
@@ -161,8 +159,8 @@ async def search_postgres(
     body: RagSearchRequest, session: AsyncSession, project_id: int
 ) -> RagSearchResponse:
     filters = infer_filters(body.prompt, body.filters)
-    # One row per test case now (no versions); `version` below is the case itself.
-    versions = (
+    # Mỗi test case giờ chỉ có một dòng (không còn version).
+    cases = (
         await session.scalars(
             select(TestCase).where(
                 TestCase.project_id == project_id,
@@ -172,14 +170,14 @@ async def search_postgres(
             )
         )
     ).all()
-    version_ids = [version.id for version in versions]
+    case_ids = [case.id for case in cases]
     latest_results: dict[Any, RunResult] = {}
     documents: dict[Any, str] = {}
-    if version_ids:
+    if case_ids:
         result_rows = await session.execute(
             select(RunResult, RunJob)
             .join(RunJob, RunResult.run_job_id == RunJob.id)
-            .where(RunJob.test_case_id.in_(version_ids))
+            .where(RunJob.test_case_id.in_(case_ids))
             .order_by(RunJob.finished_at.desc().nullslast(), RunResult.created_at.desc())
         )
         for result, job in result_rows.tuples():
@@ -190,26 +188,25 @@ async def search_postgres(
                 TestCaseSearchDocument.search_text,
             ).where(
                 TestCaseSearchDocument.project_id == project_id,
-                TestCaseSearchDocument.test_case_id.in_(version_ids),
+                TestCaseSearchDocument.test_case_id.in_(case_ids),
             )
         )
         documents = dict(document_rows.tuples().all())
 
     hits: list[RagSearchHit] = []
-    for version in versions:
-        case = version
-        tag_names = {tag.name.lower() for tag in version.tags}
-        result = latest_results.get(version.id)
-        if not database_matches(version, tag_names, result, filters):
+    for case in cases:
+        tag_names = {tag.name.lower() for tag in case.tags}
+        result = latest_results.get(case.id)
+        if not database_matches(case, tag_names, result, filters):
             continue
         simulation = database_result_summary(result)
         reasons = ["Khớp từ khóa và taxonomy trên dữ liệu PostgreSQL"]
         if filters.map_code:
-            reasons.append(f"Map: {version.map_code}")
+            reasons.append(f"Map: {case.map_code}")
         if filters.adversary_type:
-            reasons.append(f"Tác nhân: {version.adversary_type}")
+            reasons.append(f"Tác nhân: {case.adversary_type}")
         if filters.environment_code:
-            reasons.append(f"Môi trường: {version.environment_code}")
+            reasons.append(f"Môi trường: {case.environment_code}")
         if filters.verdict and simulation is not None:
             reasons.append(f"CARLA verdict: {simulation.verdict.value}")
         if filters.collision_only:
@@ -218,20 +215,20 @@ async def search_postgres(
             RagSearchHit(
                 case_id=case.id,
                 case_key=case.case_key,
-                revision=version.revision,
+                revision=case.revision,
                 title=case.title,
-                status=version.status,
-                map_code=version.map_code,
-                adversary_type=version.adversary_type,
-                environment_code=version.environment_code,
-                danger_level=version.danger_level,
+                status=case.status,
+                map_code=case.map_code,
+                adversary_type=case.adversary_type,
+                environment_code=case.environment_code,
+                danger_level=case.danger_level,
                 tags=sorted(tag_names),
                 score=database_score(
                     body.prompt,
                     case,
-                    version,
+                    case,
                     tag_names,
-                    documents.get(version.id, ""),
+                    documents.get(case.id, ""),
                     result,
                     filters,
                 ),

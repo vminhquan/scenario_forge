@@ -25,7 +25,7 @@ async def list_snapshots(
     actor: Principal = Depends(require("testcase:read")),
     session: AsyncSession = Depends(get_session),
 ) -> list[CatalogSnapshotResponse]:
-    # Only the data of the project's runtime mode; `source` narrows it further (DEFAULT = global, PROJECT = own).
+    # Chỉ dữ liệu thuộc runtime mode của project; `source` lọc hẹp thêm (DEFAULT = dùng chung, PROJECT = của project).
     statement = select(CarlaCatalogSnapshot).where(await in_project_mode(session, actor.project_id))
     if source == "DEFAULT":
         statement = statement.where(CarlaCatalogSnapshot.project_id.is_(None))
@@ -41,8 +41,8 @@ async def metadata_options(
     actor: Principal = Depends(require("testcase:read")),
     session: AsyncSession = Depends(get_session),
 ) -> MetadataOptionsResponse:
-    """Choices for the 5 version metadata fields, computed from the CARLA catalogs this project can see
-    (or from one snapshot). Only the light catalog keys are read — never the waypoints."""
+    """Các lựa chọn cho 5 field metadata của version, tính từ các CARLA catalog mà project này nhìn thấy
+    (hoặc từ một snapshot). Chỉ đọc các key nhẹ của catalog, không bao giờ đọc waypoints."""
     catalog = CarlaCatalogSnapshot.catalog
     statement = (
         select(
@@ -90,8 +90,8 @@ async def snapshot_lanes(
     actor: Principal = Depends(require("testcase:read")),
     session: AsyncSession = Depends(get_session),
 ) -> dict:
-    """Lane centre lines of the snapshot's map for drawing (Run Replay): driving-type waypoints joined per
-    (road, section, lane) in `s` order. CARLA coordinates; only x, y are sent."""
+    """Đường tâm lane của map trong snapshot để vẽ (Run Replay): các waypoint loại driving được nối theo
+    (road, section, lane) theo thứ tự `s`. Dùng tọa độ CARLA; chỉ gửi x, y."""
     snapshot = await get_snapshot(session, actor.project_id, snapshot_id)
     document = await with_waypoints(session, {}, snapshot.map_data_id) if snapshot.map_data_id is not None else (
         await get_snapshot(session, actor.project_id, snapshot_id, with_catalog=True)
@@ -125,7 +125,7 @@ async def import_snapshot(
     actor: Principal = Depends(require("catalog:import")),
     session: AsyncSession = Depends(get_session),
 ) -> CatalogImportResponse:
-    """Upload of the user's CARLA data as catalog.v1 JSON — the manual stand-in for the Worker's catalog.sync."""
+    """Upload dữ liệu CARLA của người dùng dạng JSON catalog.v1, thay thế thủ công cho catalog.sync của Worker."""
     snapshot, created = await ingest_snapshot(
         session,
         parse_catalog(body.catalog),
@@ -145,7 +145,7 @@ async def upload_snapshot(
     actor: Principal = Depends(require("catalog:import")),
     session: AsyncSession = Depends(get_session),
 ) -> CatalogImportResponse:
-    """User-friendly import: the zipped CARLA export folder, a catalog.v1 .json or a worker context .json."""
+    """Import thân thiện với người dùng: thư mục export CARLA đã nén zip, file catalog.v1 .json hoặc worker context .json."""
     limit = get_settings().max_catalog_upload_bytes
     content = await file.read(limit + 1)
     if len(content) > limit:

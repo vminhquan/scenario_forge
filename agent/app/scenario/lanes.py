@@ -1,9 +1,9 @@
-"""Lane graph built from the snapshot's driving waypoints (every 2 m) and CARLA topology.
+"""Lane graph dựng từ các driving waypoint của snapshot (cách nhau 2 m) và topology của CARLA.
 
-A lane is the waypoints of one (road, section, lane) in travel direction: OpenDRIVE lanes with a negative id run
-along increasing s, positive ids against it. Driving on continues into the next section of the same road, then
-through the topology links; at a fork the straightest branch is taken. A `Path` is such a chain of waypoints with
-cumulative distances, used to place actors, simulate them and measure gaps along the ego's way.
+Một lane là các waypoint của một bộ (road, section, lane) theo hướng di chuyển: lane OpenDRIVE có id âm chạy theo
+chiều s tăng, id dương chạy ngược lại. Đi tiếp thì sang section kế tiếp của cùng road, rồi qua các topology link; ở
+chỗ rẽ nhánh thì chọn nhánh thẳng nhất. `Path` là một chuỗi waypoint như vậy kèm quãng đường cộng dồn, dùng để đặt
+actor, mô phỏng chúng và đo khoảng cách dọc đường đi của ego.
 """
 
 from __future__ import annotations
@@ -17,15 +17,15 @@ from app.catalog.models import CatalogV1, LaneWaypoint, NeighborLane
 
 LaneKey = tuple[int, int, int]  # road, section, lane
 LOCATE_TOLERANCE_M = 2.5
-PROJECT_CELL_M = 10.0  # grid cell for nearest-segment lookups
-MAX_LANES_ACROSS = 10  # driving lanes walked sideways to find a road edge
-# Beyond the road edge, where a vehicle can park: these lane types, at least this wide when the catalog gives a width.
+PROJECT_CELL_M = 10.0  # ô lưới để tra đoạn gần nhất
+MAX_LANES_ACROSS = 10  # số driving lane đi ngang tối đa để tìm mép đường
+# Phía ngoài mép đường, chỗ xe có thể đỗ: các loại lane này, rộng ít nhất chừng này khi catalog có cho bề rộng.
 PARKABLE = ("Shoulder", "Parking")
 MIN_PARKING_WIDTH_M = 2.0
 
 
 def travel_sign(lane_id: int) -> int:
-    """+1 when the lane runs along increasing s."""
+    """+1 khi lane chạy theo chiều s tăng."""
     return 1 if lane_id < 0 else -1
 
 
@@ -41,7 +41,8 @@ class Located:
 
 
 class Path:
-    """Waypoints in travel order with cumulative distance; `origin` is the distance of the requested start."""
+    """Các waypoint theo thứ tự di chuyển, kèm quãng đường cộng dồn; `origin` là quãng đường tại điểm xuất phát được
+    yêu cầu."""
 
     def __init__(self, points: list[LaneWaypoint], origin: float = 0.0):
         self.points = points
@@ -59,7 +60,7 @@ class Path:
         return i, (d - self.dist[i]) / span if span > 0 else 0.0
 
     def at(self, d: float) -> tuple[float, float]:
-        """World x, y at distance `d` along the path (clamped to its ends)."""
+        """Toạ độ world x, y tại quãng `d` dọc path (bị kẹp trong hai đầu path)."""
         if len(self.points) == 1:
             return self.points[0].x, self.points[0].y
         i, u = self._segment(d)
@@ -67,7 +68,7 @@ class Path:
         return a.x + (b.x - a.x) * u, a.y + (b.y - a.y) * u
 
     def lane_position(self, d: float) -> tuple[int, int, float]:
-        """(road_id, lane_id, s) at distance `d` along the path, s interpolated within a lane."""
+        """(road_id, lane_id, s) tại quãng `d` dọc path; s được nội suy trong phạm vi một lane."""
         i, u = self._segment(d)
         a = self.points[i]
         b = self.points[min(i + 1, len(self.points) - 1)]
@@ -81,7 +82,7 @@ class Path:
         return self.points[min(i + (u >= 0.5), len(self.points) - 1)]
 
     def _cells(self) -> dict[tuple[int, int], list[int]]:
-        """Segment indices by the PROJECT_CELL_M grid cells their bounding box touches (built on first use)."""
+        """Chỉ số các đoạn, nhóm theo các ô lưới PROJECT_CELL_M mà bounding box của đoạn chạm tới (dựng ở lần dùng đầu)."""
         if self._grid is None:
             self._grid = defaultdict(list)
             for i in range(len(self.points) - 1):
@@ -92,11 +93,11 @@ class Path:
         return self._grid
 
     def project(self, x: float, y: float) -> tuple[float, float]:
-        """(distance along the path, absolute lateral offset) of a world point."""
+        """(quãng dọc path, độ lệch ngang tuyệt đối) của một điểm world."""
         grid = self._cells()
         cx, cy = math.floor(x / PROJECT_CELL_M), math.floor(y / PROJECT_CELL_M)
         near = sorted({i for dx in (-1, 0, 1) for dy in (-1, 0, 1) for i in grid.get((cx + dx, cy + dy), ())})
-        # A segment closer than one cell touches one of the 3x3 cells around the point: the answer is exact.
+        # Đoạn nào gần hơn một ô thì chạm một trong 3x3 ô quanh điểm: kết quả là chính xác.
         found = self._nearest(x, y, near)
         return found if near and found[1] <= PROJECT_CELL_M else self._nearest(x, y, range(len(self.points) - 1))
 
@@ -114,7 +115,7 @@ class Path:
         return best[1], best[0]
 
     def heading_change(self, start: float, end: float) -> float:
-        """Largest yaw change (degrees) from the yaw at `start`, over [start, end]."""
+        """Độ thay đổi yaw lớn nhất (độ) so với yaw tại `start`, trên [start, end]."""
         base = self.point_at(start).yaw
         lo, hi = bisect.bisect_left(self.dist, start), bisect.bisect_right(self.dist, end)
         return max((_yaw_diff(point.yaw, base) for point in self.points[lo:hi]), default=0.0)
@@ -124,7 +125,7 @@ class Path:
         return found[0] if found else None
 
     def junction_ahead(self, start: float, end: float) -> tuple[float, int | None] | None:
-        """(distance from `start`, junction id) of the first junction waypoint in [start, end]."""
+        """(quãng tính từ `start`, junction id) của junction waypoint đầu tiên trong [start, end]."""
         lo, hi = bisect.bisect_left(self.dist, start), bisect.bisect_right(self.dist, end)
         return next(((self.dist[i] - start, self.points[i].junction_id) for i in range(lo, hi) if self.points[i].is_junction), None)
 
@@ -136,7 +137,7 @@ class LaneGraph:
             if point.lane_type == "Driving":
                 raw[(point.road_id, point.section_id, point.lane_id)].append(point)
         self.lanes = {key: sorted(points, key=lambda item: item.s * travel_sign(key[2])) for key, points in raw.items()}
-        # Per lane: (s, index) sorted by s, for nearest-s lookups.
+        # Mỗi lane: các cặp (s, index) sắp theo s, để tra s gần nhất.
         self._s_index = {key: sorted((point.s, index) for index, point in enumerate(points)) for key, points in self.lanes.items()}
         self._by_road_lane: dict[tuple[int, int], list[LaneKey]] = defaultdict(list)
         for key in self.lanes:
@@ -153,7 +154,7 @@ class LaneGraph:
                 self._prev[end].append(start)
 
     def locate(self, road_id: int, lane_id: int, s: float) -> Located | None:
-        """The driving waypoint of (road, lane) nearest to s, within LOCATE_TOLERANCE_M."""
+        """Driving waypoint của (road, lane) gần s nhất, trong phạm vi LOCATE_TOLERANCE_M."""
         best: Located | None = None
         for key in self._by_road_lane.get((road_id, lane_id), []):
             index = self._s_index[key]
@@ -165,7 +166,7 @@ class LaneGraph:
         return best
 
     def neighbor(self, point: LaneWaypoint, side: str) -> LaneWaypoint | None:
-        """The waypoint in the same-direction driving lane on `side` ("left"/"right" of travel), if any."""
+        """Waypoint trên driving lane cùng chiều ở phía `side` ("left"/"right" theo hướng di chuyển), nếu có."""
         ref: NeighborLane | None = point.left_lane if side == "left" else point.right_lane
         if ref is None or (ref.lane_type not in (None, "Driving")) or travel_sign(ref.lane_id) != travel_sign(point.lane_id):
             return None
@@ -177,9 +178,9 @@ class LaneGraph:
         return bool(info and (info.four_way_candidate or (info.incoming_road_count or 0) >= 4))
 
     def road_edge(self, point: LaneWaypoint, side: str) -> tuple[float, str | None, float | None]:
-        """(sideways distance from the centre of `point`'s lane to the outer edge of the driving lanes on `side` of its
-        travel, the type and width of the lane beyond that edge: None when the map has none or did not say). Lanes
-        running the other way count too: beyond the centre line their own left and right are swapped."""
+        """(khoảng cách ngang từ tâm lane của `point` tới mép ngoài của các driving lane ở phía `side` theo hướng di
+        chuyển, loại và bề rộng của lane phía ngoài mép đó: None khi map không có hoặc không nói). Lane chạy ngược chiều
+        cũng được tính: qua vạch giữa thì trái và phải của chúng bị đảo."""
         distance, current, looking = point.lane_width / 2, point, side
         for _ in range(MAX_LANES_ACROSS):
             ref: NeighborLane | None = current.left_lane if looking == "left" else current.right_lane
@@ -193,7 +194,7 @@ class LaneGraph:
         return distance, None, None
 
     def outer_lane(self, point: LaneWaypoint, side: str) -> bool:
-        """No driving lane lies between `point`'s lane and the road edge on `side` of its travel."""
+        """Không có driving lane nào nằm giữa lane của `point` và mép đường ở phía `side` theo hướng di chuyển."""
         return self.road_edge(point, side)[0] <= point.lane_width / 2 + 0.01
 
     def can_park(self, point: LaneWaypoint, side: str) -> bool:
@@ -201,7 +202,7 @@ class LaneGraph:
         return beyond in PARKABLE and (width is None or width >= MIN_PARKING_WIDTH_M)
 
     def offset_lane(self, point: LaneWaypoint, lane_offset: int) -> LaneWaypoint | None:
-        """Walk `lane_offset` lanes sideways: positive to the left of travel, negative to the right."""
+        """Đi ngang `lane_offset` lane: dương là sang trái theo hướng di chuyển, âm là sang phải."""
         for _ in range(abs(lane_offset)):
             point = self.neighbor(point, "left" if lane_offset > 0 else "right")
             if point is None:
@@ -237,13 +238,13 @@ class LaneGraph:
                 break
             seen.add(key)
             more = self.lanes[key] if forward else list(reversed(self.lanes[key]))
-            # Skip a first point repeating the last one (lanes meet at the same spot).
+            # Bỏ điểm đầu nếu nó lặp lại điểm cuối (các lane nối nhau tại cùng một chỗ).
             if more and math.hypot(more[0].x - chain[-1].x, more[0].y - chain[-1].y) < 0.5:
                 more = more[1:]
             for point in more:
                 travelled += math.hypot(point.x - chain[-1].x, point.y - chain[-1].y)
                 chain.append(point)
-        # Keep only `length` (plus the point reaching it): the start lane alone may be much longer.
+        # Chỉ giữ đúng `length` (cộng điểm chạm tới mốc đó): riêng lane xuất phát có thể đã dài hơn nhiều.
         total = 0.0
         for index in range(1, len(chain)):
             total += math.hypot(chain[index].x - chain[index - 1].x, chain[index].y - chain[index - 1].y)
@@ -255,9 +256,9 @@ class LaneGraph:
         start = self.locate(road_id, lane_id, s)
         if start is None:
             return None
-        back = self._walk(start, behind, forward=False)[1:] if behind > 0 else []
-        points = list(reversed(back)) + self._walk(start, ahead, forward=True)
-        origin = Path(list(reversed(back)) + [start.point]).length if back else 0.0
+        back = list(reversed(self._walk(start, behind, forward=False)[1:])) if behind > 0 else []
+        points = back + self._walk(start, ahead, forward=True)
+        origin = Path(back + [start.point]).length if back else 0.0
         return Path(points, origin)
 
 
@@ -265,7 +266,7 @@ _CACHE: dict[str, LaneGraph] = {}
 
 
 def lane_graph(content_hash: str, catalog: CatalogV1) -> LaneGraph:
-    """One graph per snapshot content, reused across runs (snapshots are immutable by content hash)."""
+    """Mỗi nội dung snapshot một graph, dùng lại giữa các lần chạy (snapshot bất biến theo content hash)."""
     graph = _CACHE.get(content_hash)
     if graph is None:
         if len(_CACHE) >= 8:

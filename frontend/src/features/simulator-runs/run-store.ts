@@ -1,8 +1,8 @@
 "use client";
 /* eslint-disable react-hooks/set-state-in-effect */
 
-// Simulator Runner data from the backend. The project's Bridge runs each test case on CARLA and reports back
-// over its socket; these hooks poll while a run is still going so progress shows up without a reload.
+// Dữ liệu Simulator Runner từ backend. Bridge của project chạy từng test case trên CARLA và báo kết quả qua socket.
+// Các hook này poll khi run còn đang chạy, để tiến độ hiện ra mà không cần tải lại trang.
 
 import { useCallback, useEffect, useState } from "react";
 
@@ -13,12 +13,12 @@ const POLL_MS = 3000;
 
 export const isActiveRun = (run: SimulatorRun) => run.status === "QUEUED" || run.status === "RUNNING";
 
-/** Where the run went: the shared default machine, or the user's own CARLA (runs made before modes existed = OWN). */
+/** Nơi run được chạy: máy mặc định dùng chung, hoặc CARLA riêng của người dùng. Run tạo trước khi có chế độ được coi là OWN. */
 export const targetLabel = (run: SimulatorRun) => (run.target === "SHARED" ? "Máy mặc định" : "CARLA của bạn");
 
-/** What the run is waiting for, in words a tester understands. */
+/** Run đang chờ gì, diễn đạt bằng lời tester hiểu được. */
 export function runStatusText(run: SimulatorRun): string {
-  // The shared machine runs one run at a time from a queue shared by every project.
+  // Máy dùng chung chạy từng run một, theo hàng đợi chung của mọi project.
   if (run.target === "SHARED" && run.status === "QUEUED") return run.queue_position ? `Đang chờ: vị trí #${run.queue_position}` : "Đang chờ máy mặc định";
   if (run.status === "QUEUED") {
     if (run.bridge && !run.bridge.online) return "Chờ Bridge kết nối";
@@ -30,7 +30,7 @@ export const runBadge: Record<SimulatorRunStatus, string> = {
   QUEUED: "run-status QUEUED", RUNNING: "run-status RUNNING", COMPLETED: "run-status COMPLETED", FAILED: "run-status FAILED", CANCELLED: "run-status CANCELLED",
 };
 
-/** One test case in a run: verdict once CARLA finished, else the job state. */
+/** Một test case trong run: verdict khi CARLA chạy xong, nếu chưa thì trạng thái job. */
 export function jobStatus(job: SimulatorRunJob): { label: string; className: string } {
   if (job.status === "CANCELLED" && job.error_code === "MODE_SWITCHED") return { label: "Đã huỷ (đổi chế độ)", className: "run-status CANCELLED" };
   if (job.status === "COMPLETED" && job.verdict) {
@@ -56,7 +56,7 @@ export const ERROR_LABELS: Record<string, string> = {
   MODE_SWITCHED: "Đã huỷ do Project đổi chế độ chạy",
 };
 
-/** Polls `load` (memoized by the caller) every few seconds while `active(data)` is true. */
+/** Gọi `load` (caller đã memo) vài giây một lần khi `active(data)` còn true. */
 function usePolling<T>(load: (token: string) => Promise<T>, active: (data: T) => boolean) {
   const { session } = useSession();
   const token = session?.access_token;

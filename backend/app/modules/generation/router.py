@@ -2,12 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from datetime import datetime, timezone
-
-try:
-    from datetime import UTC
-except ImportError:  # Python 3.10
-    UTC = timezone.utc
+from datetime import UTC, datetime
 from typing import Any
 
 from fastapi import APIRouter, Depends, status
@@ -89,7 +84,7 @@ def request_hash(*parts: Any) -> str:
 
 
 async def log_call(session: AsyncSession, actor: Principal, **fields: Any) -> AgentCall:
-    """Record one Agent request; committed right away so failures are counted even when the request then errors."""
+    """Ghi lại một request tới Agent; commit ngay để lỗi vẫn được đếm kể cả khi request sau đó báo lỗi."""
     usage = fields.pop("usage", None) or {}
     call = AgentCall(
         project_id=actor.project_id, user_id=actor.id,
@@ -102,7 +97,7 @@ async def log_call(session: AsyncSession, actor: Principal, **fields: Any) -> Ag
 
 
 async def call_agent(session: AsyncSession, actor: Principal, kind: str, request, **context: Any) -> dict[str, Any]:
-    """Run an Agent coroutine and log the outcome (COMPLETED / REJECTED / FAILED) with its token usage."""
+    """Chạy một coroutine của Agent và ghi log kết quả (COMPLETED / REJECTED / FAILED) kèm lượng token đã dùng."""
     try:
         result = await request
     except GenerationRejected as exc:
@@ -115,7 +110,7 @@ async def call_agent(session: AsyncSession, actor: Principal, kind: str, request
 
 
 def require_car_ego(snapshot: CarlaCatalogSnapshot, ego_vehicle_code: str | None) -> str:
-    """The user fixes the ego on every generation: Agent only drives a car ego and no longer picks one itself."""
+    """Người dùng cố định ego ở mọi lần sinh: Agent chỉ lái ego là ô tô và không còn tự chọn ego."""
     if not ego_vehicle_code:
         raise ValidationFailed("Pick an ego vehicle: the Agent does not choose one", {"field": "ego_vehicle_code"})
     cars = {item.get("id") for item in snapshot.catalog.get("vehicles") or [] if (item.get("base_type") or "").lower() == "car"}
@@ -128,7 +123,7 @@ def require_car_ego(snapshot: CarlaCatalogSnapshot, ego_vehicle_code: str | None
 
 
 async def snapshot_for_map(session: AsyncSession, project_id: int, snapshot_id: int | None, map_code: str) -> CarlaCatalogSnapshot:
-    """CARLA data with lanes for `map_code`: the given snapshot, else the user's own data, else the shipped default."""
+    """Dữ liệu CARLA có lane cho `map_code`: snapshot được chỉ định, nếu không thì dữ liệu riêng của người dùng, nếu không nữa thì dữ liệu mặc định có sẵn."""
     if snapshot_id is not None:
         snapshot = await resolve_for_generation(session, project_id, snapshot_id=snapshot_id, source="PROJECT", map_name=None)
         if snapshot.map_name != map_code:
@@ -177,20 +172,20 @@ async def create_generation(
             .limit(1)
         )
     if cached is not None:
-        # Identical request (same prompt, CARLA data, constraints, seed): reuse the result, no LLM tokens spent.
+        # Request giống hệt (cùng prompt, dữ liệu CARLA, ràng buộc, seed): dùng lại kết quả, không tốn token LLM.
         result = {**cached.result, "usage": {"input_tokens": 0, "output_tokens": 0, "total_tokens": 0, "duration_ms": 0}}
         xosc = cached.xosc
     else:
         bridge_uid = await project_bridge_uid(session, actor.project_id)
-        # The user's own key and model, else the system's; none at all -> 409 LLM_KEY_REQUIRED (Cài đặt AI).
+        # Key và model riêng của người dùng, nếu không thì của hệ thống; không có gì -> 409 LLM_KEY_REQUIRED (Cài đặt AI).
         llm, context["llm_source"] = await resolve_llm(session, actor.id)
-        # Release the read transaction while the Agent works (LLM calls take seconds).
+        # Nhả transaction đọc trong lúc Agent làm việc (gọi LLM mất vài giây).
         await session.commit()
         result = await call_agent(session, actor, "GENERATE", agent.generate(
             prompt=body.prompt, catalog=snapshot.catalog, auto_repair=body.auto_repair, seed=body.seed, constraints=constraints,
             snapshot_id=snapshot.id, content_hash=snapshot.content_hash,
             environment_code=body.metadata.environment_code if body.metadata else None,
-            # agent's save node stores the XOSC itself through /internal/agent/scenario-generations.
+            # Node save của agent tự lưu XOSC qua /internal/agent/scenario-generations.
             save_to={"project_id": actor.project_id, "user_id": actor.id, "prompt": body.prompt, "request_hash": key},
             validator_bridge_uid=bridge_uid, llm=llm,
         ), **context)
@@ -268,9 +263,9 @@ async def save_generation_as_case(
     builder_session_id: int | None = None,
     builder_variant_no: int | None = None,
 ) -> TestCase:
-    """Save an Agent result as a PENDING test case (Test Case Builder calls this for every variant).
+    """Lưu một kết quả của Agent thành test case PENDING (Test Case Builder gọi hàm này cho mọi variant).
 
-    Caller commits. Not exposed over HTTP: generating and saving is one step, there is no draft to accept.
+    Bên gọi tự commit. Không mở qua HTTP: sinh và lưu là một bước, không có bản nháp nào để chấp nhận.
     """
     generation = await get_generation(session, actor.project_id, generation_id, locked=True)
     if generation.created_by != actor.id:
@@ -284,7 +279,7 @@ async def save_generation_as_case(
         select(CarlaCatalogSnapshot.catalog["opendrive_hash"].astext).where(CarlaCatalogSnapshot.id == snapshot.id))
     opendrive = opendrive_info(await load_opendrive(session, snapshot), opendrive_hash)
     test_platform = platform(snapshot.source, snapshot.carla_version, get_settings().shared_carla_version, opendrive)
-    # Road, weather, light and actor of the case: the environment and scenery tags (ISO 34504).
+    # Đường, thời tiết, ánh sáng và actor của case: các tag environment và scenery (ISO 34504).
     cell = odd_cell(result.get("scenario_ir") or {})
     case = await create_test_case(
         session,
@@ -297,7 +292,7 @@ async def save_generation_as_case(
             adversary_type=body.adversary_type,
             environment_code=body.environment_code,
             danger_level=body.danger_level,
-            # Provenance travels with the case: what was asked, against which CARLA data, and what came out.
+            # Provenance đi cùng case: đã yêu cầu gì, trên dữ liệu CARLA nào, và kết quả ra sao.
             scenario_input={
                 "source": "AGENT",
                 "generation_id": generation.id,
@@ -312,7 +307,7 @@ async def save_generation_as_case(
                 "threat_score": result.get("threat_score"),
                 "danger": result.get("danger"),
                 "warnings": result.get("warnings", []),
-                # ISO 34505 view of the case: objective + test scenario (planner), pass/fail rule, platform.
+                # Góc nhìn ISO 34505 của case: objective + test scenario (planner), quy tắc pass/fail, nền tảng.
                 "test_spec": build_test_spec(result.get("case_plan"), test_platform, cell),
             },
             tag_names=body.tag_names,

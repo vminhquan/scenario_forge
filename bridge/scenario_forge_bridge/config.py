@@ -1,4 +1,4 @@
-"""Bridge settings in the per-user config folder (platformdirs):
+"""Cấu hình Bridge trong thư mục config của từng user (platformdirs):
 
 - Ubuntu:  ~/.config/scenario-forge-bridge/config.json
 - Windows: %LOCALAPPDATA%\\ScenarioForge\\scenario-forge-bridge\\config.json
@@ -39,18 +39,18 @@ class BridgeConfig:
     bridge_uid: str | None = None
     carla_host: str = DEFAULT_HOST
     carla_port: int = DEFAULT_PORT
-    # Simulator Runner: a separate Python (with carla + ScenarioRunner deps) runs scenario_runner.py.
-    # The packaged Bridge has no `carla` package, so everything touching CARLA runs in that Python.
+    # Simulator Runner: một Python riêng (có carla và các gói ScenarioRunner cần) chạy scenario_runner.py.
+    # Bản Bridge đóng gói không có gói `carla`, nên mọi thứ chạm tới CARLA đều chạy trong Python đó.
     runner_python: str = ""
-    runner_root: str = ""   # folder holding scenario_runner.py
-    carla_root: str = ""    # CARLA install; PythonAPI/carla provides the `agents` package
-    carla_version: str = ""  # CARLA server version the runner was set up for (`setup-runner`)
-    # CARLA install of every version set up with `setup-runner`: the Bridge switches runner when the server version changes.
+    runner_root: str = ""   # thư mục chứa scenario_runner.py
+    carla_root: str = ""    # thư mục cài CARLA; PythonAPI/carla cung cấp gói `agents`
+    carla_version: str = ""  # phiên bản CARLA server mà runner được cài cho (`setup-runner`)
+    # Thư mục cài CARLA của mọi phiên bản đã cài bằng `setup-runner`: Bridge đổi runner khi phiên bản server đổi.
     carla_roots: dict[str, str] = field(default_factory=dict)
-    camera: str = "follow"  # follow: move the CARLA window camera onto the ego during a run; off: leave it
-    # Simulation steps per second: ScenarioRunner runs CARLA synchronously at a fixed step of 1/sim_hz s.
+    camera: str = "follow"  # follow: đưa camera cửa sổ CARLA theo ego khi chạy; off: không động vào
+    # Số bước mô phỏng mỗi giây: ScenarioRunner chạy CARLA ở sync mode với bước cố định 1/sim_hz s.
     sim_hz: int = 100
-    # Default CARLA machine of the system (bridge.welcome `shared`): serves every project, never stops for lack of one.
+    # Máy CARLA mặc định của hệ thống (bridge.welcome `shared`): phục vụ mọi project, không dừng khi chưa có project.
     shared: bool = False
     connections: list[Connection] = field(default_factory=list)
 

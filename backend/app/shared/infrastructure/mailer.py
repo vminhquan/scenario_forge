@@ -1,4 +1,4 @@
-"""Transactional email through Resend (https://resend.com/docs/api-reference/emails/send-email)."""
+"""Gửi email giao dịch qua Resend (https://resend.com/docs/api-reference/emails/send-email)."""
 from __future__ import annotations
 
 import logging
@@ -17,7 +17,7 @@ async def send_email(to: str, subject: str, html: str, text: str) -> None:
     settings = get_settings()
     if not settings.resend_api_key:
         if settings.app_env in {"development", "test"}:
-            # Local runs work without an email account: the message (and its code) goes to the backend log.
+            # Chạy local không cần tài khoản email: nội dung thư (kèm mã) được ghi vào log của backend.
             log.warning("RESEND_API_KEY is not set; email to %s not sent. %s | %s", to, subject, text)
             return
         raise MailUnavailable("Hệ thống chưa cấu hình gửi email. Vui lòng liên hệ quản trị viên.")

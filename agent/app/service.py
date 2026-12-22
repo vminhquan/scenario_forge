@@ -1,9 +1,9 @@
-"""HTTP-facing entry points: the planner, then the composing graph once per family of cases.
+"""Các điểm vào phía HTTP: planner trước, rồi graph soạn scenario chạy một lần cho mỗi family case.
 
-- generate: one case. Without a case_plan in the request, the planner makes it first (and may reject the prompt).
-- run_builder: a Test Case Builder session. The planner makes the pairwise cases once; each family (map, behaviour,
-  actor kind) is composed by the LLM at its anchor case, and its other cases are tuned from that structure by
-  simulation, without the LLM. Each case is reported as an event as soon as it ends.
+- generate: một case. Nếu request không có case_plan, planner tạo nó trước (và có thể từ chối prompt).
+- run_builder: một phiên Test Case Builder. Planner tạo các case pairwise một lần. Mỗi family (map, behaviour,
+  loại actor) được LLM soạn tại anchor case của nó; các case còn lại được tinh chỉnh từ cấu trúc đó bằng
+  mô phỏng, không cần LLM. Mỗi case được báo thành một event ngay khi kết thúc.
 """
 
 from __future__ import annotations
@@ -28,13 +28,13 @@ from app.scenario.coverage import speed_range
 from app.scenario.lanes import lane_graph
 from app.scenario.plan import CasePlan
 
-# Cases worked on at once in a Builder session (LLM turns, simulations and a CARLA run each).
+# Số case xử lý cùng lúc trong một phiên Builder (mỗi case gồm các lượt LLM, các lần mô phỏng và một lần chạy CARLA).
 MAX_PARALLEL_CASES = 3
-# Cases of a family the LLM may compose when the anchor fails (the next case becomes the anchor).
+# Số case của một family mà LLM được soạn khi anchor thất bại (case kế tiếp trở thành anchor).
 MAX_ANCHORS = 2
-# Anchor failures another anchor would meet too: the family's other cases fail with them.
+# Các lỗi anchor mà anchor khác cũng sẽ gặp: các case còn lại của family thất bại theo.
 STOP_CODES = {"CARLA_VALIDATION_UNAVAILABLE", *SERVICE_CODES}
-# A Builder stream says it is alive at least this often while cases are being composed (s).
+# Trong lúc soạn case, stream của Builder báo còn sống ít nhất với chu kỳ này (s).
 HEARTBEAT_S = 15.0
 
 
@@ -51,7 +51,7 @@ def _rejection_message(plan: PlanResult) -> tuple[str, str]:
 
 
 def _single_form(request: GenerationRequest) -> dict[str, dict]:
-    """The locked fields of a single generation, in the Builder form's vocabulary."""
+    """Các trường đã chốt của một lần sinh đơn lẻ, theo từ vựng của form Builder."""
     codes = [request.weather_preset] if request.weather_preset else []
     conditions = {"rain": "rain", "sunny": "clear", "fog": "fog"}
     codes += [conditions[item] for item in request.weather_conditions if item in conditions]
@@ -100,7 +100,7 @@ def _response(request: GenerationRequest, state: GraphState, seed: int, model_na
 
 
 def _on_its_map(request: GenerationRequest) -> GenerationRequest:
-    """The request narrowed to the map its plan was written for."""
+    """Request được thu hẹp về map mà plan của nó được viết cho."""
     chosen = [item for item in request.selected_snapshots if item.ref.map_name == request.case_plan.map_name]
     return request.model_copy(update={"selected_snapshots": chosen or request.selected_snapshots})
 
@@ -116,7 +116,7 @@ def _case_request(body: BuilderRunRequest, case: CasePlan, seed: int, *, save: b
 
 
 def at_start(case: CasePlan, request: GenerationRequest, road_id: int, s: float) -> CasePlan:
-    """The case with its speed band read at the ego's start (the OpenDRIVE limit there)."""
+    """Case với speed band được đọc tại điểm xuất phát của ego (giới hạn tốc độ OpenDRIVE ở đó)."""
     if case.speed_band in (None, "stated"):
         return case
     catalog = request.selected_snapshots[0].catalog
@@ -126,7 +126,7 @@ def at_start(case: CasePlan, request: GenerationRequest, road_id: int, s: float)
 
 def run_builder(body: BuilderRunRequest, new_llm: Callable[[], ChatLLM], catalog_api: CatalogApi,
                 carla: CarlaCheck | None = None) -> Iterator[dict[str, Any]]:
-    """Events of one Builder session: plan | rejected | failed, then case_done / case_failed per case, then done."""
+    """Các event của một phiên Builder: plan | rejected | failed, rồi case_done / case_failed cho từng case, rồi done."""
     seed = body.seed if body.seed is not None else secrets.randbits(32)
     planner_llm = new_llm()
     plan = plan_cases(planner_llm, session=body.session_id, prompt=body.prompt, snapshots=body.selected_snapshots,
@@ -147,7 +147,7 @@ def run_builder(body: BuilderRunRequest, new_llm: Callable[[], ChatLLM], catalog
 
     events: queue.Queue[dict[str, Any]] = queue.Queue()
     pool = ThreadPoolExecutor(max_workers=MAX_PARALLEL_CASES)
-    pending, lock = [1], threading.Lock()  # 1: the families are still being submitted
+    pending, lock = [1], threading.Lock()  # 1: các family vẫn đang được submit
 
     def finished() -> None:
         with lock:
@@ -186,21 +186,21 @@ def run_builder(body: BuilderRunRequest, new_llm: Callable[[], ChatLLM], catalog
         request = request.model_copy(update={"case_plan": at_start(case, request, start.road_id, start.s)})
         try:
             state = run_variant(request, prototype, planner_llm.model_name, catalog_api, carla)
-        except Exception as exc:  # noqa: BLE001 - one case must not stop the others
+        except Exception as exc:  # noqa: BLE001 - một case lỗi không được làm dừng các case khác
             log(body.session_id, "case %d lỗi: %s", case.case_no, exc, level=logging.ERROR)
             report(case, None, {}, None)
             return
         report(case, state, state["usage"], planner_llm.model_name)
 
     def family(cases: list[CasePlan]) -> None:
-        """The LLM composes the anchor; the family's other cases are tuned from its structure."""
+        """LLM soạn anchor; các case còn lại của family được tinh chỉnh từ cấu trúc của anchor."""
         why = ("FAMILY_UNBUILDABLE", "LLM không dựng được họ case này ở các ô neo đã thử.")
         for index, anchor in enumerate(cases[:MAX_ANCHORS]):
             llm = new_llm()
             request = _case_request(body, anchor, seed, save=False)
             try:
                 state = run_graph(request, llm, request.seed, catalog_api, carla)
-            except Exception as exc:  # noqa: BLE001 - one case must not stop the others
+            except Exception as exc:  # noqa: BLE001 - một case lỗi không được làm dừng các case khác
                 log(body.session_id, "case %d lỗi: %s", anchor.case_no, exc, level=logging.ERROR)
                 report(anchor, None, {}, None)
                 continue
@@ -209,10 +209,11 @@ def run_builder(body: BuilderRunRequest, new_llm: Callable[[], ChatLLM], catalog
                 report(anchor, state, state["usage"], llm.model_name)
                 failure = state["map_failures"][0] if state["map_failures"] else None
                 if failure is not None and failure.code in STOP_CODES:
-                    why = (failure.code, failure.message)  # another anchor would fail the same way
+                    why = (failure.code, failure.message)  # anchor khác cũng sẽ thất bại như vậy
                     break
                 continue
-            # The anchor is kept as composed when its speed fits its band at the start it got; else it is tuned too.
+            # Anchor được giữ nguyên như đã soạn khi tốc độ của nó nằm trong band tại điểm xuất phát
+            # nó nhận được; nếu không, nó cũng được tinh chỉnh.
             plan, prototype = scenario.plan, scenario.plan.spec
             fitted = at_start(anchor, request, plan.ego.road_id, plan.ego.s)
             low, high = fitted.speed_bounds()

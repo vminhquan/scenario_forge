@@ -1,4 +1,4 @@
-"""Backend adapter to agent's catalog-grounded scenario generation API (scenarios composed by its LLM)."""
+"""Adapter của Backend tới API sinh kịch bản dựa trên catalog của agent (kịch bản do LLM của agent soạn)."""
 from __future__ import annotations
 
 import hashlib
@@ -28,16 +28,16 @@ class AgentPort(Protocol):
 
 
 def selected_snapshot(snapshot_id: int, map_name: str, content_hash: str | None, catalog: dict[str, Any]) -> dict[str, Any]:
-    """One map's CARLA data as agent receives it (contracts.SelectedSnapshot)."""
+    """Dữ liệu CARLA của một map theo dạng agent nhận (contracts.SelectedSnapshot)."""
     ref_hash = content_hash or catalog.get("content_hash") or hashlib.sha256(json.dumps(catalog, sort_keys=True).encode()).hexdigest()
     return {"ref": {"snapshot_id": snapshot_id, "map_name": map_name, "content_hash": ref_hash}, "catalog": catalog}
 
 
 def scenario_result(scenario: dict[str, Any], catalog: dict[str, Any], model_name: str | None) -> dict[str, Any]:
-    """One agent scenario as a ScenarioGeneration result (with the XOSC under "xosc").
+    """Một kịch bản của agent ở dạng kết quả ScenarioGeneration (XOSC nằm dưới "xosc").
 
-    The plan is whatever the LLM composed: an ego and any vehicles with timed actions. The critical actor comes first
-    in scenario_ir.actors, so it is the test case's adversary."""
+    Plan là những gì LLM đã soạn: một ego và các xe bất kỳ với hành động theo thời gian. Critical actor đứng đầu
+    trong scenario_ir.actors, nên nó là adversary của test case."""
     plan = scenario["plan"]
     environment = plan["environment"]
     actors = sorted(plan.get("actors") or [], key=lambda actor: actor["id"] != plan.get("critical_actor"))
@@ -49,32 +49,32 @@ def scenario_result(scenario: dict[str, Any], catalog: dict[str, Any], model_nam
     weather_name = environment.get("weather_preset") or ""
     base_name = environment.get("base_preset") or weather_name
     conditions = environment["weather_conditions"]
-    # Dust limits visibility like fog. A preset whose light was replaced (weather_preset null) is described by
-    # its weather and hour instead of the preset name, e.g. dust at night -> "fog" at 22 h.
+    # Bụi hạn chế tầm nhìn như sương mù. Preset đã bị thay ánh sáng (weather_preset null) được mô tả bằng
+    # thời tiết và giờ thay vì tên preset, ví dụ bụi ban đêm -> "fog" lúc 22 h.
     weather_label = ("heavy_rain" if "HardRain" in base_name else "rain" if "rain" in conditions
                      else "fog" if {"fog", "dust"} & set(conditions) else "clear")
     ir = {
         "name": f"scenario_{scenario['scenario_id']}", "title": plan.get("title"), "map_name": scenario["snapshot"]["map_name"],
-        # The planner's road (straight/curve/junction...); "urban_road" when it left the road open.
+        # Đường do planner chọn (straight/curve/junction...); "urban_road" khi planner để ngỏ.
         "ego": {"road_type": ((scenario.get("case_plan") or {}).get("road") or "urban_road"), "blueprint": plan["ego"]["blueprint_id"], "speed_kmh": plan["ego"]["speed_kmh"]},
         "actors": [{"id": actor["id"], "actor_type": actor["kind"], "blueprint": actor["blueprint_id"],
                     "speed_kmh": actor["speed_kmh"], "trigger": first_action.get(actor["id"]),
                     "critical": actor["id"] == plan.get("critical_actor")} for actor in actors],
         "weather": weather_label, "time_of_day_hour": environment["time_of_day_hour"],
         "weather_preset": environment.get("weather_preset"),
-        # The no-brain ego hit the critical actor on CARLA. The simulation alone also accepts a near miss: UNKNOWN then.
+        # Ego không phản ứng đã đâm critical actor trên CARLA. Chỉ mô phỏng thì cũng chấp nhận suýt va chạm: khi đó UNKNOWN.
         "expected_outcome": {"expected_verdict": "COLLISION_EXPECTED" if carla.get("ran") and carla.get("collision") else "UNKNOWN"},
     }
     return {
         "generation_mode": "agent_llm_scenario", "model": model_name,
         "scenario_ir": ir, "interpretation": {"scenario_type": "llm_composed", "title": plan.get("title")},
-        # carla: the no-brain ego run on the project's Bridge (None when agent did not check on CARLA).
+        # carla: lần chạy ego không phản ứng trên Bridge của project (None khi agent không kiểm tra trên CARLA).
         "validation": {"is_valid": True, "verdict": "VALID", "issues": [], "incident": metrics,
                        "carla": scenario.get("carla_validation")},
         "threat_score": {},
-        # How hard the incident is to avoid: the level agent measured from t_avail, with its reason (None from older agents).
+        # Mức khó tránh của sự cố: mức agent đo từ t_avail, kèm lý do (None với agent cũ).
         "danger": {"level": plan.get("danger_level"), "reason": plan.get("danger_reason")} if plan.get("danger_level") else None,
-        # The planner's frame of the case (test scenario + test objective); None from callers without a plan.
+        # Khung case của planner (test scenario + test objective); None với bên gọi không có plan.
         "case_plan": scenario.get("case_plan"),
         "grounding": {"map_name": scenario["snapshot"]["map_name"], "site_id": scenario["site_id"],
                                             "ego": {"blueprint": plan["ego"]["blueprint_id"]}},
@@ -96,9 +96,9 @@ class HttpAgentClient:
         content_hash: str | None = None, environment_code: str | None = None, save_to: dict[str, Any] | None = None,
         validator_bridge_uid: str | None = None, llm: dict[str, str] | None = None,
     ) -> dict[str, Any]:
-        """`save_to` (project, user, request hash) lets agent's save node store the result through the internal
-        endpoint; the answer then carries the stored `generation_id`. `validator_bridge_uid`: the project's Bridge,
-        on whose CARLA agent checks that the no-brain ego collides before saving."""
+        """`save_to` (project, user, request hash) cho phép node save của agent lưu kết quả qua endpoint nội bộ;
+        khi đó câu trả lời mang `generation_id` đã lưu. `validator_bridge_uid`: Bridge của project, trên CARLA
+        của Bridge này agent kiểm tra ego không phản ứng có va chạm trước khi lưu."""
         selected = constraints or {}
         raw = json.dumps([prompt, catalog.get("map_name"), seed, selected], sort_keys=True, ensure_ascii=False)
         session_id = hashlib.sha256(raw.encode()).hexdigest()[:24]
@@ -110,7 +110,7 @@ class HttpAgentClient:
             hour = selected["time_of_day_hour"]
             lighting = "night" if hour >= 19 or hour < 6 else "sunset" if hour >= 17 else "day"
         if weather_preset is not None:
-            # The exact CARLA preset is authoritative; the legacy weather vocabulary is lossy.
+            # Preset CARLA chính xác là nguồn chuẩn; bộ từ vựng thời tiết cũ bị mất thông tin.
             conditions, lighting = [], None
         payload = {
             "session_id": session_id, "prompt": prompt, "target_count": 1, "seed": seed,
@@ -119,11 +119,11 @@ class HttpAgentClient:
             "ego_blueprint_id": selected.get("ego_blueprint"),
             "weather_preset": weather_preset,
             "weather_conditions": conditions, "lighting": lighting,
-            # The kind of road user the form locked for the actor causing the incident; agent checks it.
+            # Loại người tham gia giao thông mà form đã khóa cho actor gây sự cố; agent kiểm tra giá trị này.
             "actor_type": selected.get("actor_type"),
             "save_to": save_to,
             "validator_bridge_uid": validator_bridge_uid,
-            # The user's own OpenAI key and model (Cài đặt AI); None: agent uses the system's.
+            # OpenAI key và model riêng của người dùng (Cài đặt AI); None: agent dùng của hệ thống.
             "llm": llm,
         }
         response = await self._post("/v1/scenarios/generate", payload)
@@ -142,13 +142,13 @@ class HttpAgentClient:
                 "has_oncoming_lane": False}
 
     async def title(self, *, description: str) -> dict[str, Any]:
-        """The description's first line, at most 80 characters: the agent has no title endpoint."""
+        """Dòng đầu của mô tả, tối đa 80 ký tự: agent không có endpoint title."""
         return {"title": description.strip().splitlines()[0][:80] or "Xe máy tạt đầu ô tô"}
 
     async def builder_run(self, payload: dict[str, Any]) -> AsyncIterator[dict[str, Any]]:
-        """A Test Case Builder session run by agent (its planner, then every case): the NDJSON events as they come.
+        """Một session Test Case Builder do agent chạy (planner, rồi từng case): trả các sự kiện NDJSON khi chúng tới.
 
-        agent sends a heartbeat at least every 15 s, so the read timeout only trips when it is really stuck."""
+        agent gửi heartbeat ít nhất mỗi 15 s, nên read timeout chỉ bị kích hoạt khi agent thật sự bị kẹt."""
         headers = {"X-API-Key": self.api_key} if self.api_key else {}
         timeout = httpx.Timeout(self.timeout_seconds, connect=10.0)
         try:
@@ -183,8 +183,8 @@ class HttpAgentClient:
         error = _agent_error(response)
         if response.status_code == 422:
             raise GenerationRejected(error.get("message") or "The Agent could not generate this scenario", error.get("details") or {}, error.get("code"))
-        # 401 means the Backend and Agent keys differ: a deployment problem, not the user's. A 503 carries agent's
-        # reason (e.g. the OpenAI account has no credit left), shown as is.
+        # 401 nghĩa là key của Backend và Agent khác nhau: lỗi triển khai, không phải lỗi người dùng. 503 mang lý do
+        # của agent (ví dụ tài khoản OpenAI hết credit), hiển thị nguyên văn.
         reason = f": {error['message']}" if error.get("message") else ""
         raise AgentUnavailable(f"The scenario Agent failed ({response.status_code}: {error.get('code', 'UNKNOWN')}){reason}")
 

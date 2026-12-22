@@ -2,23 +2,23 @@ export const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhos
 
 export type Role = "ADMIN" | "MEMBER";
 export type Responsibility = "TESTCASE_CREATE" | "TESTCASE_REVIEW" | "TESTCASE_SELF_REVIEW";
-/** GUEST: "Dùng thử" account with one sandbox project, until it registers (docs/03-backend.md). */
+/** GUEST: tài khoản "Dùng thử" có một project sandbox, cho tới khi đăng ký (docs/03-backend.md). */
 export type AccountStatus = "PENDING_REGISTRATION" | "ACTIVE" | "SUSPENDED" | "GUEST";
 export type ProjectStatus = "ACTIVE" | "SUSPENDED" | "ARCHIVED";
-/** PENDING: waiting for a reviewer · REJECTED: a reviewer declined it · DISCARDED: its creator removed it before review. */
+/** PENDING: chờ người duyệt · REJECTED: người duyệt đã từ chối · DISCARDED: người tạo đã bỏ trước khi duyệt. */
 export type TestCaseStatus = "PENDING" | "APPROVED" | "REJECTED" | "DISCARDED";
 export type Decision = "APPROVED" | "REJECTED";
-/** What the caller may do with a case right now (computed by the Backend). */
+/** Những việc người gọi được làm với case lúc này (do Backend tính). */
 export type TestCaseAction = "edit" | "discard" | "restore" | "decide";
 export type DangerLevel = "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
 export type RunStatus = "QUEUED" | "CLAIMED" | "RUNNING" | "COMPLETED" | "FAILED" | "CANCELLED";
-/** INVALID: the run did not test the corner case (the ego hit something else first, or the incident never started). */
+/** INVALID: run không kiểm tra được corner case (ego va vào thứ khác trước, hoặc tình huống chưa từng bắt đầu). */
 export type RunVerdict = "PASS" | "FAIL" | "ERROR" | "INVALID";
 
-/** has_password false: Google-only account (changing the password then needs no current one). */
+/** has_password false: tài khoản chỉ đăng nhập bằng Google (khi đó đổi mật khẩu không cần mật khẩu hiện tại). */
 export type User = { id: number; email: string; display_name: string | null; account_status: AccountStatus; has_password?: boolean };
 export const isGuest = (user: User | null | undefined) => user?.account_status === "GUEST";
-/** A 6-digit code was mailed (sign-up verification or password reset). */
+/** Đã gửi mã 6 chữ số qua email (xác minh đăng ký hoặc đặt lại mật khẩu). */
 export type CodeSent = { email: string; expires_in_seconds: number; resend_after_seconds: number };
 export type AuthProviders = { google_client_id: string | null; guest_enabled?: boolean };
 export type ProjectSummary = {
@@ -36,14 +36,14 @@ export type Session = {
 };
 export type CurrentSession = Pick<Session, "user" | "projects" | "active_project">;
 
-/** The five metadata fields + tags a person can edit on a test case. */
+/** Năm trường metadata cùng tag mà người dùng sửa được trên một test case. */
 export type CaseMetadata = {
   map_code: string; ego_vehicle_code: string; adversary_type: string; environment_code: string;
   danger_level: DangerLevel; tag_names: string[];
 };
-/** In-place edit; omitted fields keep their value. Any change sends the case back to PENDING. */
+/** Sửa tại chỗ; trường bị bỏ qua giữ nguyên giá trị. Mọi thay đổi đều đưa case về lại PENDING. */
 export type TestCaseUpdate = Partial<CaseMetadata & { title: string; description: string | null; scenario_input: Record<string, unknown> }> & { expected_revision: number };
-/** One scenario: generated once, edited in place (no versions), locked for good once put into a simulator run. */
+/** Một kịch bản: sinh một lần, sửa tại chỗ (không có phiên bản), bị khoá vĩnh viễn khi đưa vào simulator run. */
 export type TestCase = {
   id: number; case_key: string; title: string; description: string | null; status: TestCaseStatus;
   map_code: string; ego_vehicle_code: string; adversary_type: string; environment_code: string; danger_level: DangerLevel;
@@ -52,9 +52,9 @@ export type TestCase = {
   created_by: number; created_by_name: string | null; last_edited_by: number | null; last_edited_by_name: string | null; last_edited_at: string | null;
   decided_by: number | null; decided_by_name: string | null; decided_at: string | null;
   discarded_at: string | null; locked_at: string | null; archived_at: string | null; created_at: string; updated_at: string; tags: string[];
-  /** Test Case Builder session that generated the case, and its position (1..10) in that session. */
+  /** Phiên Test Case Builder đã sinh ra case, và vị trí của case (1..10) trong phiên đó. */
   builder_session_id: number | null; builder_variant_no: number | null;
-  /** Platform the case runs on: scenario_input.test_spec.platform, else derived from its CARLA data; null without CARLA data. */
+  /** Nền tảng case chạy trên đó: scenario_input.test_spec.platform, nếu không có thì suy từ dữ liệu CARLA; null khi không có dữ liệu CARLA. */
   platform: {
     type: string; simulator: string; carla_version: string; carla_source: "SHARED" | "BRIDGE" | "IMPORT";
     scenario_format: string; runner: string;
@@ -67,43 +67,43 @@ export type TestCaseDecision = {
   config_sha256: string; decided_by: number; decided_by_name: string | null; created_at: string; undone_at: string | null;
 };
 export type BatchItemResult = { id: number; status: TestCaseStatus | null; error: string | null; message: string | null };
-/** One picked map and the values ticked for it. The ego is required; any other empty list leaves that category to the
- * Agent. `catalog_snapshot_id` is the CARLA data the choices were listed from (null on older sessions). */
+/** Một bản đồ đã chọn và các giá trị được tick cho nó. Bắt buộc có ego; danh sách nào khác để trống thì Agent tự chọn
+ * nhóm đó. `catalog_snapshot_id` là dữ liệu CARLA dùng để liệt kê các lựa chọn (null ở các phiên cũ). */
 export type BuilderMapOptions = {
   map_code: string; catalog_snapshot_id?: number | null; ego_vehicle_codes: string[]; adversary_types: string[]; environment_codes: string[]; danger_levels: DangerLevel[];
 };
-/** `ego_vehicle_code` is the one ego of the session (picked above the maps); the Backend copies it onto every map. */
+/** `ego_vehicle_code` là ego duy nhất của phiên (chọn phía trên các bản đồ); Backend chép nó sang mọi bản đồ. */
 export type BuilderSessionCreate = {
   title: string | null; description: string; catalog_source: "DEFAULT" | "PROJECT"; ego_vehicle_code: string; maps: BuilderMapOptions[]; tag_names: string[];
-  /** Difficulty levels the cases spread over (Backend default ["HIGH"]); the count is the Agent's pairwise table. */
+  /** Các mức độ khó mà các case trải ra (Backend mặc định ["HIGH"]); số lượng case do bảng pairwise của Agent quyết định. */
   difficulty_levels: DangerLevel[];
 };
 export type BuilderSessionStatus = "GENERATING" | "COMPLETED" | "PARTIAL" | "FAILED";
 export type BuilderSession = {
   id: number; title: string; title_source: "USER" | "AUTO"; prompt: string; catalog_source: string; maps: BuilderMapOptions[];
-  /** Maps the cases were generated on, frozen when generation ends (empty while GENERATING). */
+  /** Các bản đồ đã dùng để sinh case, cố định khi sinh xong (rỗng khi đang GENERATING). */
   generated_maps: { map_code: string; count: number }[];
   tag_names: string[]; target_count: number; status: BuilderSessionStatus; succeeded_count: number; failed_count: number; pending_count: number;
   created_by: number; created_by_name: string | null; created_at: string; updated_at: string; finished_at: string | null;
 };
-/** One Scenario Forge Bridge linked to the project; `connection_uid` is shared by the Bridge, Backend and Frontend. */
+/** Một Scenario Forge Bridge đã liên kết với project; Bridge, Backend và Frontend dùng chung `connection_uid`. */
 export type BridgeConnection = {
   connection_uid: string; bridge_uid: string; name: string; hostname: string; os: string; bridge_version: string; online: boolean;
   carla_host: string | null; carla_port: number | null; carla_reachable: boolean | null; last_seen_at: string | null;
   paired_at: string; paired_by: number; paired_by_name: string | null;
-  /** Maps this Bridge synced into the project (WORKER catalog snapshots). */
+  /** Các bản đồ Bridge này đã đồng bộ vào project (catalog snapshot loại WORKER). */
   synced_maps: string[]; last_synced_at: string | null; sync: BridgeSyncState | null;
 };
-/** Catalog sync in flight (or the last one finished): which map the Bridge is reading and what was stored. */
+/** Lần đồng bộ catalog đang chạy (hoặc lần gần nhất đã xong): Bridge đang đọc bản đồ nào và đã lưu những gì. */
 export type BridgeSyncState = {
   request_id: string | null; finished: boolean; status: "requested" | "loading" | "uploaded" | "failed" | "done" | null;
   index: number | null; total: number | null; map_name: string | null;
   synced: string[]; failed: { map_name: string | null; error: string }[]; started_at?: string; finished_at?: string;
 };
-/** Test cases the project's CARLA server may not run: generated on maps / CARLA versions of the data they came from. */
+/** Các test case mà CARLA server của project có thể không chạy được: chúng được sinh trên bản đồ / phiên bản CARLA của dữ liệu gốc. */
 export type ServerImpact = {
   test_case_count: number;
-  /** `on_server` = the connected server synced that map (null while no server data is known). */
+  /** `on_server` = server đang kết nối đã đồng bộ bản đồ đó (null khi chưa biết dữ liệu của server). */
   maps: { map_code: string; count: number; carla_versions: string[]; on_server: boolean | null }[];
   connection_uid: string | null; server_maps: string[]; server_carla_versions: string[];
 };
@@ -118,27 +118,27 @@ export type BridgeEvent =
   | { type: "runtime.changed"; mode: RuntimeMode; cancelled_runs: number[] }
   | { type: "shared.status"; online: boolean; carla_reachable: boolean | null; queue_length: number }
   | { type: "run.updated"; run_id: number };
-/** Where the project's simulator runs go: the system's shared CARLA machine, or the user's own CARLA via a paired Bridge. */
+/** Nơi chạy các simulator run của project: máy CARLA dùng chung của hệ thống, hoặc CARLA riêng của người dùng qua Bridge đã ghép nối. */
 export type RuntimeMode = "SHARED" | "OWN";
 export type SharedRuntimeMap = { snapshot_id: number; map_name: string; carla_version: string; synced_at: string };
 export type SharedRuntimeStatus = {
-  /** A shared Bridge is registered on the server. */
+  /** Đã có Bridge dùng chung đăng ký trên server. */
   available: boolean; online: boolean; carla_reachable: boolean | null; name: string;
   maps: SharedRuntimeMap[];
-  /** Unfinished SHARED runs of every project (one runs at a time, FIFO). */
+  /** Các run SHARED chưa xong của mọi project (mỗi lúc chạy một run, theo FIFO). */
   queue_length: number; max_cases_per_run: number; runs_per_user_per_hour: number;
 };
-/** `mode` null: the project has not chosen yet (lists then behave like OWN). */
+/** `mode` null: project chưa chọn (khi đó các danh sách hoạt động như OWN). */
 export type ProjectRuntime = { mode: RuntimeMode | null; shared: SharedRuntimeStatus; cancelled_runs?: number[] };
 export type RuntimeSwitchPreview = { mode: RuntimeMode; cancel_runs: number; cancel_jobs: number; revoke_connection: boolean };
-/** Lane centre lines of a catalog snapshot, in CARLA coordinates (x forward, y to the right / down on a top view). */
+/** Đường tim làn của một catalog snapshot, theo toạ độ CARLA (x hướng tới trước, y sang phải / xuống dưới khi nhìn từ trên). */
 export type SnapshotLanes = {
   snapshot_id: number; map_name: string;
   bounds: { min_x: number; min_y: number; max_x: number; max_y: number };
   lanes: { road_id: number; lane_id: number; junction: boolean; width: number; points: [number, number][] }[];
 };
 export type TraceActor = { role: string; type_id: string; kind: "vehicle" | "walker" | string; length: number; width: number };
-/** `a[i]` = [actor_id, x, y, yaw_deg, speed_mps] in CARLA coordinates. */
+/** `a[i]` = [actor_id, x, y, yaw_deg, speed_mps] theo toạ độ CARLA. */
 export type TraceFrame = { t: number; a: [number, number, number, number, number][] };
 export type TraceEvent = { t: number; type: "collision" | string; actor: number; other: number | null; x: number; y: number };
 export type RunTrace = {
@@ -149,11 +149,11 @@ export type RunTrace = {
 export type BuilderSessionFacets = { creators: { id: number; name: string }[]; map_codes: string[] };
 export type BuilderError = { variant_no: number; map_code: string; code: string; message: string };
 export type BuilderSessionDetail = BuilderSession & { errors: BuilderError[]; test_cases: TestCase[] };
-/** semantic = cosine similarity (null: not embedded yet or keyword mode); keyword = share of prompt words found. */
+/** semantic = độ tương đồng cosine (null: chưa embed hoặc đang ở chế độ keyword); keyword = tỉ lệ từ trong prompt được tìm thấy. */
 export type CaseMatch = { case_id: number; score: number; semantic: number | null; keyword: number };
 export type TestCasePage = {
   items: TestCase[]; page: number; page_size: number; total: number;
-  /** Natural-language search only: "hybrid" (pgvector + keywords) or "keyword" (embeddings off). */
+  /** Chỉ có khi tìm bằng ngôn ngữ tự nhiên: "hybrid" (pgvector + từ khoá) hoặc "keyword" (tắt embedding). */
   retrieval_mode?: "hybrid" | "keyword" | null; matches?: CaseMatch[];
 };
 export type LibraryFacets = { map_codes: string[]; adversary_types: string[]; environment_codes: string[]; tags: string[] };
@@ -174,33 +174,33 @@ export type RagSearchResponse = { prompt: string; interpreted_filters: RagSearch
 export type WorkSummary = { scope: "all" | "mine"; pending_review: number; rejected: number; approved_not_in_suite: number; in_suite_without_result: number };
 export type TestSuiteItem = { test_case_id: number; position: number; added_by: number; added_at: string };
 export type TestSuite = { id: number; name: string; description: string | null; created_by: number; created_at: string; updated_at: string; items: TestSuiteItem[] };
-/** Simulator Runner run executed by the project's Bridge (run.assign → results over the Bridge socket). */
+/** Run của Simulator Runner do Bridge của project thực thi (run.assign → kết quả gửi về qua socket của Bridge). */
 export type SimulatorRunStatus = "QUEUED" | "RUNNING" | "COMPLETED" | "FAILED" | "CANCELLED";
 export type SimulatorRunJob = {
   test_case_id: number; case_key: string; title: string; map_code: string; adversary_type: string; environment_code: string;
   danger_level: DangerLevel; revision: number | null; status: RunStatus; verdict: RunVerdict | null; collision: boolean | null;
   min_ttc_seconds: number | null; duration_ms: number | null; exit_code: number | null; metrics: Record<string, unknown>;
   error_code: string | null; error_message: string | null; started_at: string | null; finished_at: string | null;
-  /** The Bridge uploaded a trace.v1 recording of this case (GET …/cases/{id}/trace). */
+  /** Bridge đã tải lên bản ghi trace.v1 của case này (GET …/cases/{id}/trace). */
   has_trace?: boolean;
-  /** Coverage factors of the case (behaviour, weather_preset, lighting, speed_band) when the planner set them. */
+  /** Các yếu tố coverage của case (behaviour, weather_preset, lighting, speed_band) khi planner có đặt. */
   factors?: Record<string, string>;
 };
 export type SimulatorRun = {
   id: number; status: SimulatorRunStatus; created_at: string; started_at: string | null; finished_at: string | null;
   dispatched_at: string | null; accepted_at: string | null; requested_by: number; requested_by_name: string | null;
-  /** SHARED runs: connection_uid is null and the name is the shared machine's. */
+  /** Run SHARED: connection_uid là null và name là tên của máy dùng chung. */
   bridge: { connection_uid: string | null; name: string; online: boolean } | null;
-  /** Null on runs made before runtime modes existed (= OWN). */
+  /** Null với các run tạo trước khi có chế độ runtime (= OWN). */
   target?: RuntimeMode | null;
-  /** SHARED only: place in the shared machine's queue (1 = running / next); null when finished or OWN. */
+  /** Chỉ cho SHARED: vị trí trong hàng đợi của máy dùng chung (1 = đang chạy / chạy tiếp theo); null khi đã xong hoặc là OWN. */
   queue_position?: number | null;
-  /** ADS that drove the ego; null for runs made before the choice existed (no-brain ego). */
+  /** ADS đã lái ego; null với các run tạo trước khi có lựa chọn này (ego không có ADS). */
   ads: string | null;
   total: number; done: number; passed: number; failed: number; invalid?: number; errors: number; test_case_ids: number[];
 };
-/** ADS the Test Suite screen offers to drive the ego of a Simulator run. */
-export type AdsOption = { id: string; name: string; description: string; /** Offered on the shared default machine too. */ shared?: boolean };
+/** Các ADS mà màn hình Test Suite cho chọn để lái ego của một Simulator run. */
+export type AdsOption = { id: string; name: string; description: string; /** Cũng có trên máy mặc định dùng chung. */ shared?: boolean };
 export type SimulatorRunDetail = SimulatorRun & { jobs: SimulatorRunJob[]; skipped: { id: number; reason: string }[] };
 export type CaseRunEntry = { run_id: number; created_at: string; requested_by_name: string | null; job: SimulatorRunJob };
 export type SuiteRun = { id: number; suite_id: number; status: "QUEUED" | "RUNNING" | "COMPLETED" | "FAILED" | "CANCELLED"; total_jobs: number; completed_jobs: number; created_at: string; started_at: string | null; finished_at: string | null };
@@ -218,7 +218,7 @@ export type MetadataOptions = { snapshots: CatalogSnapshot[]; maps: MapOption[];
 export type GenerationCreate = {
   prompt: string; catalog_source: "DEFAULT" | "PROJECT"; catalog_snapshot_id?: number | null; map_name?: string | null; auto_repair?: boolean; seed?: number | null;
   spec?: ScenarioSpec | null; constraints?: Record<string, unknown> | null;
-  // The map is required; ego / adversary / environment are optional and chosen by the Agent when left out.
+  // Bắt buộc có bản đồ; ego / adversary / environment là tuỳ chọn, bỏ trống thì Agent tự chọn.
   metadata?: { map_code: string; ego_vehicle_code?: string | null; adversary_type?: string | null; environment_code?: string | null } | null;
 };
 export type NumberRange = { min: number; max: number };
@@ -271,7 +271,7 @@ export type GenerationReport = {
   review: { saved: number; statuses: Record<string, number>; approval_rate: number | null };
   danger: { levels: Record<string, number>; expected_verdicts: Record<string, number>; mean_threat: number | null; median_threat: number | null };
   coverage: CoverageReport;
-  /** Saved cases by ISO 34504 tag (group -> key -> value -> count). */
+  /** Số case đã lưu theo tag ISO 34504 (group -> key -> value -> count). */
   standards?: {
     cases_with_spec: number; tags_iso34504: Record<string, Record<string, Record<string, number>>>;
   };
@@ -295,27 +295,27 @@ export type ScenarioGeneration = {
 };
 export type AuditLog = { id: number; actor_user_id: number | null; actor_name: string | null; actor_email: string | null; entity_label: string | null; action: string; entity_type: string; entity_id: number | null; entity_version_id: number | null; request_id: string | null; before_data: Record<string, unknown> | null; after_data: Record<string, unknown> | null; created_at: string };
 
-/** Cài đặt AI of the signed-in user (docs/03-backend.md). The API key itself is never sent back. */
+/** Cài đặt AI của người dùng đang đăng nhập (docs/03-backend.md). Bản thân API key không bao giờ được gửi lại. */
 export type LlmSettings = {
-  /** The system supplies an OpenAI key (SYSTEM_LLM_ENABLED). */
+  /** Hệ thống cung cấp OpenAI key (SYSTEM_LLM_ENABLED). */
   system_key: boolean;
-  /** `!system_key`: generation needs the user's own key. */
+  /** `!system_key`: muốn sinh kịch bản thì cần key riêng của người dùng. */
   required: boolean;
   configured: boolean;
   key_hint: string | null; model: string | null; validated_at: string | null;
-  /** Key generation will use: the user's, the system's, or none (generation is blocked). */
+  /** Key sẽ dùng để sinh kịch bản: của người dùng, của hệ thống, hoặc không có (bị chặn sinh). */
   source: "user" | "system" | null;
   effective_model: string | null;
   suggested_models: string[];
-  /** Guests only: generations left on the system key (null for members). */
+  /** Chỉ cho guest: số lần sinh còn lại trên key hệ thống (null với thành viên). */
   guest_quota_left?: number | null;
-  /** PUT only: chat models the saved key can use. */
+  /** Chỉ có ở PUT: các chat model mà key đã lưu dùng được. */
   available_models?: string[];
 };
 export type LlmSettingsSave = { api_key?: string; model: string };
 
 export class ApiError extends Error {
-  /** `code` = the Backend's machine-readable error code (e.g. RATE_LIMITED), when it sent one. */
+  /** `code` = mã lỗi dạng máy đọc của Backend (ví dụ RATE_LIMITED), nếu Backend có gửi. */
   constructor(message: string, public readonly status: number, public readonly code: string | null = null) { super(message); }
 }
 
@@ -325,14 +325,14 @@ async function parseError(response: Response): Promise<ApiError> {
   return new ApiError(payload?.error?.message ?? detail ?? "Không thể kết nối tới Backend.", response.status, payload?.error?.code ?? null);
 }
 
-// Backend resources that belong to one project are served under /projects/{project_id}/….
+// Các tài nguyên Backend thuộc về một project được phục vụ dưới /projects/{project_id}/….
 const PROJECT_SCOPED = [
   "/test-cases", "/test-case-decisions", "/rag-search", "/test-suites", "/suite-runs", "/run-jobs", "/run-results",
   "/artifacts", "/audit-logs", "/dashboard", "/carla-catalog", "/scenario-generations", "/odd-profile", "/reports", "/builder-sessions",
   "/bridges", "/simulator-runs",
 ];
 
-/** Project of the page (/projects/{id}/… in the address bar), else the project selected in the access token. */
+/** Project của trang (/projects/{id}/… trên thanh địa chỉ), nếu không có thì lấy project đã chọn trong access token. */
 function currentProjectId(token?: string): string | null {
   if (typeof window !== "undefined") {
     const match = /^\/projects\/(\d+)(?=\/|$)/.exec(window.location.pathname);
@@ -362,7 +362,7 @@ async function request<T>(path: string, options: RequestInit = {}, token?: strin
   return response.json() as Promise<T>;
 }
 
-/** Live Bridge events of a project (browsers cannot send headers on WebSockets, so the token goes in the query). */
+/** Sự kiện Bridge trực tiếp của một project (trình duyệt không gửi được header qua WebSocket, nên token đặt trong query). */
 export function bridgeEventsUrl(token: string, projectId: number | string) {
   const base = API_BASE.startsWith("http") ? API_BASE : `${window.location.origin}${API_BASE}`;
   return `${base.replace(/^http/, "ws")}/projects/${projectId}/bridges/events?token=${encodeURIComponent(token)}`;
@@ -378,11 +378,11 @@ type Id = number | string;
 
 export const api = {
   login: (email: string, password: string) => request<Session>("/auth/login", { method: "POST", body: JSON.stringify({ email, password }) }),
-  /** Step 1 of sign-up: mails a verification code (calling again resends it). */
+  /** Bước 1 của đăng ký: gửi mã xác minh qua email (gọi lại sẽ gửi lại mã). */
   register: (email: string, password: string, displayName: string) => request<CodeSent>("/auth/register", { method: "POST", body: JSON.stringify({ email, password, display_name: displayName }) }),
-  /** With a guest's token, the guest becomes this account and keeps its sandbox project. */
+  /** Khi có token của guest, guest trở thành tài khoản này và giữ lại project sandbox. */
   verifyRegistration: (email: string, code: string, guestToken?: string) => request<Session>("/auth/register/verify", { method: "POST", body: JSON.stringify({ email, code }) }, guestToken),
-  /** "Dùng thử": a guest account with its own sandbox project. */
+  /** "Dùng thử": tài khoản guest có project sandbox riêng. */
   guestLogin: () => request<Session>("/auth/guest", { method: "POST" }),
   forgotPassword: (email: string) => request<CodeSent>("/auth/password/forgot", { method: "POST", body: JSON.stringify({ email }) }),
   resetPassword: (email: string, code: string, newPassword: string) => request<void>("/auth/password/reset", { method: "POST", body: JSON.stringify({ email, code, new_password: newPassword }) }),
@@ -395,9 +395,9 @@ export const api = {
   selectProject: (token: string, projectId: number, refreshToken?: string) => request<Session>("/auth/select-project", { method: "POST", body: JSON.stringify({ project_id: projectId, refresh_token: refreshToken }) }, token),
   logout: (refreshToken: string) => request<void>("/auth/logout", { method: "POST", body: JSON.stringify({ refresh_token: refreshToken }) }),
 
-  /** Account-level (not project-scoped): the user's own OpenAI key and model. */
+  /** Cấp tài khoản (không theo project): OpenAI key và model riêng của người dùng. */
   getLlmSettings: (token: string) => request<LlmSettings>("/me/llm", {}, token),
-  /** Validates the key against OpenAI; an omitted `api_key` keeps the saved one and only changes the model. */
+  /** Kiểm tra key với OpenAI; bỏ trống `api_key` thì giữ key đã lưu và chỉ đổi model. */
   saveLlmSettings: (token: string, body: LlmSettingsSave) => request<LlmSettings>("/me/llm", { method: "PUT", body: JSON.stringify(body) }, token),
   deleteLlmSettings: (token: string) => request<LlmSettings>("/me/llm", { method: "DELETE" }, token),
   listLlmModels: (token: string) => request<{ models: string[] }>("/me/llm/models", {}, token),
@@ -414,7 +414,7 @@ export const api = {
   updateProjectUserResponsibilities: (token: string, projectId: Id, userId: Id, responsibilities: Responsibility[]) => request<ProjectUser>(`/projects/${projectId}/users/${userId}/responsibilities`, { method: "PUT", body: JSON.stringify({ responsibilities }) }, token),
   removeProjectUser: (token: string, projectId: Id, userId: Id) => request<void>(`/projects/${projectId}/users/${userId}`, { method: "DELETE" }, token),
   getRuntime: (token: string, projectId: Id) => request<ProjectRuntime>(`/projects/${projectId}/runtime`, {}, token),
-  /** What switching to `mode` would cancel / disconnect, for the confirmation. */
+  /** Những gì sẽ bị huỷ / ngắt kết nối khi chuyển sang `mode`, để hiện xác nhận. */
   previewRuntimeSwitch: (token: string, projectId: Id, mode: RuntimeMode) => request<RuntimeSwitchPreview>(`/projects/${projectId}/runtime/switch-preview?mode=${mode}`, {}, token),
   setRuntime: (token: string, projectId: Id, mode: RuntimeMode) => request<ProjectRuntime>(`/projects/${projectId}/runtime`, { method: "PUT", body: JSON.stringify({ mode }) }, token),
 
@@ -436,13 +436,13 @@ export const api = {
   discardCase: (token: string, id: Id) => request<TestCase>(`/test-cases/${id}/discard`, { method: "POST" }, token),
   discardCases: (token: string, ids: number[]) => request<{ results: BatchItemResult[] }>("/test-cases/batch/discard", { method: "POST", body: JSON.stringify({ ids }) }, token),
   restoreCase: (token: string, id: Id) => request<TestCase>(`/test-cases/${id}/restore`, { method: "POST" }, token),
-  /** Putting cases into a simulator run locks them for good; cases no longer APPROVED come back in `skipped`. */
-  /** SHARED projects: the Backend ignores `connection_uid` and always uses ADS `simple`. */
+  /** Đưa case vào simulator run sẽ khoá chúng vĩnh viễn; case không còn APPROVED được trả về trong `skipped`. */
+  /** Project SHARED: Backend bỏ qua `connection_uid` và luôn dùng ADS `simple`. */
   createSimulatorRun: (token: string, testCaseIds: number[], options: { connection_uid?: string | null; ads?: string | null } = {}) =>
     request<SimulatorRunDetail>("/simulator-runs", { method: "POST", body: JSON.stringify({ test_case_ids: testCaseIds, ...(options.connection_uid ? { connection_uid: options.connection_uid } : {}), ...(options.ads ? { ads: options.ads } : {}) }) }, token),
-  /** trace.v1 recorded by the Bridge while the case ran (404 until uploaded). */
+  /** trace.v1 do Bridge ghi khi case chạy (404 cho tới khi được tải lên). */
   getRunTrace: (token: string, runId: Id, caseId: Id) => request<RunTrace>(`/simulator-runs/${runId}/cases/${caseId}/trace`, {}, token),
-  /** No-brain CARLA run recorded when the case was generated (its preview); 404 when there is none. */
+  /** Lần chạy CARLA không có ADS được ghi khi sinh case (bản xem trước); 404 khi không có. */
   getValidationTrace: (token: string, caseId: Id) => request<RunTrace>(`/test-cases/${caseId}/validation-trace`, {}, token),
   listAds: (token: string) => request<AdsOption[]>("/simulator-runs/ads", {}, token),
   listSimulatorRuns: (token: string, limit?: number) => request<SimulatorRun[]>(`/simulator-runs${limit ? `?limit=${limit}` : ""}`, {}, token),

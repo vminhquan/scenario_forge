@@ -1,6 +1,6 @@
-"""Natural-language search over the scenario library: vector similarity (pgvector) blended with keyword overlap.
+"""Tìm kiếm bằng ngôn ngữ tự nhiên trên thư viện kịch bản: độ tương đồng vector (pgvector) kết hợp độ trùng từ khóa.
 
-Filters stay plain SQL conditions chosen by the caller; this module only ranks the rows they leave.
+Bộ lọc vẫn là điều kiện SQL thuần do bên gọi chọn; module này chỉ xếp hạng các dòng còn lại.
 """
 from __future__ import annotations
 
@@ -15,12 +15,12 @@ from app.shared.domain.text import normalize
 from app.shared.infrastructure.models import EmbeddingStatus, TestCase, TestCaseSearchDocument
 
 SEMANTIC_WEIGHT = 0.75
-# A case shows when most prompt words appear in it OR its meaning is very close; the vector then orders the hits.
-# Measured on the VPS library (text-embedding-3-small, 768 dims): short prompts overlap (unrelated "người đi bộ
-# ban đêm" 0.42, related "xe máy" 0.38), so similarity alone only admits close paraphrases. Retune as the library
-# grows more varied.
+# Một case được hiển thị khi phần lớn từ trong prompt có trong case HOẶC nghĩa rất gần; sau đó vector sắp thứ tự kết quả.
+# Đo trên thư viện ở VPS (text-embedding-3-small, 768 chiều): prompt ngắn có điểm chồng lấn (không liên quan "người đi bộ
+# ban đêm" 0.42, liên quan "xe máy" 0.38), nên chỉ dùng độ tương đồng thì chỉ nhận các câu diễn đạt lại rất sát.
+# Cần chỉnh lại khi thư viện đa dạng hơn.
 MIN_SIMILARITY = 0.46
-# Not any single word: without diacritics "to" (big) equals "tô" in "ô tô", and "tc" is in every case key.
+# Không phải chỉ một từ bất kỳ: bỏ dấu thì "to" (lớn) trùng "tô" trong "ô tô", và "tc" có trong mọi case key.
 MIN_KEYWORD = 0.6
 
 
@@ -33,14 +33,14 @@ class LibraryMatch:
 
 
 def keyword_score(prompt_words: set[str], text: str) -> float:
-    """Share of the prompt's words found in the case, ignoring case and Vietnamese diacritics."""
+    """Tỉ lệ từ của prompt có trong case, không phân biệt hoa thường và dấu tiếng Việt."""
     if not prompt_words:
         return 0.0
     return len(prompt_words & set(normalize(text).split())) / len(prompt_words)
 
 
 async def rank_library(session: AsyncSession, conditions: list[Any], prompt: str) -> tuple[list[LibraryMatch], str]:
-    """Matches for `prompt` among the cases `conditions` select, best first, and the retrieval mode used."""
+    """Các kết quả khớp `prompt` trong số case mà `conditions` chọn, tốt nhất trước, kèm chế độ truy xuất đã dùng."""
     vector = await embed_query(prompt)
     document = TestCaseSearchDocument
     columns = [TestCase.id, TestCase.title, TestCase.case_key, document.search_text, document.embedding_status]
@@ -61,7 +61,7 @@ async def rank_library(session: AsyncSession, conditions: list[Any], prompt: str
         )
         if keyword < MIN_KEYWORD and (similarity is None or similarity < MIN_SIMILARITY):
             continue
-        # A case not embedded yet (just approved) still ranks by its keywords.
+        # Case chưa được embed (vừa duyệt) vẫn được xếp hạng theo từ khóa.
         score = SEMANTIC_WEIGHT * similarity + (1 - SEMANTIC_WEIGHT) * keyword if similarity is not None else keyword
         matches.append(LibraryMatch(row.id, round(score, 4), similarity, round(keyword, 4)))
     matches.sort(key=lambda item: item.score, reverse=True)

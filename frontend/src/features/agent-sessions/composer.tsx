@@ -21,11 +21,9 @@ function parseTags(text: string) {
   return text.split(",").map((tag) => tag.trim()).filter(Boolean);
 }
 
-/** ChatGPT-style composer of a new session: one required ego, required maps, one description box, per-map options in a
- * collapsible panel. */
 const LEVELS: DangerLevel[] = ["LOW", "MEDIUM", "HIGH", "CRITICAL"];
 
-/** How many cases there are is the Agent's: the pairwise table of what the description leaves open. */
+/** Số case do Agent quyết định: theo bảng pairwise của những gì mô tả bỏ ngỏ. */
 function SpreadNote({ maps }: { maps: string[] }) {
   return (
     <p className="field-help chat-spread">
@@ -36,19 +34,21 @@ function SpreadNote({ maps }: { maps: string[] }) {
   );
 }
 
+/** Khung soạn phiên mới kiểu ChatGPT: một ego bắt buộc, các bản đồ bắt buộc, một ô mô tả, tuỳ chọn theo từng bản đồ
+ * trong một panel thu gọn được. */
 export function SessionInputForm({ busy, keyRequired = false, onSubmit }: {
   busy: boolean;
-  /** The Backend answered LLM_KEY_REQUIRED: block like a missing key until the user saves one. */
+  /** Backend trả về LLM_KEY_REQUIRED: chặn như khi thiếu key cho tới khi người dùng lưu key. */
   keyRequired?: boolean;
   onSubmit: (body: BuilderSessionCreate) => void;
 }) {
   const { session } = useSession();
-  // No system key and no own key: generation would fail, so block sending and point to Cài đặt AI.
+  // Không có key hệ thống lẫn key riêng thì sinh kịch bản sẽ lỗi, nên chặn gửi và chỉ tới Cài đặt AI.
   const llm = useLlmSettings();
   const llmBlocked = llm.keyMissing || (keyRequired && !llm.settings?.configured);
   const token = session?.access_token;
-  // The runtime mode decides the CARLA data: SHARED = the default machine's DEFAULT snapshots, otherwise the project's
-  // own (synced by its Bridge, or imported). The Backend filters the snapshot lists by mode as well.
+  // Chế độ runtime quyết định dữ liệu CARLA: SHARED = các snapshot DEFAULT của máy mặc định, ngược lại là dữ liệu riêng
+  // của project (do Bridge đồng bộ, hoặc import). Backend cũng lọc danh sách snapshot theo chế độ.
   const runtime = useRuntime(session?.active_project?.id);
   const wanted = runtime.loaded ? catalogSourceFor(runtime.mode) : runtime.error ? "PROJECT" : null;
   const [source, setSource] = useState<"PROJECT" | "DEFAULT" | null>(null);
@@ -60,20 +60,20 @@ export function SessionInputForm({ busy, keyRequired = false, onSubmit }: {
     (async () => {
       const items = await api.listCatalogSnapshots(token, wanted).catch(() => []);
       if (!active) return;
-      // Newest first: keep one snapshot per map (the one generation resolves to), so dropdowns show that data only.
+      // Mới nhất trước: mỗi bản đồ giữ một snapshot (snapshot mà bước sinh sẽ dùng), để dropdown chỉ hiện dữ liệu đó.
       const byMap: Record<string, number[]> = {};
       items.forEach((item) => { if (!byMap[item.map_name]) byMap[item.map_name] = [item.id]; });
       setSource(wanted);
       setSnapshotsByMap(byMap);
     })();
-    api.getMetadataOptions(token).then((result) => { if (active) setMetadata(result); }).catch(() => { /* lists stay empty: Agent chooses */ });
+    api.getMetadataOptions(token).then((result) => { if (active) setMetadata(result); }).catch(() => { /* danh sách để trống: Agent tự chọn */ });
     return () => { active = false; };
   }, [token, wanted]);
   const available = useMemo(() => (snapshotsByMap ? Object.keys(snapshotsByMap).sort() : null), [snapshotsByMap]);
   const choices = useMemo(() => Object.fromEntries((available ?? []).map((map) => [map, choicesFor(metadata, snapshotsByMap?.[map] ?? [])])), [available, metadata, snapshotsByMap]);
   const egoChoices = useMemo(() => egoChoicesFor(available, choices), [available, choices]);
 
-  // The one ego of every test case in the session (the Agent never picks it).
+  // Ego duy nhất của mọi test case trong phiên (Agent không bao giờ tự chọn).
   const [ego, setEgo] = useState("");
   const [egoNote, setEgoNote] = useState("");
   const [maps, setMaps] = useState<string[]>([]);
@@ -82,13 +82,13 @@ export function SessionInputForm({ busy, keyRequired = false, onSubmit }: {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [tagsText, setTagsText] = useState("");
-  // Difficulty levels the cases spread over (t_avail); at least one, "Rất khó" by default.
+  // Các mức độ khó mà các case trải ra (t_avail); ít nhất một mức, mặc định "Rất khó".
   const [levels, setLevels] = useState<DangerLevel[]>(["HIGH"]);
   function toggleLevel(level: DangerLevel) {
     const next = LEVELS.filter((item) => item === level ? !levels.includes(item) : levels.includes(item));
     if (next.length) setLevels(next);
   }
-  // Two panels under the composer: general options, and per-map options.
+  // Hai panel dưới khung soạn: tuỳ chọn chung và tuỳ chọn theo bản đồ.
   const [panel, setPanel] = useState<"" | "options" | "maps">("");
   const togglePanel = (next: "options" | "maps") => setPanel(panel === next ? "" : next);
   const [error, setError] = useState("");
@@ -97,14 +97,14 @@ export function SessionInputForm({ busy, keyRequired = false, onSubmit }: {
   const current = maps.includes(activeMap) ? activeMap : maps[0] ?? "";
   const egoLabel = egoChoices?.find((item) => item.value === ego)?.label ?? ego;
   const hasEgo = (map: string, code = ego) => !code || (choices[map]?.egos ?? []).some((item) => item.value === code);
-  // Maps and an ego are required: the Agent only places the scenario on the picked maps, with the picked ego. A missing
-  // ego stays sendable so submit() can say so.
+  // Bắt buộc có bản đồ và ego: Agent chỉ đặt kịch bản trên các bản đồ đã chọn, với ego đã chọn. Thiếu ego vẫn cho gửi
+  // để submit() báo lỗi.
   const canSend = !busy && !llmBlocked && description.trim().length >= 3 && maps.length > 0;
 
   function changeEgo(next: string) {
     setEgo(next);
     setError("");
-    // A picked map whose CARLA data lacks the new ego cannot host it: drop it and say so.
+    // Bản đồ đã chọn mà dữ liệu CARLA không có ego mới thì không dùng được: bỏ bản đồ đó và báo cho người dùng.
     const dropped = maps.filter((map) => !hasEgo(map, next));
     if (dropped.length) setMaps(maps.filter((map) => hasEgo(map, next)));
     setEgoNote(dropped.length ? `Đã bỏ bản đồ ${dropped.join(", ")}: dữ liệu CARLA của bản đồ đó không có xe này.` : "");
@@ -125,15 +125,15 @@ export function SessionInputForm({ busy, keyRequired = false, onSubmit }: {
   function changeMapOptions(map: string, next: MapOptions) {
     setMapOptions((previous) => ({ ...previous, [map]: next }));
   }
-  // Copy one map's settings to the others, keeping only values that exist in each target map's CARLA data.
+  // Chép thiết lập của một bản đồ sang các bản đồ khác, chỉ giữ giá trị có trong dữ liệu CARLA của từng bản đồ đích.
   function applyToAll(from: string) {
     const source = optionsOf(from);
     const others = maps.filter((map) => map !== from);
+    const keep = (values: string[], list: { value: string }[] | undefined) => values.filter((value) => list?.some((item) => item.value === value));
     setMapOptions((previous) => {
       const next = { ...previous };
       others.forEach((map) => {
         const target = choices[map];
-        const keep = (values: string[], list: { value: string }[] | undefined) => values.filter((value) => list?.some((item) => item.value === value));
         next[map] = {
           ego_vehicle_codes: [],
           adversary_types: keep(source.adversary_types, target?.adversaries),
@@ -148,7 +148,7 @@ export function SessionInputForm({ busy, keyRequired = false, onSubmit }: {
   function changeDescription(next: string) {
     setDescription(next);
     setError("");
-    // Grow with the text up to the CSS max-height, like a chat composer.
+    // Ô nhập cao dần theo nội dung tới max-height trong CSS, như khung chat.
     const box = textRef.current;
     if (box) { box.style.height = "auto"; box.style.height = `${box.scrollHeight}px`; }
   }
@@ -159,20 +159,20 @@ export function SessionInputForm({ busy, keyRequired = false, onSubmit }: {
     if (!ego) { setError("Chọn một xe ego để tạo test case."); return; }
     if (maps.length === 0) { setError("Chọn ít nhất một bản đồ để tạo test case."); return; }
     if (text.length < 3) { setError("Mô tả tình huống cần ít nhất 3 ký tự."); textRef.current?.focus(); return; }
-    // An empty title is summarised by the Backend (Agent), like a chat app names a new conversation.
+    // Tiêu đề trống thì Backend (Agent) tự tóm tắt, giống ứng dụng chat đặt tên cho cuộc trò chuyện mới.
     onSubmit({
       title: title.trim() || null,
       description: text,
       catalog_source: source ?? catalogSourceFor(runtime.mode),
       ego_vehicle_code: ego,
-      // Pin the snapshot the choices came from, so generation uses the same CARLA data the user picked from.
+      // Ghim snapshot nguồn của các lựa chọn, để bước sinh dùng đúng dữ liệu CARLA mà người dùng đã chọn.
       maps: maps.map((map) => ({ map_code: map, catalog_snapshot_id: snapshotsByMap?.[map]?.[0] ?? null, ...optionsOf(map), ego_vehicle_codes: [ego] })),
       tag_names: parseTags(tagsText),
       difficulty_levels: levels,
     });
   }
   function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
-    // Enter sends, Shift+Enter breaks the line; ignore Enter while a Vietnamese IME is composing.
+    // Enter để gửi, Shift+Enter để xuống dòng; bỏ qua Enter khi bộ gõ tiếng Việt đang soạn chữ.
     if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
       event.preventDefault();
       if (canSend) submit();
@@ -300,8 +300,9 @@ function ReadOnlyField({ label, value, full = false, multiline = false }: { labe
   );
 }
 
-/** The same inputs as the create form, read-only: what this session sent to the Agent. */
+/** Các ô nhập giống form tạo mới nhưng chỉ đọc: những gì phiên này đã gửi cho Agent. */
 export function SessionInputView({ input }: { input: BuilderSession }) {
+  const list = (values: string[]) => values.join(", ") || AUTO;
   return (
     <section className="panel form-panel">
       <div className="panel-header">
@@ -321,17 +322,14 @@ export function SessionInputView({ input }: { input: BuilderSession }) {
             <table className="table map-options-table">
               <thead><tr><th>Bản đồ</th><th>Xe ego</th><th>Tác nhân</th><th>Môi trường</th></tr></thead>
               <tbody>
-                {input.maps.map((options) => {
-                  const list = (values: string[]) => values.join(", ") || AUTO;
-                  return (
-                    <tr key={options.map_code}>
-                      <td>{options.map_code}</td>
-                      <td>{list(options.ego_vehicle_codes)}</td>
-                      <td>{list(options.adversary_types)}</td>
-                      <td>{list(options.environment_codes)}</td>
-                    </tr>
-                  );
-                })}
+                {input.maps.map((options) => (
+                  <tr key={options.map_code}>
+                    <td>{options.map_code}</td>
+                    <td>{list(options.ego_vehicle_codes)}</td>
+                    <td>{list(options.adversary_types)}</td>
+                    <td>{list(options.environment_codes)}</td>
+                  </tr>
+                ))}
               </tbody>
             </table>
           </div>

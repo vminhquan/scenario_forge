@@ -28,7 +28,7 @@ XOSC = """<?xml version="1.0" encoding="utf-8"?>
 </ConditionGroup></StopTrigger></Storyboard></OpenSCENARIO>
 """
 
-# Stand-in for scenario_runner.py v0.9.16: same CLI, writes the same --json report shape.
+# Thay thế scenario_runner.py v0.9.16: cùng CLI, ghi báo cáo --json cùng cấu trúc.
 FAKE_SCENARIO_RUNNER = textwrap.dedent('''
     import argparse, json, os, pathlib, sys, time
     p = argparse.ArgumentParser()
@@ -61,7 +61,7 @@ FAKE_SCENARIO_RUNNER = textwrap.dedent('''
 ''')
 
 
-# The real probe, before the autouse fixture below replaces it.
+# Probe thật, trước khi fixture autouse bên dưới thay thế nó.
 REAL_PROBE_CARLA_RPC = runner.probe_carla_rpc
 
 
@@ -169,21 +169,21 @@ def test_judge_fails_only_a_collision_with_the_critical_actor() -> None:
     assert failed.verdict == "FAIL" and failed.metrics["collision_with"] == "moto1"
     other_car = _judged(1, 4.0, [{**hit, "other": 3}, {**hit, "t": 4.5, "other": 2}])
     assert other_car.verdict == "INVALID" and other_car.metrics["collision_with"] == "car2"
-    # A guard rail is no vehicle the trace knows: only the sensor's type_id names it.
+    # Lan can không phải xe mà trace biết: chỉ type_id của sensor gọi tên nó.
     rail = _judged(1, 4.0, [{**hit, "other": 99, "other_type": "static.prop.guardrail"}])
     assert rail.verdict == "INVALID" and rail.metrics["collision_with"] == "static.prop.guardrail"
     assert "moto1" in rail.metrics["invalid_reason"]
-    # Hitting moto1 before its incident starts tests nothing about the incident.
+    # Đâm moto1 trước khi sự cố của nó bắt đầu thì không kiểm tra được gì về sự cố.
     early = _judged(1, 2.5, [{**hit, "t": 2.5, "other": 2}])
     assert early.verdict == "INVALID" and "trước khi moto1" in early.metrics["invalid_reason"]
 
 
 def test_judge_passes_a_run_the_incident_happened_in() -> None:
     assert _judged(0, 10.0, []).verdict == "PASS"
-    # Ended (the ego stood still) before moto1 started its cut-in: the case tested nothing.
+    # Kết thúc (ego đứng yên) trước khi moto1 bắt đầu cut-in: case không kiểm tra được gì.
     early = _judged(0, 2.0, [])
     assert early.verdict == "INVALID" and "trước khi moto1" in early.metrics["invalid_reason"]
-    # A collision ScenarioRunner counted but the trace missed keeps the CollisionTest verdict.
+    # Va chạm mà ScenarioRunner đếm được nhưng trace bỏ sót thì giữ verdict của CollisionTest.
     assert _judged(1, 4.0, []).verdict == "FAIL"
 
 
@@ -192,13 +192,13 @@ def test_judge_ignores_road_mesh_and_micro_impulse_and_distinguishes_ads_runs() 
     hit = {"t": 4.4, "type": "collision", "actor": 1, "x": 0, "y": 0}
     road = {"t": 0.0, "type": "collision", "actor": 1, "other": 0, "other_type": "static.road", "x": 0, "y": 0}
     jitter = {**hit, "t": 1.0, "other": 99, "other_type": "static.prop.guardrail", "impulse": 1.2}
-    # Seen live on Town04: suspension touches static.road at spawn, then ego hits critical actor at 4.4 s.
+    # Gặp thực tế trên Town04: hệ thống treo chạm static.road lúc spawn, rồi ego đâm critical actor lúc 4.4 s.
     after_road = _judged(1, 4.4, [road, jitter, {**hit, "other": 999, "other_role": "moto1", "impulse": 450.0}])
     assert after_road.verdict == "FAIL" and after_road.metrics["collision_with"] == "moto1"
-    # Only road/micro-jitter touches: treated as non-collision PASS.
+    # Chỉ có chạm mặt đường/rung nhỏ: coi là PASS không va chạm.
     clean = _judged(1, 10.0, [road, jitter])
     assert clean.verdict == "PASS" and clean.metrics["collision"] is False
-    # ADS run: swerving into a guardrail AFTER incident_start_s is FAIL; hitting it BEFORE incident_start_s is INVALID.
+    # Lần chạy ADS: đánh lái đâm lan can SAU incident_start_s là FAIL; đâm TRƯỚC incident_start_s là INVALID.
     ads_after = _judged(1, 4.5, [{**hit, "t": 3.5, "other": 99, "other_type": "static.prop.guardrail", "impulse": 800.0}],
                         start_s=2.0, ads="simple")
     assert ads_after.verdict == "FAIL" and ads_after.metrics["collision_with"] == "static.prop.guardrail"
@@ -267,7 +267,7 @@ def test_run_case_passes_criteria_and_agents_path(cfg, tmp_path, monkeypatch) ->
     outcome = runner.run_case(cfg, case(), tmp_path / "work")
     assert outcome.verdict == "FAIL" and outcome.metrics["collision_count"] == 1
     assert "PythonAPI" in (tmp_path / "work" / "runner.log").read_text()
-    # CARLA steps synchronously at the configured rate.
+    # CARLA chạy sync mode theo tần số đã cấu hình.
     assert f"sync=True frameRate={cfg.sim_hz}" in (tmp_path / "work" / "runner.log").read_text() and cfg.sim_hz == 100
 
 
@@ -278,7 +278,7 @@ def test_run_case_timeout(cfg, tmp_path, monkeypatch) -> None:
     with pytest.raises(runner.CaseFailed) as exc:
         runner.run_case(cfg, case(timeout_s=1), tmp_path / "work")
     assert exc.value.code == "TIMEOUT"
-    # Before the case, and after stopping it: a killed synchronous ScenarioRunner leaves CARLA frozen.
+    # Trước case, và sau khi dừng nó: ScenarioRunner chạy sync mode bị giết sẽ để CARLA đứng yên.
     assert len(cleanups) == 2
 
 
@@ -344,7 +344,7 @@ def test_reports_are_kept_until_acknowledged() -> None:
 
 
 def test_prepare_xosc_turns_lane_change_zero_toward_the_ego() -> None:
-    # Ego heading +x (h=0); in OpenSCENARIO's right-handed frame y < 0 is the ego's right.
+    # Ego hướng +x (h=0); trong hệ tay phải của OpenSCENARIO, y < 0 là bên phải của ego.
     def scenario(actor_y: float) -> str:
         init = (f'<Init><Actions><Private entityRef="hero"><PrivateAction><TeleportAction><Position><WorldPosition x="0" y="0" z="0" h="0"/>'
                 f'</Position></TeleportAction></PrivateAction></Private><Private entityRef="adversary_0"><PrivateAction><TeleportAction><Position>'
@@ -359,8 +359,8 @@ def test_prepare_xosc_turns_lane_change_zero_toward_the_ego() -> None:
     def value(xosc: str) -> str:
         return ET.fromstring(runner.prepare_xosc(xosc)).find(".//RelativeTargetLane").get("value")
 
-    assert value(scenario(-3.5)) == "1"   # on the ego's right: change left
-    assert value(scenario(3.5)) == "-1"   # on the ego's left: change right
+    assert value(scenario(-3.5)) == "1"   # bên phải ego: đổi sang trái
+    assert value(scenario(3.5)) == "-1"   # bên trái ego: đổi sang phải
 
 
 def test_runner_error_that_does_not_exit_is_reported_quickly(cfg, tmp_path, monkeypatch) -> None:
@@ -385,7 +385,7 @@ def test_prepare_xosc_marks_the_hero_as_scenario_runner_ego() -> None:
     types = {item.get("name"): item.find("Vehicle/Properties/Property[@name='type']").get("value")
              for item in root.findall("Entities/ScenarioObject")}
     assert types == {"Ego": "ego_vehicle", "Motorcycle": "motorcycle"}
-    # A file that already names its ego is left alone.
+    # File đã chỉ rõ ego thì để nguyên.
     assert runner.prepare_xosc(runner.prepare_xosc(xosc)).count('value="ego_vehicle"') == 1
 
 
@@ -407,7 +407,7 @@ def test_prepare_xosc_holds_the_act_open_until_its_stop_time() -> None:
     assert hold.find(".//EntityRef").get("entityRef") == "Ego"
     assert hold.find(".//SimulationTimeCondition").get("value") == "5.6"
     assert hold.find(".//AbsoluteTargetSpeed").get("value") == "10.5"
-    assert runner.prepare_xosc(once).count("HoldUntilEnd") == once.count("HoldUntilEnd")  # added once
+    assert runner.prepare_xosc(once).count("HoldUntilEnd") == once.count("HoldUntilEnd")  # chỉ thêm một lần
 
 
 def validate(cfg: BridgeConfig, message: dict) -> dict:
@@ -424,7 +424,7 @@ def validate_request(**extra) -> dict:
 
 def test_validate_reports_whether_the_no_brain_ego_collided(cfg, monkeypatch) -> None:
     monkeypatch.setenv("FAKE_COLLISIONS", "1")
-    # XOSC without the critical_actor parameter: judged by CollisionTest, nothing named as hit.
+    # XOSC không có tham số critical_actor: chấm theo CollisionTest, không ghi tên vật bị đâm.
     assert validate(cfg, validate_request()) == {"status": "ok", "collision": True, "collision_count": 1, "collision_with": None,
                                                   "invalid_reason": None, "scenario_duration_s": 15.024,
                                                   "wall_time_ms": pytest.approx(0, abs=30_000)}
@@ -439,7 +439,7 @@ def test_validate_sends_the_recorded_trace_for_the_test_case_preview(cfg, monkey
     answer = validate(cfg, validate_request())
     assert answer["collision"] is True
     assert json.loads(gzip.decompress(base64.b64decode(answer["trace_gz_b64"]))) == trace
-    # No trace recorded (or not JSON): the answer simply has no trace.
+    # Không ghi được trace (hoặc không phải JSON): câu trả lời đơn giản là không có trace.
     monkeypatch.setenv("FAKE_TRACE", "not json")
     assert "trace_gz_b64" not in validate(cfg, validate_request())
 
@@ -467,7 +467,7 @@ def test_validate_waits_for_a_test_run_holding_carla(cfg) -> None:
     assert asyncio.run(asyncio.wait_for(main(), 30)) == ["run done", "validated"]
 
 
-# XOSC with an ego and its Init, as agent renders them (the minimal XOSC above has neither).
+# XOSC có ego và Init của nó, như agent render (XOSC tối giản ở trên không có cả hai).
 EGO_XOSC = XOSC.replace("<RoadNetwork>", """<Entities>
   <ScenarioObject name="hero"><Vehicle name="vehicle.audi.a2" vehicleCategory="car"><Properties>
     <Property name="type" value="ego_vehicle"/><Property name="role_name" value="hero"/></Properties></Vehicle></ScenarioObject>
@@ -479,13 +479,13 @@ EGO_XOSC = XOSC.replace("<RoadNetwork>", """<Entities>
 
 
 def ego_controller(xosc: str) -> dict[str, str] | None:
-    """module and arguments of the ControllerAction in the ego's Init, as ScenarioRunner's get_controller reads them."""
+    """module và các tham số của ControllerAction trong Init của ego, theo cách get_controller của ScenarioRunner đọc."""
     root = ET.fromstring(xosc)
     actions = root.findall("Storyboard/Init/Actions/Private[@entityRef='hero']/PrivateAction/ControllerAction")
     if not actions:
         return None
     assert len(actions) == 1
-    # get_controller iterates OverrideControllerValueAction unconditionally and rejects any active override.
+    # get_controller luôn duyệt OverrideControllerValueAction và từ chối mọi override đang active.
     assert all(child.get("active") == "false" for child in actions[0].find("OverrideControllerValueAction"))
     properties = actions[0].find("AssignControllerAction/Controller/Properties")
     return {item.get("name"): item.get("value") for item in properties}
@@ -493,14 +493,14 @@ def ego_controller(xosc: str) -> dict[str, str] | None:
 
 def test_no_brain_holds_the_planned_speeds_without_braking() -> None:
     prepared = runner.prepare_xosc(EGO_XOSC)
-    # NpcVehicleControl lets the ego run up to 3 m/s slow; SimpleVehicleControl sets the speed every tick.
+    # NpcVehicleControl để ego chạy chậm tới 3 m/s; SimpleVehicleControl đặt tốc độ mỗi tick.
     assert ego_controller(prepared) == runner.NO_BRAIN_CONTROLLER
-    # Without an ego or an Init the file is played as it is.
+    # Không có ego hoặc Init thì file được chạy như cũ.
     assert ego_controller(runner.prepare_xosc(XOSC)) is None
 
 
 def test_the_no_brain_controller_is_a_module_scenario_runner_can_load() -> None:
-    # actor_control.py: a module ending in .py is imported from its folder, its class named after the file in TitleCase.
+    # actor_control.py: module có đuôi .py được import từ thư mục của nó, class đặt theo tên file dạng TitleCase.
     module = Path(runner.NO_BRAIN_CONTROLLER["module"])
     assert module.is_file() and module.suffix == ".py"
     assert f"class {module.stem.title().replace('_', '')}(" in module.read_text()
@@ -540,7 +540,7 @@ def test_a_pedestrian_keeps_scenario_runners_walker_controller_and_a_parked_vehi
 </Actions></Init>""")
     prepared = ET.fromstring(runner.prepare_xosc(xosc))
     init = prepared.find("Storyboard/Init/Actions")
-    # No ControllerAction: ScenarioRunner gives a walker its PedestrianControl (it walks the way it faces).
+    # Không có ControllerAction: ScenarioRunner cho người đi bộ PedestrianControl (đi theo hướng đang quay mặt).
     assert init.find("Private[@entityRef='ped1']/PrivateAction/ControllerAction") is None
     parked = init.find("Private[@entityRef='parked1']//Controller/Properties")
     assert {item.get("name"): item.get("value") for item in parked}["module"] == runner.NO_BRAIN_CONTROLLER["module"]
@@ -549,11 +549,11 @@ def test_a_pedestrian_keeps_scenario_runners_walker_controller_and_a_parked_vehi
 def test_an_ads_takes_the_ego_in_the_init_replacing_any_controller() -> None:
     once = runner.prepare_xosc(EGO_XOSC, ads="simple")
     assert ego_controller(once) == {"module": "simple_vehicle_control", "consider_obstacles": "true", "max_deceleration": "8.0"}
-    # The Init speed stays: the controller cruises at the scenario's speed, so the incident timing holds.
+    # Tốc độ trong Init được giữ: controller chạy đều ở tốc độ của kịch bản, nên thời điểm sự cố vẫn đúng.
     assert ET.fromstring(once).find(".//Private[@entityRef='hero']//AbsoluteTargetSpeed").get("value") == "13.9"
-    # Run twice (or on a file that had its own controller): still one controller, the ADS.
+    # Chạy hai lần (hoặc trên file đã có controller riêng): vẫn chỉ một controller là ADS.
     assert ego_controller(runner.prepare_xosc(once, ads="simple"))["module"] == "simple_vehicle_control"
-    # The event holding the Act open starts after its time limit: its KeepEgoSpeed never drives the ADS's ego.
+    # Event giữ Act mở bắt đầu sau giới hạn thời gian: KeepEgoSpeed của nó không bao giờ lái ego của ADS.
     root = ET.fromstring(runner.prepare_xosc(once, ads="simple"))
     limit = float(root.find(".//Act/StopTrigger//SimulationTimeCondition").get("value"))
     hold = root.find(".//Event[@name='HoldUntilEnd']//SimulationTimeCondition")
@@ -575,7 +575,7 @@ def test_test_runs_use_the_ads_and_validations_the_no_brain_ego(cfg, tmp_path) -
     async def main() -> dict:
         executor = runner.RunExecutor(cfg, send, lambda _: None)
         serving = asyncio.create_task(executor.serve())
-        # The ADS comes with the run (picked on the Test Suite screen), not from the Bridge's command line.
+        # ADS đi kèm run (chọn ở màn hình Test Suite), không lấy từ dòng lệnh của Bridge.
         await executor.accept({"type": "run.assign", "run_id": 3, "ads": "simple",
                                "test_cases": [case(xosc=EGO_XOSC, xosc_sha256=digest)]})
         while not any(m["type"] == "run.completed" for m in sent):
@@ -623,14 +623,14 @@ def test_run_cancel_stops_the_case_skips_the_rest_and_never_completes_the_run(cf
         while executor.cancel_events or not executor.queue.empty():
             await asyncio.sleep(0.05)
         stopped_after = time.monotonic() - started
-        await executor.accept(assign)  # a late re-send of a cancelled run is ignored
+        await executor.accept(assign)  # gửi lại muộn một run đã huỷ thì bị bỏ qua
         await asyncio.sleep(0.2)
         serving.cancel()
         return executor, stopped_after
 
     executor, stopped_after = asyncio.run(asyncio.wait_for(main(), 30))
     assert [m["type"] for m in sent] == ["run.accepted", "run.accepted", "job.started"]
-    assert stopped_after < 10  # ScenarioRunner was stopped, not waited for (it sleeps 20 s)
+    assert stopped_after < 10  # ScenarioRunner bị dừng, không phải chờ (nó sleep 20 s)
     assert executor.unacked == {}
 
 
@@ -663,7 +663,7 @@ def test_a_completed_case_uploads_its_trace_and_reports_min_ttc(cfg, monkeypatch
 
 
 def test_carla_reachability_goes_through_the_carla_client(cfg, tmp_path, monkeypatch) -> None:
-    """Repeated checks use carla.Client (a bare TCP connect-and-close crashed CARLA 0.9.15 under systemd)."""
+    """Các lần kiểm tra lặp lại dùng carla.Client (TCP mở rồi đóng trần từng làm CARLA 0.9.15 dưới systemd bị crash)."""
     import os
     import sys
 
@@ -680,11 +680,11 @@ def test_carla_reachability_goes_through_the_carla_client(cfg, tmp_path, monkeyp
     cfg.runner_python = sys.executable
     up = REAL_PROBE_CARLA_RPC(cfg)
     assert up.reachable and up.version == "0.9.15"
-    assert "version" not in up.payload()  # stays local: the backend schema has no such field
+    assert "version" not in up.payload()  # chỉ giữ ở máy: schema của backend không có trường này
     monkeypatch.setenv("FAKE_CARLA_DOWN", "1")
     down = REAL_PROBE_CARLA_RPC(cfg)
     assert not down.reachable and "time-out" in down.error
-    # Before setup-runner there is no carla client: the TCP probe answers.
+    # Trước setup-runner chưa có carla client: probe TCP trả lời.
     cfg.runner_python = ""
     monkeypatch.setattr(runner, "probe_carla", lambda host, port: CarlaProbe(host, port, False, "refused"))
     assert REAL_PROBE_CARLA_RPC(cfg).error == "refused"
@@ -704,7 +704,7 @@ def test_a_signal_kill_without_report_is_reported_as_a_crash_without_warning_noi
         runner.parse_result(tmp_path, -11, 1000)
     assert crashed.value.code == "SCENARIO_RUNNER_CRASHED"
     assert "SIGSEGV" in crashed.value.message and "DeprecationWarning" not in crashed.value.message
-    # A normal non-zero exit without a report keeps the generic error.
+    # Exit khác 0 bình thường mà không có báo cáo thì giữ lỗi chung.
     with pytest.raises(runner.CaseFailed) as failed:
         runner.parse_result(tmp_path, 1, 1000)
     assert failed.value.code == "SCENARIO_RUNNER_ERROR"
@@ -715,7 +715,7 @@ def test_the_runner_python_is_told_to_hide_deprecation_warnings(cfg) -> None:
 
 
 def fake_runtime(version: str) -> tuple[str, str]:
-    """A runner as `setup-runner --carla <version>` leaves it in the config folder."""
+    """Một runner đúng như `setup-runner --carla <version>` để lại trong thư mục config."""
     from scenario_forge_bridge import runtime
 
     base = runtime.runtime_dir(version)
@@ -734,7 +734,7 @@ def test_the_runner_follows_the_running_carla_version(cfg, tmp_path, monkeypatch
     monkeypatch.setattr(runtime, "running_carla_root", lambda: None)
     cfg.carla_version = "0.9.15"
     assert runner.match_runtime(cfg, "0.9.15") is None and runner.match_runtime(cfg, None) is None
-    # CARLA 0.9.16 is running but only the 0.9.15 runner exists: say which setup-runner to run.
+    # CARLA 0.9.16 đang chạy nhưng chỉ có runner 0.9.15: báo cần chạy setup-runner nào.
     message = runner.match_runtime(cfg, "0.9.16")
     assert message and "setup-runner --carla 0.9.16" in message and cfg.carla_version == "0.9.15"
     python, scenario_runner = fake_runtime("0.9.16")
@@ -776,7 +776,7 @@ def test_the_shared_machine_never_moves_the_camera(cfg, tmp_path, monkeypatch) -
 
 
 class FakeRunner:
-    """Stand-ins for carla and ScenarioRunner, enough to drive the Bridge's controllers outside the runner."""
+    """Bản thay thế carla và ScenarioRunner, đủ để chạy các controller của Bridge bên ngoài runner."""
 
     def __init__(self, monkeypatch) -> None:
         import types
@@ -808,7 +808,7 @@ class FakeRunner:
             def set_target_velocity(self, velocity):
                 sent.append((velocity.x, velocity.y, velocity.z))
 
-        class NpcVehicleControl:  # stands in for ScenarioRunner's: physics control only, no speed forcing here
+        class NpcVehicleControl:  # thay cho bản của ScenarioRunner: chỉ điều khiển vật lý, không ép tốc độ ở đây
             def __init__(self, actor, args=None):
                 self._actor, self._target_speed = actor, 0.0
 
@@ -873,14 +873,14 @@ def test_the_no_brain_controller_keeps_physics_and_puts_the_planned_speed_back(m
     actor = fake.Actor()
     controller = fake.load("scenario_forge_vehicle_control").ScenarioForgeVehicleControl(actor, {"max_deceleration": "4"})
     controller._target_speed = 13.9
-    controller.run_step()  # 10 m/s against a planned 13.9: put back, keeping the vertical part
+    controller.run_step()  # 10 m/s so với kế hoạch 13.9: đặt lại, giữ thành phần thẳng đứng
     assert sent[-1] == pytest.approx((13.9, 0.0, -0.4))
     actor.velocity = Vector3D(13.75, 0.0, 0.0)
-    controller.run_step()  # within HOLD_MPS: physics alone
+    controller.run_step()  # trong phạm vi HOLD_MPS: chỉ dùng vật lý
     assert len(sent) == 1
     controller._target_speed = 0.0
     clock["t"] = 1.0
-    controller.run_step()  # braking to 0 at 4 m/s²: 9.9 m/s after one second, not 0
+    controller.run_step()  # phanh về 0 với 4 m/s²: còn 9.9 m/s sau một giây, không phải 0
     assert sent[-1] == pytest.approx((9.9, 0.0, 0.0)) and controller._target_speed == 0.0
 
 
@@ -893,7 +893,7 @@ ADS_START = {"gate": {"x": 40.0, "y": 1.75, "z": 0.0, "yaw": 0.0}, "gate_time_s"
 
 
 def ads_xosc(ads_start: dict | None = ADS_START) -> str:
-    """EGO_XOSC with both vehicles placed and driving, a cut-in at 5 s, a standstill end, and the agent's sf_ads."""
+    """EGO_XOSC có cả hai xe đã đặt vị trí và đang chạy, một cut-in lúc 5 s, điều kiện kết thúc khi đứng yên, và sf_ads của agent."""
     root = ET.fromstring(EGO_XOSC)
     if ads_start is not None:
         declarations = ET.Element("ParameterDeclarations")
@@ -933,7 +933,7 @@ def test_an_ads_run_starts_the_ego_from_standstill_and_plays_the_scenario_from_t
     root = ET.fromstring(runner.prepare_xosc(ads_xosc(), ads="cruise"))
     init = root.find("Storyboard/Init/Actions")
     hero, moto = init.find("Private[@entityRef='hero']"), init.find("Private[@entityRef='moto1']")
-    # Standing at the start of its run-up (OpenSCENARIO's y is CARLA's -y), no start speed, driven by the gate.
+    # Đứng ở đầu đoạn chạy đà (y của OpenSCENARIO là -y của CARLA), không có tốc độ xuất phát, do gate điều khiển.
     assert hero.find(".//TeleportAction//WorldPosition").attrib == {
         "x": "-60", "y": "-1.75", "z": "0", "h": "0", "p": "0", "r": "0"}
     assert hero.find(".//LongitudinalAction") is None
@@ -941,43 +941,43 @@ def test_an_ads_run_starts_the_ego_from_standstill_and_plays_the_scenario_from_t
     assert gate == {"module": runner.ADS_GATE_MODULE, "gate_x": "40", "gate_y": "1.75", "gate_yaw": "0",
                     "gate_speed": "13.89", "gate_tolerance": "1.39",
                     **{f"inner_{key}": value for key, value in runner.ADS_CONTROLLERS["cruise"].items()}}
-    # The other vehicle starts as far back in proportion and keeps pace with the ego until the gate.
+    # Xe còn lại xuất phát lùi về sau theo cùng tỉ lệ và chạy theo nhịp ego tới gate.
     assert moto.find(".//TeleportAction//WorldPosition").get("x") == "-20"
     pace = {item.get("name"): item.get("value") for item in moto.find(".//Controller/Properties")}
     assert pace.items() >= {"sync_ratio": "0.7", "sync_x": "50", "sync_y": "5.25"}.items()
-    # Both drive their routes (moved into the Act, starting at once); the ego gets the prompt's speed to drive.
+    # Cả hai chạy theo route (đã chuyển vào Act, bắt đầu ngay); ego nhận tốc độ của prompt để chạy.
     routes = {group.find(".//EntityRef").get("entityRef"): group for group in root.iter("ManeuverGroup")
               if group.find(".//AssignRouteAction") is not None}
     assert set(routes) == {"hero", "moto1"} and len(list(routes["hero"].iter("Waypoint"))) == 2
     assert root.find(".//Event[@name='AdsSetSpeedEvent']//AbsoluteTargetSpeed").get("value") == "13.89"
-    # Timed events, the Act's end and its hold run on the seconds since the gate: 5 s → 2 s past it.
+    # Event có thời gian, điểm kết thúc của Act và event giữ Act tính theo số giây từ lúc qua gate: 5 s → 2 s sau gate.
     cut_in = root.find(".//Event[@name='CutIn']//ParameterCondition")
     assert cut_in.attrib == {"parameterRef": "sf_t0_elapsed", "rule": "greaterThan", "value": "2"}
     stop = root.find(".//Act/StopTrigger")
     ends = [item.get("value") for item in stop.iter("ParameterCondition")]
     assert ends == ["9"] and root.find(".//Event[@name='HoldUntilEnd']//ParameterCondition") is not None
-    # No standstill end (it stands at the start); a time limit for an ego that never reaches the gate.
+    # Không kết thúc vì đứng yên (ego đứng ở điểm xuất phát); có giới hạn thời gian cho ego không bao giờ tới gate.
     assert stop.find(".//StandStillCondition") is None
     never = stop.find(".//Condition[@name='AdsNeverAtGate']//SimulationTimeCondition")
     assert float(never.get("value")) == pytest.approx(2 * 100 / 13.89 + runner.ADS_GATE_GRACE_S + 9, abs=0.01)
 
 
 def test_an_ads_run_without_a_standing_start() -> None:
-    # The checking driver needs one; another ADS plays such an older file as it is, with its start speed.
+    # Tài xế kiểm tra cần sf_ads; ADS khác chạy file cũ như vậy như cũ, với tốc độ xuất phát của nó.
     with pytest.raises(runner.CaseFailed) as missing:
         runner.prepare_xosc(ads_xosc(None), ads="cruise")
     assert missing.value.code == "ADS_START_UNAVAILABLE"
     old = ET.fromstring(runner.prepare_xosc(ads_xosc(None), ads="simple"))
     assert old.find(".//Private[@entityRef='hero']//AbsoluteTargetSpeed").get("value") == "13.9"
     assert old.find(".//Event[@name='CutIn']//SimulationTimeCondition").get("value") == "5"
-    # Without an ADS (validation) the scenario is planned as it was: sf_ads is not read.
+    # Không có ADS (lần kiểm tra) thì kịch bản giữ như kế hoạch cũ: không đọc sf_ads.
     baseline = ET.fromstring(runner.prepare_xosc(ads_xosc(), ads=runner.NO_BRAIN))
     assert baseline.find(".//ParameterCondition[@parameterRef='sf_t0_elapsed']") is None
     assert runner.parse_ads_start(ads_xosc()) == ADS_START and runner.parse_ads_start("<x") is None
 
 
 def gate_trace(speeds: list[float], step_m: float | None = None) -> dict:
-    """A trace of the ego driving along y = 1.75 at `speeds` (one frame a second), from x = 20."""
+    """Trace của ego chạy dọc y = 1.75 với `speeds` (mỗi giây một frame), bắt đầu từ x = 20."""
     frames, x = [], 20.0
     for second, speed in enumerate(speeds):
         frames.append({"t": float(second), "a": [[7, x, 1.75, 0.0, speed]]})
@@ -990,17 +990,17 @@ def test_the_gate_decides_whether_an_ads_run_counts_and_where_t0_falls() -> None
         outcome = runner.Outcome("PASS", 0, 1000, {})
         return runner.judge_gate(outcome, trace, ADS_START), outcome
 
-    # At 13 m/s (within 1.39 of 13.89): x = 20, 33, 46 → past the gate (40) at 1 + 7/13 s.
+    # Ở 13 m/s (trong phạm vi 1.39 quanh 13.89): x = 20, 33, 46 → qua gate (40) lúc 1 + 7/13 s.
     t0, outcome = judged(gate_trace([13.0, 13.0, 13.0]))
     assert t0 == pytest.approx(1.538, abs=0.001) and outcome.verdict == "PASS"
     assert outcome.metrics["ego_speed_at_t0_mps"] == 13.0
-    # Too slow all the way.
+    # Chậm suốt cả quãng.
     _, outcome = judged(gate_trace([10.0, 10.0, 10.0]))
     assert outcome.verdict == "INVALID" and outcome.metrics["invalid_code"] == "INVALID_ADS_SPEED"
-    # Up to speed, then slowing down before T0.
+    # Đạt tốc độ, rồi giảm tốc trước T0.
     _, outcome = judged(gate_trace([14.0, 9.0, 9.0], step_m=12.0))
     assert outcome.metrics["invalid_code"] == "INVALID_ADS_EARLY_SLOWDOWN"
-    # Never there, or no trace to tell.
+    # Không bao giờ tới, hoặc không có trace để biết.
     assert judged(gate_trace([1.0, 1.0]))[1].metrics["invalid_code"] == "INVALID_TIMEOUT"
     assert judged(None)[1].metrics["invalid_code"] == "INVALID_NO_TRACE"
 
@@ -1011,14 +1011,14 @@ def test_an_ads_run_is_judged_from_the_t0_it_reached(cfg, tmp_path, monkeypatch)
     monkeypatch.setattr(runner, "incident_facts", lambda xosc: ("moto1", 5.0))
     monkeypatch.setattr(runner, "judge", lambda outcome, trace, critical, start, ads: seen.update(start=start))
     runner.run_case(cfg, case(xosc=ads_xosc()), tmp_path / "w", ads="cruise", trace=True)
-    # The hazard is 2 s past the gate in the plan: 2 s past the crossing in this run.
+    # Tình huống nguy hiểm cách gate 2 s trong kế hoạch: cách lúc qua gate 2 s trong lần chạy này.
     assert seen["start"] == pytest.approx(1.538 + 2.0, abs=0.001)
 
 
 def test_the_checking_driver_gets_going_at_its_rate_and_a_vehicle_keeps_pace_until_the_gate(monkeypatch) -> None:
     fake = FakeRunner(monkeypatch)
     control = fake.load("scenario_forge_vehicle_control").ScenarioForgeVehicleControl
-    # From standstill to 13.89 m/s at 2 m/s²: 0, then 2 m/s a second later, never the whole step at once.
+    # Từ đứng yên tới 13.89 m/s với 2 m/s²: 0, rồi 2 m/s một giây sau, không bao giờ nhảy cả bước một lúc.
     ego = fake.Actor(speed=0.0, z_speed=0.0)
     driver = control(ego, {"max_acceleration": "2"})
     driver._target_speed = 13.89
@@ -1026,18 +1026,18 @@ def test_the_checking_driver_gets_going_at_its_rate_and_a_vehicle_keeps_pace_unt
     fake.clock["t"] = 1.0
     driver.run_step()
     assert fake.sent[-1] == pytest.approx((2.0, 0.0, 0.0))
-    # A vehicle at 0.7 of the ego's pace: the ego 50 m from the gate at 10 m/s, the vehicle 40 m from its own place
-    # (5 m further back than 0.7 × 50): 7 m/s + 0.5 × 5 = 9.5 m/s.
+    # Xe chạy với 0.7 nhịp của ego: ego cách gate 50 m ở 10 m/s, xe cách vị trí cần có của nó 40 m
+    # (lùi thêm 5 m so với 0.7 × 50): 7 m/s + 0.5 × 5 = 9.5 m/s.
     fake.params.update({"sf_t0_elapsed": -1e6, "sf_ego_to_gate_m": 50.0, "sf_ego_speed_mps": 10.0})
     moto = fake.Actor(x=10.0, speed=9.5, z_speed=0.0)
     follower = control(moto, {"sync_ratio": "0.7", "sync_x": "50", "sync_y": "0"})
     follower._target_speed = 2.7
-    follower.run_step()  # no route yet: the ego's pace only
+    follower.run_step()  # chưa có route: chỉ theo nhịp ego
     assert follower._planned == pytest.approx(7.0)
     follower.update_waypoints([fake.Transform(x, 0.0) for x in (0.0, 30.0, 60.0)])
     follower.run_step()
     assert follower._planned == pytest.approx(9.5)
-    # Past the gate: its own SpeedActions (a target of 2.7 m/s) from then on.
+    # Đã qua gate: từ đó theo SpeedAction của chính nó (target 2.7 m/s).
     fake.params["sf_t0_elapsed"] = 0.1
     follower.run_step()
     assert follower._planned == pytest.approx(2.7)
@@ -1058,11 +1058,11 @@ def test_the_gate_starts_the_timeline_only_when_the_ego_passes_it_at_the_prompts
     ego.location.x, ego.velocity.x, fake.clock["t"] = 90.0, 13.5, 10.0
     control.run_step()
     assert fake.params["sf_t0_elapsed"] == -1e6 and fake.params["sf_ego_to_gate_m"] == 10.0 and ads.steps == 1
-    # 1.35 m past the line at 13.5 m/s: it was crossed 0.1 s ago.
+    # Qua vạch 1.35 m ở 13.5 m/s: đã cắt qua vạch 0.1 s trước.
     ego.location.x, fake.clock["t"] = 101.35, 10.8
     control.run_step()
     assert fake.params["sf_t0_elapsed"] == pytest.approx(0.1)
-    # Too slow at the line: the timeline never starts.
+    # Quá chậm tại vạch: timeline không bao giờ bắt đầu.
     late = fake.Actor(x=0.0, speed=0.0, z_speed=0.0)
     control = gate(late, args)
     late.location.x, late.velocity.x = 100.5, 9.0
@@ -1075,12 +1075,12 @@ def test_the_gate_starts_the_timeline_only_when_the_ego_passes_it_at_the_prompts
 def test_distances_to_the_gate_run_along_the_route_round_a_bend() -> None:
     from scenario_forge_bridge.scenario_forge_route import Ruler
 
-    # 30 m east, then 40 m north to the gate: from the start 70 m to drive, though the gate is 50 m away in a line.
+    # 30 m về phía đông, rồi 40 m về phía bắc tới gate: từ điểm xuất phát phải chạy 70 m, dù gate chỉ cách 50 m theo đường thẳng.
     ruler = Ruler([(0, 0), (30, 0), (30, 40)], (30, 40))
     assert ruler.to_mark(0, 0) == pytest.approx(70.0)
-    assert ruler.to_mark(30.4, 10) == pytest.approx(30.0)  # beside the lane: the nearest point of the route
-    assert ruler.to_mark(30, 45) == pytest.approx(-5.0)  # past the gate, the last segment goes on
-    assert Ruler([(0, 0), (10, 0)], (5, 0)).to_mark(-2, 0) == pytest.approx(7.0)  # before the start, likewise
+    assert ruler.to_mark(30.4, 10) == pytest.approx(30.0)  # cạnh làn: điểm gần nhất trên route
+    assert ruler.to_mark(30, 45) == pytest.approx(-5.0)  # đã qua gate, đoạn cuối kéo dài tiếp
+    assert Ruler([(0, 0), (10, 0)], (5, 0)).to_mark(-2, 0) == pytest.approx(7.0)  # trước điểm đầu, cũng vậy
 
 
 def test_the_gate_measures_along_the_route_it_is_given(monkeypatch) -> None:

@@ -1,6 +1,6 @@
-"""Device token storage: OS keychain (Windows Credential Manager / Secret Service on Ubuntu) via `keyring`.
+"""Lưu device token vào keychain của OS (Windows Credential Manager / Secret Service trên Ubuntu) qua `keyring`.
 
-Headless Ubuntu servers often have no Secret Service; the token then goes to a file only the user can read.
+Ubuntu server không có giao diện thường không có Secret Service. Khi đó token được ghi vào file chỉ user đọc được.
 """
 from __future__ import annotations
 
@@ -13,9 +13,9 @@ from keyring.errors import KeyringError, NoKeyringError
 from scenario_forge_bridge.config import APP_NAME, config_dir
 
 KEY = "device-token"
-# Parked tokens while the machine works in the other mode: the default (shared) CARLA machine's token while it is paired
-# to a project, and the paired Bridge's token while it serves as the default machine again. Always in files: the
-# systemd service of the default machine has no keychain.
+# Token để tạm khi máy làm việc ở chế độ còn lại: token của máy CARLA mặc định (shared) khi máy đang pair với một
+# project, và token của Bridge đã pair khi máy quay lại làm máy mặc định. Luôn lưu trong file: systemd service của
+# máy mặc định không có keychain.
 SHARED_KEY = "shared-device-token"
 PROJECT_KEY = "project-device-token"
 
@@ -31,18 +31,19 @@ def _keyring_usable() -> bool:
         backend = keyring.get_keyring()
     except Exception:  # noqa: BLE001
         return False
-    # The "fail" / "null" backends mean no real keychain is available.
+    # Backend "fail" / "null" nghĩa là không có keychain thật.
     return backend.__class__.__module__.split(".")[-1] not in {"fail", "null"} and getattr(backend, "priority", 1) > 0
 
 
 def save_token(token: str, key: str = KEY, file_only: bool = False) -> str:
-    """Stores the token and returns where it went ("keyring" or the file path).
+    """Lưu token và trả về nơi lưu ("keyring" hoặc đường dẫn file).
 
-    file_only: write the file and drop the keychain copy (a systemd service reads only the file)."""
+    file_only: ghi file và xoá bản trong keychain (systemd service chỉ đọc file).
+    """
     if file_only and _keyring_usable():
         try:
             keyring.delete_password(APP_NAME, key)
-        except Exception:  # noqa: BLE001 - nothing stored
+        except Exception:  # noqa: BLE001 - chưa lưu gì
             pass
     if not file_only and _keyring_usable():
         try:
@@ -56,7 +57,7 @@ def save_token(token: str, key: str = KEY, file_only: bool = False) -> str:
     target.write_text(token, encoding="utf-8")
     try:
         os.chmod(target, stat.S_IRUSR | stat.S_IWUSR)
-    except OSError:  # Windows ACLs already limit the per-user AppData folder
+    except OSError:  # ACL của Windows đã giới hạn thư mục AppData theo user
         pass
     return str(target)
 
@@ -79,6 +80,6 @@ def delete_token(key: str = KEY) -> None:
     if _keyring_usable():
         try:
             keyring.delete_password(APP_NAME, key)
-        except (KeyringError, NoKeyringError, Exception):  # noqa: BLE001 - nothing stored
+        except Exception:  # noqa: BLE001 - chưa lưu gì
             pass
     _file(key).unlink(missing_ok=True)

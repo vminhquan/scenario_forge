@@ -6,17 +6,17 @@ import { api, ApiError, LlmSettings } from "@/lib/api";
 import { useSession } from "@/shared/auth/session-context";
 
 /**
- * Cài đặt AI of the signed-in user (docs/03-backend.md), loaded once per session and shared by every component
- * (navbar dot, dialog, generation screens) through a module-level cache with subscribers.
+ * Cài đặt AI của người dùng đang đăng nhập (docs/03-backend.md). Tải một lần mỗi phiên đăng nhập.
+ * Mọi component (chấm trên navbar, dialog, màn hình sinh kịch bản) dùng chung qua cache cấp module có subscriber.
  */
 
 type LlmState = {
-  /** User the cached settings belong to (a different login reloads). */
+  /** Người dùng sở hữu cài đặt trong cache. Đăng nhập tài khoản khác thì tải lại. */
   userId: number | null;
   settings: LlmSettings | null;
   loading: boolean;
   error: string;
-  /** The Cài đặt AI dialog is open (rendered once by the shell). */
+  /** Dialog Cài đặt AI đang mở. Shell chỉ render dialog này một lần. */
   dialogOpen: boolean;
 };
 
@@ -51,12 +51,12 @@ function load(token: string, userId: number): Promise<void> {
   return request;
 }
 
-/** Store a fresh response (PUT / DELETE return the same shape as GET). */
+/** Lưu response mới. PUT / DELETE trả về cùng dạng với GET. */
 export function setLlmSettings(settings: LlmSettings) {
   setState({ settings, error: "" });
 }
 
-/** Opens the Cài đặt AI dialog from anywhere (e.g. a generation screen blocked by a missing key). */
+/** Mở dialog Cài đặt AI từ bất kỳ đâu, ví dụ màn hình sinh kịch bản bị chặn vì thiếu key. */
 export function openLlmSettings() {
   setState({ dialogOpen: true });
 }
@@ -64,10 +64,10 @@ export function closeLlmSettings() {
   setState({ dialogOpen: false });
 }
 
-/** Generation is impossible: the system supplies no key and the user saved none. */
+/** Không thể sinh kịch bản: hệ thống không cấp key và người dùng chưa lưu key nào. */
 export const llmKeyMissing = (settings: LlmSettings | null) => Boolean(settings?.required && !settings.configured);
 
-/** "gpt-4.1-mini · key của bạn" / "· key hệ thống"; null when nothing can generate. */
+/** Trả về "gpt-4.1-mini · key của bạn" / "· key hệ thống". Trả về null khi không thể sinh kịch bản. */
 export function effectiveModelText(settings: LlmSettings | null) {
   if (!settings?.source || !settings.effective_model) return null;
   const quota = settings.source === "system" && settings.guest_quota_left != null ? ` · còn ${settings.guest_quota_left} lượt dùng thử` : "";
@@ -80,7 +80,7 @@ export function useLlmSettings() {
   const userId = session?.user.id ?? null;
   const current = useSyncExternalStore(subscribe, snapshot, snapshot);
 
-  // Once per signed-in user; refreshed access tokens do not reload.
+  // Chỉ tải một lần cho mỗi người dùng đăng nhập. Access token được làm mới thì không tải lại.
   const hasToken = Boolean(token);
   useEffect(() => {
     if (!hasToken || userId === null || !token) return;
@@ -101,7 +101,7 @@ export function useLlmSettings() {
     loading: mine ? current.loading : hasToken,
     error: mine ? current.error : "",
     dialogOpen: current.dialogOpen,
-    /** True once the settings say the user must add a key before generating. */
+    /** True khi cài đặt cho biết người dùng phải thêm key trước khi sinh kịch bản. */
     keyMissing: llmKeyMissing(mine ? current.settings : null),
     reload,
   };
