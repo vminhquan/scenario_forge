@@ -48,6 +48,8 @@ class BridgeConfig:
     # CARLA install of every version set up with `setup-runner`: the Bridge switches runner when the server version changes.
     carla_roots: dict[str, str] = field(default_factory=dict)
     camera: str = "follow"  # follow: move the CARLA window camera onto the ego during a run; off: leave it
+    # Simulation steps per second: ScenarioRunner runs CARLA synchronously at a fixed step of 1/sim_hz s.
+    sim_hz: int = 100
     # Default CARLA machine of the system (bridge.welcome `shared`): serves every project, never stops for lack of one.
     shared: bool = False
     connections: list[Connection] = field(default_factory=list)

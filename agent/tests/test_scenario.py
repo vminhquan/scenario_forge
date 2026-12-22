@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 import shutil
 import subprocess
 import xml.etree.ElementTree as ET
@@ -96,22 +97,27 @@ def test_a_motorcycle_cut_in_passes_and_exports_valid_open_scenario(tmp_path: Pa
     root = ET.fromstring(xml.split("\n", 1)[1])
     assert root.find(".//ScenarioObject[@name='moto1']/Vehicle").get("vehicleCategory") == "motorbike"
     assert root.find(".//RelativeTargetLane").attrib == {"entityRef": "moto1", "value": "1"}
-    # The hazard comes early: every moving vehicle starts earlier on its lane so the ego drives steadily for 2 s first.
+    # The hazard comes early: every moving vehicle starts earlier on its lane so the ego drives steadily for 4 s first.
     hazard, lead = plan.metrics["hazard_s"], plan.lead_in_s
-    assert hazard < 2 and lead == round(2 - hazard, 1) and set(plan.lead_in_starts) == {"hero", "moto1"}
+    assert hazard < 4 and lead == math.ceil((4 - hazard) * 10) / 10 and set(plan.lead_in_starts) == {"hero", "moto1"}
+    assert hazard + lead >= 4
     moto = plan.lead_in_starts["moto1"]
     assert (moto.road_id, moto.lane_id) == (1, -2) and moto.s == pytest.approx(36 - plan.actors[0].speed_kmh / 3.6 * lead, abs=0.1)
-    assert root.find(".//Private[@entityRef='moto1']//LanePosition").attrib == {"roadId": "1", "laneId": "-2",
-                                                                             "s": format(moto.s, "g"), "offset": "0"}
+    # The XOSC places it exactly where the lane-in start lies in CARLA world coordinates (y and heading negated).
+    pose = plan.start_poses["moto1"]
+    assert set(plan.start_poses) == {"hero", "moto1"}
+    placed = root.find(".//Private[@entityRef='moto1']//WorldPosition").attrib
+    assert (float(placed["x"]), -float(placed["y"])) == pytest.approx((pose.x, pose.y))
     first = min(action.at_time_s for action in plan.actions)
     starts = [float(item.get("value")) for item in root.iter("SimulationTimeCondition")
               if item.get("rule") == "greaterThan"]
     assert pytest.approx(first + lead) in starts and pytest.approx(plan.duration_s + lead) in starts
-    # The Bridge judges the run by what the ego hits first: the critical actor and when its incident starts.
+    # The Bridge judges the run by what the ego hits first: the critical actor and T0, when the hazard starts (the
+    # cut-in has moved 0.375 m sideways: a little after its lane change starts).
     parameters = {item.get("name"): item.get("value") for item in root.iter("ParameterDeclaration")}
     critical_start = min(action.at_time_s for action in plan.actions if action.actor == "moto1")
     assert parameters["critical_actor"] == "moto1"
-    assert float(parameters["incident_start_s"]) == pytest.approx(critical_start + lead)
+    assert critical_start < hazard and float(parameters["incident_start_s"]) == pytest.approx(hazard + lead)
     if shutil.which("xmllint"):
         file = tmp_path / "scenario.xosc"
         file.write_text(xml, encoding="utf-8")
@@ -146,8 +152,21 @@ def test_other_road_users_and_manoeuvres_need_no_special_code():
     braking = spec([actor("lead", "vehicle.audi.a2", 0, 14, 50)], [action("lead", 2, "brake_to_stop", acceleration_mps2=6)])
     result = check(braking, request(plan("sudden_brake", "car")), [SNAPSHOT], GRAPHS)
     assert isinstance(result, ScenarioPlan) and result.metrics["min_ttc_s"] <= 3
-    # Braking from 2 s on: the ego has driven steadily long enough, nothing is added before it.
-    assert result.metrics["hazard_s"] == 2 and result.lead_in_s == 0 and result.lead_in_starts == {}
+    # Braking from 2 s on: 2 s of steady driving are added before it, so the hazard comes 4 s after the start.
+    assert result.metrics["hazard_s"] == 2 and result.lead_in_s == 2 and set(result.lead_in_starts) == {"hero", "lead"}
+    # Braking from 4 s on: the ego has driven steadily long enough, nothing is added before it.
+    later = spec([actor("lead", "vehicle.audi.a2", 0, 14, 50)], [action("lead", 4, "brake_to_stop", acceleration_mps2=6)])
+    later_plan = check(later, request(plan("sudden_brake", "car")), [SNAPSHOT], GRAPHS)
+    assert isinstance(later_plan, ScenarioPlan) and later_plan.lead_in_s == 0 and later_plan.lead_in_starts == {}
+    # With no road behind the start for that, the place is unfit: the system under test would still be starting up.
+    no_room = braking.model_copy(update={"ego": braking.ego.model_copy(update={"start": StartLane(road_id=0, lane_id=-1, s=10)})})
+    assert codes(check(no_room, request(plan("sudden_brake", "car")), [SNAPSHOT], GRAPHS)) == {"NO_WARM_UP"}
+    # Nor through a junction behind the start: on CARLA every vehicle would pick its own way through it.
+    from app.scenario.check import lead_in
+
+    ego = result.ego
+    assert lead_in(GRAPHS["Town01"], ego.model_copy(update={"road_id": 12, "lane_id": -1, "s": 40}), [], 0.0) is None
+    assert lead_in(GRAPHS["Town01"], ego.model_copy(update={"road_id": 12, "lane_id": -1, "s": 70}), [], 0.0) is not None
 
 
 def test_a_motorcycle_merging_far_ahead_is_no_incident():
@@ -590,7 +609,8 @@ def test_every_behaviour_has_a_default_structure_the_solver_completes():
     from app.scenario.plan import BEHAVIOURS
     from app.scenario.solve import collides_passively
 
-    kinds = {"occluded_cut_in": ("motorcycle", ["truck"]), "cut_out_reveal": ("car", ["car"])}
+    kinds = {"occluded_cut_in": ("motorcycle", ["truck"]), "cut_out_reveal": ("car", ["car"]),
+             "pedestrian_crossing": ("pedestrian", []), "occluded_pedestrian": ("pedestrian", ["car"])}
     for behaviour in BEHAVIOURS:
         kind, supports = kinds.get(behaviour, ("motorcycle", []))
         for road in (None, "intersection_4way_approach"):
@@ -675,3 +695,140 @@ def test_the_catalog_answers_the_opendrive_speed_limit_at_a_point():
         {"road_id": 2, "from_s": 0.0, "max_kmh": 90.0}]})
     assert catalog.speed_limit_kmh(1, 20) == 50 and catalog.speed_limit_kmh(1, 100) == 30 and catalog.speed_limit_kmh(1, 250) == 30
     assert catalog.speed_limit_kmh(2, 5) == 90 and catalog.speed_limit_kmh(3, 5) is None
+
+
+def test_the_gap_and_actor_speed_the_description_states_are_held_at_the_hazard_moment():
+    measured = check(cut_in(), request(), [SNAPSHOT], GRAPHS)
+    assert isinstance(measured, ScenarioPlan)
+    gap, speed = measured.metrics["hazard_gap_m"], measured.metrics["hazard_critical_kmh"]
+    # T0 of a cut-in: the motorcycle has moved 0.375 m of the 3.5 m lane change (2 s, from 1 s); its speed is measured
+    # along the ego's way, a little below 30 km/h while it moves sideways.
+    assert measured.metrics["hazard_s"] == pytest.approx(1 + 2.0 * 0.375 / 3.5, abs=0.01) and speed == pytest.approx(30, abs=1)
+    held = check(cut_in(), request(plan(hazard_gap_m=gap + 0.5, critical_speed_kmh=31)), [SNAPSHOT], GRAPHS)
+    assert isinstance(held, ScenarioPlan), held
+    off = check(cut_in(), request(plan(hazard_gap_m=gap + 5, critical_speed_kmh=40)), [SNAPSHOT], GRAPHS)
+    assert isinstance(off, ValidationResult)
+    assert {issue.code for issue in off.issues} == {"PLAN_GAP_MISMATCH", "PLAN_ACTOR_SPEED_MISMATCH"}
+    assert f"{gap:.1f} m" in next(issue.message for issue in off.issues if issue.code == "PLAN_GAP_MISMATCH")
+
+
+def test_a_corner_case_needs_a_solid_collision_that_survives_small_differences():
+    from app.scenario.check import _place, passive_collision_problems
+    from app.scenario.simulate import simulate
+
+    def problems(scenario: ScenarioSpec) -> list[str]:
+        ego, actors = _place(scenario, request(), SNAPSHOT, GRAPHS["Town01"])
+        outcome = simulate(ego, actors, scenario.actions, scenario.duration_s, GRAPHS["Town01"])
+        return passive_collision_problems(scenario, request(), SNAPSHOT, GRAPHS["Town01"], 1.2, outcome)
+
+    assert problems(cut_in()) == []
+    # The motorcycle stays in its lane: the non-reacting ego never hits it, whatever CARLA's small differences.
+    stays = cut_in().model_copy(update={"actions": [cut_in().actions[1]]})
+    found = problems(stays)
+    assert len(found) == 5 and all("không va chạm" in item for item in found)
+
+
+def _trace(ego_kmh: float, moto_kmh: float, gap_m: float, t0: float) -> dict:
+    """trace.v1 of a straight run along +x: the recorder starts 0.3 s before ScenarioRunner sets the speeds."""
+    frames = [{"t": 0.0, "a": [[1, 0.0, 0.0, 0.0, 0.0], [2, 10.0, 3.5, 0.0, 0.0]]}]
+    for step in range(1, 60):
+        t = 0.3 + (step - 1) * 0.1
+        ego_x = ego_kmh / 3.6 * (t - 0.3)
+        moto_x = ego_x + gap_m + (4.5 + 2.2) / 2 + (moto_kmh - ego_kmh) / 3.6 * (t - 0.3 - t0)
+        frames.append({"t": round(t, 2), "a": [[1, ego_x, 0.0, 0.0, ego_kmh / 3.6], [2, moto_x, 3.5, 0.0, moto_kmh / 3.6]]})
+    return {"schema": "trace.v1", "actors": {"1": {"role": "hero", "length": 4.5}, "2": {"role": "moto1", "length": 2.2}},
+            "frames": frames, "events": []}
+
+
+def test_a_carla_run_counts_only_when_it_plays_the_plan_up_to_the_hazard():
+    from app.scenario.run_check import deviations
+
+    measured = check(cut_in(), request(), [SNAPSHOT], GRAPHS)
+    assert isinstance(measured, ScenarioPlan)
+    gap = measured.metrics["hazard_gap_m"]
+    t0 = measured.metrics["hazard_s"] + measured.lead_in_s
+    assert deviations(measured, _trace(50, 30, gap, t0)) == []
+    slow_ego = deviations(measured, _trace(46, 30, gap, t0))
+    assert len(slow_ego) == 1 and "ego chạy trung bình 46.0 km/h" in slow_ego[0]
+    assert deviations(measured, _trace(40, 30, gap, t0)) == ["ego không đạt 90% tốc độ kế hoạch (50 km/h) lúc nào"]
+    # Mid lane change the motorcycle heads 30° off the ego's way: only its speed along that way is compared.
+    turning = _trace(50, 30, gap, t0)
+    for frame in turning["frames"][1:]:
+        moto = frame["a"][1]
+        moto[3], moto[4] = 30.0, moto[4] / math.cos(math.radians(30))
+    assert deviations(measured, turning) == []
+    far = deviations(measured, _trace(50, 30, gap + 3, t0))
+    assert len(far) == 1 and "cách đầu ego" in far[0]
+    assert deviations(measured, {"actors": {}, "frames": []}) is None  # nothing to compare with
+
+
+def test_a_recorder_that_starts_late_does_not_move_the_hazard_moment():
+    # Seen on CARLA (100 Hz sync): the first sample already had the ego at speed 1.0-4.3 m past its spawn; T0 counted
+    # from that sample came late and the ego, faster than the motorcycle, looked 1-2 m too close to it.
+    from app.catalog.models import Pose
+    from app.scenario.run_check import deviations
+
+    measured = check(cut_in(), request(), [SNAPSHOT], GRAPHS)
+    assert isinstance(measured, ScenarioPlan)
+    measured = measured.model_copy(update={"start_poses": {**measured.start_poses,
+                                                            measured.ego.id: Pose(x=0.0, y=0.0, z=0.0, yaw=0.0)}})
+    gap = measured.metrics["hazard_gap_m"]
+    t0 = measured.metrics["hazard_s"] + measured.lead_in_s
+    late = _trace(50, 30, gap, t0)
+    late["frames"] = [frame for frame in late["frames"] if frame["t"] >= 0.6]  # 4.2 m driven before the first sample
+    assert deviations(measured, late) == []
+
+
+def test_the_carla_gap_at_the_hazard_follows_the_bend_the_ego_drives():
+    from types import SimpleNamespace
+
+    from app.scenario.run_check import deviations
+
+    def pose(s: float) -> tuple[float, float, float]:
+        """A lane 20 m straight along +x, then a right-hand quarter circle of 10 m radius (as seen on Town04)."""
+        if s <= 20:
+            return s, 0.0, 0.0
+        angle = (s - 20) / 10
+        if angle >= math.pi / 2:
+            return 30.0, -10 - (s - 20 - 5 * math.pi), -90.0
+        return 20 + 10 * math.sin(angle), -10 + 10 * math.cos(angle), -math.degrees(angle)
+
+    # Both at 50 km/h, the car's rear 14 m along the lane ahead of the ego's front: straight ahead it is only ~10 m.
+    frames = []
+    for step in range(60):
+        t, ego_s = step * 0.1, 50 / 3.6 * step * 0.1
+        rows = [[1, *pose(ego_s), 50 / 3.6], [2, *pose(ego_s + 14 + (4.5 + 4.5) / 2), 50 / 3.6]]
+        frames.append({"t": round(t, 2), "a": [[key, x, y, yaw, speed] for key, x, y, yaw, speed in rows]})
+    trace = {"actors": {"1": {"role": "hero", "length": 4.5}, "2": {"role": "car1", "length": 4.5}}, "frames": frames}
+    plan = SimpleNamespace(critical_actor="car1", ego=SimpleNamespace(id="hero", speed_kmh=50.0), lead_in_s=1.0, actors=[],
+                           start_poses={}, metrics={"hazard_s": 0.0, "hazard_gap_m": 14.0, "hazard_critical_kmh": 50.0})
+    assert deviations(plan, trace) == []
+
+
+def test_a_run_with_an_ads_starts_from_standstill_far_enough_back_to_meet_the_prompt_at_the_gate():
+    """The ADS starts standing, a run-up (1.5 m/s² up to 50 km/h, then 4 s steady) back from where the ego is at the
+    sync moment (the plan's first action, before T0 here); the motorcycle keeps pace: 30/50 of that run-up back from
+    its own place then."""
+    import json
+
+    from app.scenario.ads import run_up_m
+
+    plan = check(cut_in(), request(), [SNAPSHOT], GRAPHS)
+    assert isinstance(plan, ScenarioPlan), plan
+    ads, run_up = plan.ads_start, run_up_m(50 / 3.6)
+    assert run_up == pytest.approx((50 / 3.6) ** 2 / 3 + 50 / 3.6 * 4)
+    first = min(action.at_time_s for action in plan.actions)
+    assert first < plan.metrics["hazard_s"] and ads.gate_time_s == pytest.approx(first + plan.lead_in_s)
+    # Lane -1 runs along +x at y = 1.75 from the ego's start at s = 20.
+    assert (ads.gate.x, ads.gate.y) == pytest.approx((20 + 50 / 3.6 * first, 1.75), abs=0.01)
+    assert ads.ego.x == pytest.approx(ads.gate.x - run_up, abs=0.01) and ads.speed_mps == pytest.approx(50 / 3.6, abs=0.001)
+    assert ads.tolerance_mps == pytest.approx(2 / 3.6, abs=0.001)
+    assert ads.route[0][:2] == pytest.approx([ads.ego.x, ads.ego.y]) and ads.route[-1][0] > ads.gate.x
+    moto = ads.actors["moto1"]
+    assert moto.ratio == pytest.approx(0.6) and moto.gate.x == pytest.approx(36 + 30 / 3.6 * first, abs=0.01)
+    assert moto.start.x == pytest.approx(moto.gate.x - 0.6 * run_up, abs=0.01)
+    # The XOSC carries it for the Bridge, and the gate clock it rewrites the storyboard to.
+    xml, _ = render_xosc(plan, "Town01")
+    parameters = {item.get("name"): item.get("value") for item in ET.fromstring(xml.split("\n", 1)[1]).iter("ParameterDeclaration")}
+    assert json.loads(parameters["sf_ads"]) == ads.model_dump(mode="json")
+    assert float(parameters["sf_t0_elapsed"]) == -1e6

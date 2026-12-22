@@ -12,5 +12,8 @@ pyinstaller --onefile --clean --name scenario-forge-bridge \
   --add-data "scenario_forge_bridge/carla_catalog.py:scenario_forge_bridge" \
   --add-data "scenario_forge_bridge/cut_in_sites.py:scenario_forge_bridge" \
   --add-data "scenario_forge_bridge/map_facts.py:scenario_forge_bridge" \
+  --add-data "scenario_forge_bridge/scenario_forge_vehicle_control.py:scenario_forge_bridge" \
+  --add-data "scenario_forge_bridge/scenario_forge_ads_gate.py:scenario_forge_bridge" \
+  --add-data "scenario_forge_bridge/scenario_forge_route.py:scenario_forge_bridge" \
   pyinstaller_entry.py
 echo "Built: $(pwd)/dist/scenario-forge-bridge"

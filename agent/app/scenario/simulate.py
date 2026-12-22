@@ -1,7 +1,8 @@
 """Kinematic simulation of a composed scenario, assuming the ego does not react.
 
 The ego keeps its lane and speed (or, to measure the difficulty, brakes at full force from a given time); every other actor follows its own lane and its timed actions (speed changes at a
-rate, lane changes moving linearly to the neighbouring lane). Each step measures every actor against the ego's way:
+rate, lane changes moving linearly to the neighbouring lane). An actor off the lanes (a pedestrian, a parked vehicle)
+moves straight on the way it faces; a pedestrian speeds up or slows down at WALKER_ACCEL_MPS2, as a CARLA walker does whatever the action asks. Each step measures every actor against the ego's way:
 whether it is in the ego's path, the gap along the path, time-to-collision (TTC) and collisions. "The incident
 happens" is then a plain question on these numbers, for any kind of actor or manoeuvre.
 """
@@ -11,12 +12,18 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass, field
 
+from app.catalog.models import LaneWaypoint
 from app.scenario.lanes import LaneGraph, Path
-from app.scenario.physics import LIMITS
+from app.scenario.physics import LIMITS, WALKER_ACCEL_MPS2
 from app.scenario.spec import ActionSpec, ResolvedActor
 
 DT_S = 0.1
 PATH_MARGIN_M = 0.1  # extra lateral clearance still counted as "in the ego's path"
+# A collision that counts for a corner case: the bodies overlap sideways by at least this share of the narrower one's
+# width (a graze at the edge may not happen on CARLA).
+SOLID_OVERLAP_SHARE = 0.3
+# A pedestrian counts as hit (solidly) only by the ego's front: its centre at most this far behind the front bumper.
+FRONT_HIT_M = 1.0
 # An actor in the ego's path is "in view" from this bumper gap on.
 VIEW_M = 60.0
 
@@ -73,7 +80,12 @@ class Interaction:
     closing_at_min_kmh: float | None = None
     distance_at_min_m: float | None = None
     collision_at_s: float | None = None
+    solid_collision_at_s: float | None = None  # first collision with at least SOLID_OVERLAP_SHARE sideways overlap
     min_lateral_m: float = math.inf
+    # Every step, wherever the actor is: (t, gap from the ego's front to the actor's rear along the ego's way (m,
+    # negative once alongside or behind), the actor's speed along that way (m/s)).
+    # (A pedestrian's own speed instead: it walks across the way.)
+    track: list[tuple[float, float, float]] = field(default_factory=list)
     ahead_at_entry: bool | None = None  # in front of the ego when it first entered the ego's path
     # At that moment: centre-to-centre distance along the ego's way (+ ahead), both speeds along it (m/s).
     entry_offset_m: float | None = None
@@ -92,7 +104,17 @@ class Interaction:
             "closing_at_min_kmh": self.closing_at_min_kmh, "distance_at_min_m": self.distance_at_min_m,
             "entry_ttc_s": self.entry_ttc_s, "in_path_first_s": self.in_path_first_s,
             "collision_at_s": self.collision_at_s, "collision": self.collision_at_s is not None,
+            "solid_collision_at_s": self.solid_collision_at_s,
         }
+
+    def at(self, t: float) -> tuple[float, float] | None:
+        """(gap ahead m, actor speed m/s) at the last step at or before `t`; None before the first step."""
+        found = None
+        for step in self.track:
+            if step[0] > t + 1e-9:
+                break
+            found = step[1], step[2]
+        return found
 
 
 @dataclass
@@ -134,6 +156,9 @@ def _start_action(body: Body, action: ActionSpec, t: float, graph: LaneGraph, eg
         body.change = (path, 0.0, t, float(action.duration_s or 0.0), body.d)
         return side
     target = 0.0 if action.type == "brake_to_stop" else float(action.target_speed_kmh or 0.0) / 3.6
+    if body.actor.kind == "pedestrian":
+        body.target_v, body.rate = target, WALKER_ACCEL_MPS2
+        return None
     default = limits.max_decel_mps2 if target < body.v else limits.max_accel_mps2
     body.target_v, body.rate = target, abs(float(action.acceleration_mps2 or default))
     return None
@@ -159,7 +184,8 @@ def simulate(ego: ResolvedActor, actors: list[ResolvedActor], actions: list[Acti
         raise SimulationError("EGO_LANE_NOT_FOUND", "Không tìm thấy làn xe chạy của ego tại vị trí đã chọn.", "ego.start")
     bodies = {"ego": Body(ego, ego_path, ego_path.origin, ego.speed_kmh / 3.6)}
     for actor in actors:
-        path = graph.path(actor.road_id, actor.lane_id, actor.s, ahead=travel + 120.0)
+        path = _straight(actor, travel + 120.0) if actor.pose else graph.path(actor.road_id, actor.lane_id, actor.s,
+                                                                              ahead=travel + 120.0)
         if path is None:
             raise SimulationError("ACTOR_LANE_NOT_FOUND", f"Không tìm thấy làn của {actor.id}.", "actors")
         bodies[actor.id] = Body(actor, path, 0.0, actor.speed_kmh / 3.6)
@@ -201,6 +227,14 @@ def simulate(ego: ResolvedActor, actors: list[ResolvedActor], actions: list[Acti
     return outcome
 
 
+def _straight(actor: ResolvedActor, length: float) -> Path:
+    """The way an actor off the lanes faces, from its pose."""
+    pose, yaw = actor.pose, math.radians(actor.pose.yaw)
+    ends = [(pose.x, pose.y), (pose.x + math.cos(yaw) * length, pose.y + math.sin(yaw) * length)]
+    return Path([LaneWaypoint(x=x, y=y, z=pose.z, yaw=pose.yaw, road_id=actor.road_id, lane_id=actor.lane_id, s=actor.s,
+                              lane_type="None") for x, y in ends])
+
+
 def _overlap(a: Body, b: Body, ego_path: Path) -> bool:
     ax, ay = a.position(0.0)
     bx, by = b.position(0.0)
@@ -219,6 +253,8 @@ def _measure(record: Interaction, body: Body, ego: Body, ego_path: Path, t: floa
     record.min_lateral_m = min(record.min_lateral_m, lateral)
     v_along = (along - previous_along[actor.id]) / DT_S if actor.id in previous_along else body.v
     previous_along[actor.id] = along
+    record.track.append((t, round(along - actor.length_m / 2 - (ego.d + me.length_m / 2), 2),
+                         body.v if actor.kind == "pedestrian" else v_along))
     in_range = 0.5 < along < ego_path.length - 0.5
     in_path = in_range and lateral < (me.width_m + actor.width_m) / 2 + PATH_MARGIN_M
     if not in_path:
@@ -236,6 +272,10 @@ def _measure(record: Interaction, body: Body, ego: Body, ego_path: Path, t: floa
     if gap <= 0:
         if record.collision_at_s is None:
             record.collision_at_s = t
+        overlap = (me.width_m + actor.width_m) / 2 - lateral
+        front = actor.kind != "pedestrian" or along - ego.d >= me.length_m / 2 - FRONT_HIT_M
+        if record.solid_collision_at_s is None and front and overlap >= SOLID_OVERLAP_SHARE * min(me.width_m, actor.width_m):
+            record.solid_collision_at_s = t
         return
     ttc = gap / closing if closing > 0.05 else math.inf
     if math.isfinite(ttc) and record.entry_ttc_s is None:

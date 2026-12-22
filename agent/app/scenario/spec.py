@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
+from app.catalog.models import Pose
 from app.scenario.environment import EnvironmentSelection
 from pydantic import BaseModel, Field
 
@@ -27,12 +28,19 @@ class EgoSpec(BaseModel):
 
 class ActorSpec(BaseModel):
     id: str = Field(description="Short unique name (letters, digits, underscore), e.g. moto1, truck1.")
-    blueprint_id: str = Field(description="An id from catalog.vehicles, of the kind case_plan asks for.")
+    blueprint_id: str = Field(description="An id from catalog.vehicles (or catalog.pedestrians), of the kind case_plan "
+                                          "asks for.")
     lane_offset: int = Field(description="Starting lane relative to the ego's lane: 0 same lane, +1 left, -1 right (in the "
                                          "driving direction). Only a same-direction lane that exists at ds_m (see "
-                                         "describe_location).")
+                                         "describe_location). 0 when road_edge is set.")
     ds_m: float = Field(description="Longitudinal position relative to the ego, centre to centre (m): + ahead, - behind.")
     speed_kmh: float
+    road_edge: Literal["left", "right"] | None = Field(default=None, description=(
+        "A pedestrian, or a vehicle parked at the roadside (speed_kmh 0, no actions), stands just beyond the edge of the "
+        "driving lanes on this side of the ego's travel, at ds_m; null for a vehicle driving in a lane."))
+    run_up_m: float | None = Field(default=None, description=(
+        "A pedestrian only: how far beyond the road edge it starts its dash into the road (m, 0.6-4); null: 2.5, and "
+        "null for a vehicle. The system tunes it with the speeds."))
 
 
 class ActionSpec(BaseModel):
@@ -74,6 +82,10 @@ class ResolvedActor(BaseModel):
     lane_id: int
     s: float
     speed_kmh: float
+    # Off the driving lanes (a pedestrian, a parked vehicle): CARLA world pose, the yaw being the way it faces (and walks);
+    # road_id/lane_id/s are then the ego's lane abreast of it.
+    pose: Pose | None = None
+    road_edge: Literal["left", "right"] | None = None
 
 
 class ResolvedAction(ActionSpec):
@@ -81,6 +93,27 @@ class ResolvedAction(ActionSpec):
     speed_at_start_kmh: float
     # The side a lane change actually goes ("into_ego_lane" resolved to left/right by the simulation).
     resolved_direction: Literal["left", "right"] | None = None
+
+
+class AdsActorStart(BaseModel):
+    """A vehicle keeping pace with the ego until the gate in a run with an ADS (app.scenario.ads)."""
+
+    start: Pose
+    gate: Pose  # where it is when the ego reaches the gate
+    ratio: float  # its speed / the ego's before the gate
+    route: list[list[float]]  # [x, y, z] along its lane, CARLA world coordinates
+
+
+class AdsStart(BaseModel):
+    """How a run with a driving system under test starts and when its timeline begins (app.scenario.ads)."""
+
+    gate: Pose  # the ego's centre at the sync moment
+    gate_time_s: float  # that moment on the XOSC's own timeline (lead-in included)
+    speed_mps: float  # the prompt's ego speed, to be held when the gate is reached
+    tolerance_mps: float
+    ego: Pose  # standing start, the run-up back from the gate
+    route: list[list[float]]
+    actors: dict[str, AdsActorStart] = Field(default_factory=dict)
 
 
 class ScenarioPlan(BaseModel):
@@ -102,6 +135,12 @@ class ScenarioPlan(BaseModel):
     # hazard; every moving vehicle then starts this much earlier on its lane (lead_in_starts, by actor id).
     lead_in_s: float = 0.0
     lead_in_starts: dict[str, StartLane] = Field(default_factory=dict)
+    # Where the ego and every vehicle on a lane start in the XOSC (after the lead-in), in CARLA world coordinates.
+    start_poses: dict[str, Pose] = Field(default_factory=dict)
+    # How a run with a driving system under test starts from standstill and still meets the prompt at T0.
+    ads_start: AdsStart | None = None
+    # Parked vehicles and standing people the description asks for (app.scenario.scene): static, never in the incident.
+    background: list[ResolvedActor] = Field(default_factory=list)
     # The checked spec this plan was built from: the structure a family's other cases are tuned from (not stored).
     spec: ScenarioSpec | None = Field(default=None, exclude=True)
 

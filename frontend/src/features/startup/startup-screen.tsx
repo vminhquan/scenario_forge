@@ -403,8 +403,11 @@ function bridgeServerUrl(): string {
 type GuideOs = "ubuntu" | "windows";
 
 // The installers live in frontend/public/bridge/: uv, the Bridge CLI, then `cs-runner`, which asks the CARLA version.
+// SF_SITE: the scripts fetch the wheel from this site, not from their built-in default (the production site).
 function installCommand(os: GuideOs, origin: string): string {
-  return os === "ubuntu" ? `curl -LsSf ${origin}/bridge/install.sh | sh` : `irm ${origin}/bridge/install.ps1 | iex`;
+  return os === "ubuntu"
+    ? `curl -LsSf ${origin}/bridge/install.sh | SF_SITE=${origin} sh`
+    : `$env:SF_SITE = "${origin}"; irm ${origin}/bridge/install.ps1 | iex`;
 }
 
 // CARLA with a window, so the camera can follow the ego during a run (DX11 on Windows: DX12 fails on shader compilation).

@@ -79,6 +79,8 @@ def describe(graph: LaneGraph, road_id: int, lane_id: int, s: float) -> Start | 
     if point.is_junction:
         tags.append("in_junction")
     left, right = _count(graph, point, "left"), _count(graph, point, "right")
+    tags += [f"roadside_parking_{side}" for side in ("left", "right") if graph.can_park(point, side)]
+    tags += [f"outer_lane_{side}" for side in ("left", "right") if graph.outer_lane(point, side)]
     if left + right:
         tags.append("multi_lane")
     else:

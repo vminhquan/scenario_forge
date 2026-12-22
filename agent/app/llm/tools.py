@@ -28,7 +28,8 @@ from pydantic import BaseModel, Field, ValidationError
 
 SUBMIT_TOOL = "submit_scenario"
 LocationTag = Literal["straight", "gentle_curve", "curve", "junction_approach", "intersection_4way_approach",
-                      "multi_lane", "single_lane"]
+                      "multi_lane", "single_lane", "roadside_parking_left", "roadside_parking_right", "outer_lane_left",
+                      "outer_lane_right"]
 
 
 class FindLocations(BaseModel):
@@ -38,7 +39,12 @@ class FindLocations(BaseModel):
 
     map_name: str = Field(description="The map of case_plan.")
     tags: list[LocationTag] | None = Field(description="All must be present. curve/straight/junction_approach/"
-                                                       "intersection_4way_approach from case_plan.road.")
+                                                       "intersection_4way_approach from case_plan.road; "
+                                                       "roadside_parking_<side>: a shoulder or parking lane beyond the "
+                                                       "driving lanes on that side, where a vehicle can park; "
+                                                       "outer_lane_<side>: no other driving lane between the ego's "
+                                                       "lane and the road edge on that side (a pedestrian there steps "
+                                                       "straight into the ego's lane).")
     adjacent_lane: Literal["left", "right", "either"] | None = Field(
         description="A same-direction lane next to the ego on this side (case_plan.side, or either when side is null). "
                     "Null when the behaviour needs no adjacent lane.")

@@ -8,7 +8,7 @@
 $ErrorActionPreference = "Stop"
 
 # The Bridge wheel is served next to this script (frontend/public/bridge/). SF_SITE: the site it is served from.
-$BridgeWheel = "scenario_forge_bridge-0.9.3-py3-none-any.whl"
+$BridgeWheel = "scenario_forge_bridge-0.9.5-py3-none-any.whl"
 $Site = if ($env:SF_SITE) { $env:SF_SITE } else { "https://c4-app-065.io.vn" }
 $Source = if ($env:SF_BRIDGE_SOURCE) { $env:SF_BRIDGE_SOURCE } else { "$Site/bridge/$BridgeWheel" }
 
@@ -24,7 +24,7 @@ if (-not (Get-Command uv -ErrorAction SilentlyContinue)) {
 $env:Path = "$env:USERPROFILE\.local\bin;$env:USERPROFILE\.cargo\bin;$env:Path"
 
 Write-Host "Cài Scenario Forge Bridge…"
-uv tool install --force --quiet $Source
+uv tool install --force --reinstall --quiet $Source
 if ($LASTEXITCODE -ne 0) { Write-Host "Cài Scenario Forge Bridge thất bại."; return }
 $Bin = Join-Path (uv tool dir --bin) "scenario-forge-bridge.exe"
 & $Bin --version

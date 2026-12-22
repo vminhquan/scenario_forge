@@ -469,16 +469,19 @@ def set_config(
     runner_root: str = typer.Option(None, "--runner-root", help="Thư mục chứa scenario_runner.py, ví dụ ~/scenario_runner."),
     carla_root: str = typer.Option(None, "--carla-root", help="Thư mục cài CARLA (có PythonAPI/carla/agents)."),
     camera: str = typer.Option(None, "--camera", help="follow: camera cửa sổ CARLA bám xe ego khi chạy test; off: không đụng tới camera."),
+    sim_hz: int = typer.Option(None, "--sim-hz", help="Số bước mô phỏng mỗi giây (CARLA chạy đồng bộ, bước cố định 1/sim_hz s). Mặc định 100."),
 ) -> None:
     """Xem hoặc đổi cấu hình (máy chủ, địa chỉ CARLA, tên máy, Simulator Runner)."""
     cfg = config_store.load()
     if camera and camera not in ("follow", "off"):
         fail("--camera chỉ nhận follow hoặc off.")
+    if sim_hz is not None and not 10 <= sim_hz <= 200:
+        fail("--sim-hz phải từ 10 tới 200.")
     paths = {key: os.path.abspath(os.path.expanduser(value)) if value else value
              for key, value in (("runner_python", runner_python), ("runner_root", runner_root), ("carla_root", carla_root))}
     changed = False
     for field, value in (("server", server and server.rstrip("/")), ("carla_host", carla_host), ("carla_port", carla_port), ("name", name),
-                         *paths.items(), ("camera", camera)):
+                         *paths.items(), ("camera", camera), ("sim_hz", sim_hz)):
         if value:
             setattr(cfg, field, value)
             changed = True
@@ -486,7 +489,7 @@ def set_config(
         config_store.save(cfg)
         log("Đã lưu cấu hình.")
     typer.echo(f"server={cfg.server}\ncarla={cfg.carla_host}:{cfg.carla_port}\nname={cfg.name or machine.hostname()}")
-    typer.echo(f"runner_python={cfg.runner_python}\nrunner_root={cfg.runner_root}\ncarla_root={cfg.carla_root}\ncamera={cfg.camera}")
+    typer.echo(f"runner_python={cfg.runner_python}\nrunner_root={cfg.runner_root}\ncarla_root={cfg.carla_root}\ncamera={cfg.camera}\nsim_hz={cfg.sim_hz}")
     for problem in runner_problems(cfg):
         typer.secho(f"  ! {problem}", fg=typer.colors.YELLOW)
 

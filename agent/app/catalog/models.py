@@ -29,6 +29,7 @@ class NeighborLane(BaseModel):
     lane_id: int
     s: float = 0.0
     lane_type: str | None = None
+    lane_width: float | None = None  # catalogs synced before the Bridge exported it: None
 
 
 class LaneWaypoint(Pose):

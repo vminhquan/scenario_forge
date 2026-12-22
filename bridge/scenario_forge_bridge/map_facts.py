@@ -83,7 +83,8 @@ def _neighbor(waypoint: Any, side: str) -> Optional[Dict[str, Any]]:
         return None
     if other is None:
         return None
-    return {**lane_ref(other), "s": round(float(other.s), 2), "lane_type": enum_name(other.lane_type)}
+    return {**lane_ref(other), "s": round(float(other.s), 2), "lane_type": enum_name(other.lane_type),
+            "lane_width": round(float(other.lane_width), 2)}
 
 
 def lane_rules(waypoint: Any) -> Dict[str, Any]:

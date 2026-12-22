@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from app.catalog.models import Blueprint
+from app.catalog.models import Blueprint, CatalogV1
 
 LANE_WIDTH_M = 3.5
 MOTORCYCLE_ID_HINTS = ("motorcycle", "yamaha", "kawasaki", "vespa", "harley-davidson")
@@ -33,11 +33,18 @@ LIMITS: dict[str, Limits] = {
     "bus": Limits(90, 1.5, 6.0, 1.2, 11.0, 2.6, 3.2, "bus"),
     "motorcycle": Limits(120, 5.0, 8.0, 2.5, 2.2, 0.8, 1.5, "motorbike"),
     "bicycle": Limits(35, 1.5, 4.0, 1.0, 1.8, 0.6, 1.7, "bicycle"),
+    # Walking to running (no lane changes).
+    "pedestrian": Limits(15, 8.0, 8.0, 1.5, 0.5, 0.5, 1.8, "pedestrian"),
 }
+# A CARLA walker given a new speed gets there at about this rate whatever the scenario asks (measured on CARLA 0.9.16
+# traces: 0 to 10 km/h in about 0.6 s, so it ran 1.9-2.0 m in its first second).
+WALKER_ACCEL_MPS2 = 4.5
 
 
 def kind_of(blueprint: Blueprint) -> str | None:
-    """car, van, truck, bus, motorcycle, bicycle; None for a blueprint whose kind is unknown."""
+    """car, van, truck, bus, motorcycle, bicycle, pedestrian; None for a blueprint whose kind is unknown."""
+    if blueprint.id.startswith("walker."):
+        return "pedestrian"
     base_type = (blueprint.base_type or "").lower()
     if base_type in LIMITS:
         return base_type
@@ -46,6 +53,11 @@ def kind_of(blueprint: Blueprint) -> str | None:
     if not base_type and blueprint.number_of_wheels == 4:
         return "car"
     return None
+
+
+def blueprints(catalog: CatalogV1) -> dict[str, Blueprint]:
+    """Every road user the catalog offers, vehicles and walkers, by blueprint id."""
+    return {item.id: item for item in [*catalog.vehicles, *catalog.walkers]}
 
 
 def size(blueprint: Blueprint, kind: str) -> tuple[float, float, float]:

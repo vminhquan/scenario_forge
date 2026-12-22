@@ -18,6 +18,10 @@ from app.catalog.models import CatalogV1, LaneWaypoint, NeighborLane
 LaneKey = tuple[int, int, int]  # road, section, lane
 LOCATE_TOLERANCE_M = 2.5
 PROJECT_CELL_M = 10.0  # grid cell for nearest-segment lookups
+MAX_LANES_ACROSS = 10  # driving lanes walked sideways to find a road edge
+# Beyond the road edge, where a vehicle can park: these lane types, at least this wide when the catalog gives a width.
+PARKABLE = ("Shoulder", "Parking")
+MIN_PARKING_WIDTH_M = 2.0
 
 
 def travel_sign(lane_id: int) -> int:
@@ -171,6 +175,30 @@ class LaneGraph:
     def is_four_way(self, junction_id: int | None) -> bool:
         info = self.junctions.get(junction_id) if junction_id is not None else None
         return bool(info and (info.four_way_candidate or (info.incoming_road_count or 0) >= 4))
+
+    def road_edge(self, point: LaneWaypoint, side: str) -> tuple[float, str | None, float | None]:
+        """(sideways distance from the centre of `point`'s lane to the outer edge of the driving lanes on `side` of its
+        travel, the type and width of the lane beyond that edge: None when the map has none or did not say). Lanes
+        running the other way count too: beyond the centre line their own left and right are swapped."""
+        distance, current, looking = point.lane_width / 2, point, side
+        for _ in range(MAX_LANES_ACROSS):
+            ref: NeighborLane | None = current.left_lane if looking == "left" else current.right_lane
+            found = self.locate(ref.road_id, ref.lane_id, ref.s) if ref is not None and ref.lane_type in (None, "Driving") else None
+            if found is None:
+                return distance, ref.lane_type if ref else None, ref.lane_width if ref else None
+            if travel_sign(found.point.lane_id) != travel_sign(current.lane_id):
+                looking = "right" if looking == "left" else "left"
+            distance += found.point.lane_width
+            current = found.point
+        return distance, None, None
+
+    def outer_lane(self, point: LaneWaypoint, side: str) -> bool:
+        """No driving lane lies between `point`'s lane and the road edge on `side` of its travel."""
+        return self.road_edge(point, side)[0] <= point.lane_width / 2 + 0.01
+
+    def can_park(self, point: LaneWaypoint, side: str) -> bool:
+        _, beyond, width = self.road_edge(point, side)
+        return beyond in PARKABLE and (width is None or width >= MIN_PARKING_WIDTH_M)
 
     def offset_lane(self, point: LaneWaypoint, lane_offset: int) -> LaneWaypoint | None:
         """Walk `lane_offset` lanes sideways: positive to the left of travel, negative to the right."""

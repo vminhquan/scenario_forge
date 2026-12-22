@@ -13,7 +13,9 @@ from world import snapshot
 ASSESSED = {"actor_quote": "Xe máy", "actor_kinds": ["motorcycle"], "situation_quote": "tạt đầu", "situation_behaviours": ["cut_in"], "unsupported": None,
             "questions": [], "weather_quote": None, "weather": [], "lighting_quote": None, "lighting": None,
             "road_quote": None, "road": None, "side_quote": None, "side": None, "speed_quote": None, "ego_speed_kmh": None,
-            "objective_quote": None, "requirement_ref": None}
+            "gap_quote": None, "gap_m": None, "actor_speed_quote": None, "actor_speed_kmh": None,
+            "scene_quote": None, "parked_vehicles": None, "bystanders": None,
+            "objective_quote": None, "requirement_ref": None, "occluder_quote": None, "occluder_kinds": []}
 SAVE_TO = {"project_id": 3, "user_id": 8, "prompt": "Xe máy tạt đầu ô tô", "request_hash": "h"}
 
 

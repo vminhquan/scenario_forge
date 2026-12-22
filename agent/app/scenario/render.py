@@ -2,7 +2,10 @@
 
 Any number of vehicles, each teleported to its resolved lane position with its start speed, then its timed actions:
 speed changes (linear over the time the rate needs), lane changes (by distance, as ScenarioRunner drives them) and
-braking to a stop. The LLM never writes XML or coordinates.
+braking to a stop. A pedestrian or a parked vehicle off the lanes, and the background, stand at their world pose
+(WorldPosition: OpenSCENARIO's right-handed frame, so y and the heading are CARLA's negated, the heading in radians); a
+pedestrian walks the way it faces at the speed its actions set (ScenarioRunner's PedestrianControl), at once. The LLM
+never writes XML or coordinates.
 
 A plan with a lead-in starts every moving vehicle that much earlier on its lane and shifts every time by it: the
 vehicles drive steadily into the checked scenario, so the ego has settled before the hazard. Actions keep time
@@ -10,13 +13,20 @@ triggers, the timeline the simulation and the difficulty were measured on. The s
 any collision of the ego, or once the ego has stood still (it stopped short of the hazard).
 
 Two global parameters, unused by the storyboard, tell the Bridge how to judge a run: critical_actor (the
-ScenarioObject, so the CARLA role_name, of the vehicle that causes the incident) and incident_start_s (when its first
-action starts).
+ScenarioObject, so the CARLA role_name, of the vehicle that causes the incident) and incident_start_s (T0, when the
+hazard starts: app.scenario.check.hazard_s; the critical actor's first action in plans without it).
+
+Two more serve a run with a driving system under test (ADS), which starts from standstill (app.scenario.ads): sf_ads,
+JSON of the plan's AdsStart (its standing start, the gate and every vehicle's pace), and sf_t0_elapsed, the seconds
+since the ego reached the gate at the prompt's speed. The Bridge rewrites the storyboard of such a run to start each
+action on sf_t0_elapsed instead of the simulation time; a no-brain run ignores both.
 """
 
 from __future__ import annotations
 
 import hashlib
+import json
+import math
 import xml.etree.ElementTree as ET
 
 from app.scenario.physics import LIMITS
@@ -44,12 +54,20 @@ def _time_trigger(parent: ET.Element, name: str, seconds: float) -> None:
     })
 
 
+# sf_t0_elapsed until the ego reaches the gate (app.scenario.ads): no action waits for a time this far back.
+T0_NOT_YET = -1e6
 # The ego standing still this long ends the scenario (a driving system stopped short of the hazard).
 STAND_STILL_S = 2.0
 
 
-def _stand_still_trigger(parent: ET.Element, name: str) -> None:
-    condition = ET.SubElement(ET.SubElement(parent, "ConditionGroup"), "Condition", {
+def _stand_still_trigger(parent: ET.Element, name: str, after_s: float = 0.0) -> None:
+    group = ET.SubElement(parent, "ConditionGroup")
+    if after_s > 0:
+        after = ET.SubElement(group, "Condition", {"name": f"{name}AfterIncident", "delay": "0", "conditionEdge": "rising"})
+        ET.SubElement(ET.SubElement(after, "ByValueCondition"), "SimulationTimeCondition", {
+            "value": _number(after_s), "rule": "greaterThan",
+        })
+    condition = ET.SubElement(group, "Condition", {
         "name": name, "delay": "0", "conditionEdge": "rising",
     })
     by_entity = ET.SubElement(condition, "ByEntityCondition")
@@ -76,6 +94,29 @@ def _criteria(stop_trigger: ET.Element) -> None:
         ET.SubElement(ET.SubElement(condition, "ByValueCondition"), "ParameterCondition", {
             "parameterRef": "", "value": "", "rule": "lessThan",
         })
+
+
+# A walker starts this far above the ground under its pose (ScenarioRunner adds 0.2 m) and settles: never inside a kerb.
+WALKER_DROP_M = 1.0
+
+
+def _pedestrian(parent: ET.Element, name: str, actor: ResolvedActor) -> None:
+    pedestrian = ET.SubElement(ET.SubElement(parent, "ScenarioObject", {"name": name}), "Pedestrian", {
+        "name": actor.blueprint_id, "model": actor.blueprint_id, "mass": "70", "pedestrianCategory": "pedestrian",
+    })
+    box = ET.SubElement(pedestrian, "BoundingBox")
+    ET.SubElement(box, "Center", {"x": "0", "y": "0", "z": _number(actor.height_m / 2)})
+    ET.SubElement(box, "Dimensions", {
+        "width": _number(actor.width_m), "length": _number(actor.length_m), "height": _number(actor.height_m),
+    })
+    ET.SubElement(ET.SubElement(pedestrian, "Properties"), "Property", {"name": "role_name", "value": "scenario"})
+
+
+def _entity(parent: ET.Element, name: str, actor: ResolvedActor) -> None:
+    if actor.kind == "pedestrian":
+        _pedestrian(parent, name, actor)
+    else:
+        _vehicle(parent, name, actor, ego=False)
 
 
 def _vehicle(parent: ET.Element, name: str, actor: ResolvedActor, *, ego: bool) -> None:
@@ -116,6 +157,15 @@ def _speed_action(parent: ET.Element, speed_mps: float, seconds: float) -> None:
 def _init_actor(parent: ET.Element, name: str, actor: ResolvedActor, plan: ScenarioPlan) -> None:
     private = ET.SubElement(parent, "Private", {"entityRef": name})
     teleport = ET.SubElement(ET.SubElement(private, "PrivateAction"), "TeleportAction")
+    pose = actor.pose or plan.start_poses.get(actor.id)
+    if pose is not None:
+        ET.SubElement(ET.SubElement(teleport, "Position"), "WorldPosition", {
+            "x": _number(pose.x), "y": _number(-pose.y),
+            "z": _number(pose.z + (WALKER_DROP_M if actor.kind == "pedestrian" else 0.0)),
+            "h": _number(round(-math.radians(pose.yaw), 6)), "p": "0", "r": "0",
+        })
+        _speed_action(ET.SubElement(private, "PrivateAction"), actor.speed_kmh / 3.6, 0.0)
+        return
     start = plan.lead_in_starts.get(actor.id)
     road_id, lane_id, s = (start.road_id, start.lane_id, start.s) if start else (actor.road_id, actor.lane_id, actor.s)
     ET.SubElement(ET.SubElement(teleport, "Position"), "LanePosition", {
@@ -124,7 +174,8 @@ def _init_actor(parent: ET.Element, name: str, actor: ResolvedActor, plan: Scena
     _speed_action(ET.SubElement(private, "PrivateAction"), actor.speed_kmh / 3.6, 0.0)
 
 
-def _event(maneuver: ET.Element, index: int, action: ResolvedAction, limits, lead_in_s: float) -> None:
+def _event(maneuver: ET.Element, index: int, action: ResolvedAction, limits, lead_in_s: float, *,
+           at_once: bool = False) -> None:
     event = ET.SubElement(maneuver, "Event", {"name": f"{action.actor}_{index}_{action.type}", "priority": "parallel"})
     private = ET.SubElement(ET.SubElement(event, "Action", {"name": f"{action.type}_{index}"}), "PrivateAction")
     start_mps = action.speed_at_start_kmh / 3.6
@@ -142,7 +193,7 @@ def _event(maneuver: ET.Element, index: int, action: ResolvedAction, limits, lea
         target = 0.0 if action.type == "brake_to_stop" else float(action.target_speed_kmh or 0) / 3.6
         default = limits.max_decel_mps2 if target < start_mps else limits.max_accel_mps2
         rate = abs(float(action.acceleration_mps2 or default))
-        _speed_action(private, target, abs(target - start_mps) / rate if rate else 0.0)
+        _speed_action(private, target, 0.0 if at_once or not rate else abs(target - start_mps) / rate)
     _time_trigger(ET.SubElement(event, "StartTrigger"), f"start_{action.actor}_{index}", action.at_time_s + lead_in_s)
 
 
@@ -187,24 +238,32 @@ def render_xosc(plan: ScenarioPlan, map_name: str) -> tuple[str, str]:
         "revMajor": "1", "revMinor": "0", "date": "2020-06-01T00:00:00",
         "description": f"Scenario Forge: {plan.title}"[:200], "author": "Scenario Forge agent",
     })
-    start = min((action.at_time_s for action in plan.actions if action.actor == plan.critical_actor),
-                default=0.0) + plan.lead_in_s
+    hazard = plan.metrics.get("hazard_s")
+    start = (hazard if isinstance(hazard, (int, float)) else min(
+        (action.at_time_s for action in plan.actions if action.actor == plan.critical_actor), default=0.0)) + plan.lead_in_s
     parameters = ET.SubElement(root, "ParameterDeclarations")
     ET.SubElement(parameters, "ParameterDeclaration", {"name": "critical_actor", "parameterType": "string",
                                                        "value": plan.critical_actor})
     ET.SubElement(parameters, "ParameterDeclaration", {"name": "incident_start_s", "parameterType": "double",
                                                        "value": _number(start)})
+    if plan.ads_start is not None:
+        ET.SubElement(parameters, "ParameterDeclaration", {
+            "name": "sf_ads", "parameterType": "string",
+            "value": json.dumps(plan.ads_start.model_dump(mode="json"), separators=(",", ":")),
+        })
+        ET.SubElement(parameters, "ParameterDeclaration", {"name": "sf_t0_elapsed", "parameterType": "double",
+                                                           "value": _number(T0_NOT_YET)})
     ET.SubElement(root, "CatalogLocations")
     ET.SubElement(ET.SubElement(root, "RoadNetwork"), "LogicFile", {"filepath": map_name})
     entities = ET.SubElement(root, "Entities")
     _vehicle(entities, EGO, plan.ego, ego=True)
-    for actor in plan.actors:
-        _vehicle(entities, actor.id, actor, ego=False)
+    for actor in [*plan.actors, *plan.background]:
+        _entity(entities, actor.id, actor)
     storyboard = ET.SubElement(root, "Storyboard")
     init_actions = ET.SubElement(ET.SubElement(storyboard, "Init"), "Actions")
     _environment(ET.SubElement(init_actions, "GlobalAction"), plan)
     _init_actor(init_actions, EGO, plan.ego, plan)
-    for actor in plan.actors:
+    for actor in [*plan.actors, *plan.background]:
         _init_actor(init_actions, actor.id, actor, plan)
 
     act = ET.SubElement(ET.SubElement(storyboard, "Story", {"name": "Scenario"}), "Act", {"name": "MainAct"})
@@ -217,14 +276,15 @@ def render_xosc(plan: ScenarioPlan, map_name: str) -> tuple[str, str]:
         ET.SubElement(ET.SubElement(group, "Actors", {"selectTriggeringEntities": "false"}), "EntityRef", {"entityRef": actor.id})
         maneuver = ET.SubElement(group, "Maneuver", {"name": f"{actor.id}_maneuver"})
         for index, action in actions:
-            _event(maneuver, index, action, LIMITS[by_actor[action.actor].kind], plan.lead_in_s)
+            kind = by_actor[action.actor].kind
+            _event(maneuver, index, action, LIMITS[kind], plan.lead_in_s, at_once=kind == "pedestrian")
     end = plan.duration_s + plan.lead_in_s
     _hold_until(act, end, plan.ego.speed_kmh / 3.6)
     _time_trigger(ET.SubElement(act, "StartTrigger"), "StartAct", 0)
     act_stop = ET.SubElement(act, "StopTrigger")
     _time_trigger(act_stop, "EndAct", end)
     _collision_trigger(act_stop, "EndActOnCollision")
-    _stand_still_trigger(act_stop, "EndActOnStandStill")
+    _stand_still_trigger(act_stop, "EndActOnStandStill", after_s=start)
     stop = ET.SubElement(storyboard, "StopTrigger")
     _time_trigger(stop, "EndScenario", end)
     _collision_trigger(stop, "EndScenarioOnCollision")

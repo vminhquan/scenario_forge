@@ -9,7 +9,7 @@
 set -eu
 
 # The Bridge wheel is served next to this script (frontend/public/bridge/). SF_SITE: the site it is served from.
-BRIDGE_WHEEL="scenario_forge_bridge-0.9.3-py3-none-any.whl"
+BRIDGE_WHEEL="scenario_forge_bridge-0.9.5-py3-none-any.whl"
 SITE="${SF_SITE:-https://c4-app-065.io.vn}"
 SOURCE="${SF_BRIDGE_SOURCE:-$SITE/bridge/$BRIDGE_WHEEL}"
 
@@ -30,7 +30,7 @@ fi
 export PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH"
 
 say "Cài Scenario Forge Bridge…"
-uv tool install --force --quiet "$SOURCE"
+uv tool install --force --reinstall --quiet "$SOURCE"
 BIN="$(uv tool dir --bin 2>/dev/null || printf '%s' "$HOME/.local/bin")/scenario-forge-bridge"
 "$BIN" --version
 

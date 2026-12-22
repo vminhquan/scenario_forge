@@ -154,13 +154,18 @@ class BridgeJobFailed(BaseModel):
 # ADS a Simulator run can put in the ego's seat. The Bridge maps each id to a ScenarioRunner controller
 # (scenario_forge_bridge.runner.ADS_CONTROLLERS); to add one: an id in AdsId, an entry here and the controller on the
 # Bridge. `shared`: the shared default machine offers it too. Validation runs for agent never use one (no-brain ego).
-AdsId = Literal["simple"]
+AdsId = Literal["simple", "cruise"]
 ADS_OPTIONS: dict[str, dict[str, Any]] = {
     "simple": {
         "name": "ADS Simple",
         "description": "Giữ làn, chạy đúng tốc độ kịch bản và phanh khi có xe hoặc người phía trước "
                        "(ScenarioRunner simple_vehicle_control). Không đánh lái né, bỏ qua đèn giao thông.",
         "shared": True,
+    },
+    "cruise": {
+        "name": "ADS Cruise (kiểm tra)",
+        "description": "Xuất phát từ đứng yên, tăng tốc 2 m/s² tới tốc độ của prompt rồi giữ làn, không phản ứng gì. "
+                       "Dùng để kiểm tra xuất phát đứng yên: ego qua điểm T0 đúng tốc độ và tình huống của prompt.",
     },
 }
 # What a shared run uses when the request names no ADS (older clients).

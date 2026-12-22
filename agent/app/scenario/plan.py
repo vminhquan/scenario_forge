@@ -2,7 +2,9 @@
 
 A CasePlan says WHAT the case is (who causes the incident, how, where, in which weather); the composing LLM then
 decides WHERE on the map and WITH WHICH NUMBERS. Behaviours are the manoeuvres the simulation and the XOSC export can
-play: vehicles on same-direction lanes with timed speed changes, lane changes and braking.
+play: vehicles on same-direction lanes with timed speed changes, lane changes and braking, and a pedestrian at the road
+edge walking across into the ego's path. People standing and vehicles parked around (the background) come only from
+the description (parked_vehicles, bystanders): the system places them (app.scenario.scene).
 """
 
 from __future__ import annotations
@@ -15,9 +17,9 @@ from app.scenario.explore import Start, all_starts
 from app.scenario.lanes import LaneGraph
 from pydantic import BaseModel, Field
 
-ActorKind = Literal["car", "van", "truck", "bus", "motorcycle", "bicycle"]
+ActorKind = Literal["car", "van", "truck", "bus", "motorcycle", "bicycle", "pedestrian"]
 Behaviour = Literal["cut_in", "cut_in_brake", "overtake_cut_in", "occluded_cut_in", "weaving", "sudden_brake",
-                    "slow_vehicle", "stopped_vehicle", "cut_out_reveal"]
+                    "slow_vehicle", "stopped_vehicle", "cut_out_reveal", "pedestrian_crossing", "occluded_pedestrian"]
 Road = Literal["straight", "curve", "junction_approach", "intersection_4way_approach"]
 Lighting = Literal["day", "sunset", "night"]
 
@@ -65,13 +67,33 @@ BEHAVIOURS: dict[str, BehaviourInfo] = {
         "critical stopped or very slow in the ego's lane far ahead; a supporting vehicle in the ego's lane between "
         "the ego and the critical, near the ego's speed, then lane_change to an adjacent lane (left/right as seen by "
         "the actor) to reveal the critical.", True),
+    "pedestrian_crossing": BehaviourInfo(
+        "a pedestrian dashes off the road edge across into the ego's lane",
+        "critical = a pedestrian standing (speed_kmh 0) at a road edge (road_edge: case_plan.side, else right) ahead of "
+        "the ego (ds_m > 0); one speed action (target_speed_kmh 8-15, a run, unless case_plan states its speed) makes it "
+        "run straight across the road into the ego's lane.", False),
+    "occluded_pedestrian": BehaviourInfo(
+        "a pedestrian steps out from behind a vehicle parked at the roadside into the ego's lane",
+        "a supporting vehicle parked at a road edge (road_edge: case_plan.side, else right; speed_kmh 0, no actions) "
+        "ahead of the ego; the critical pedestrian standing at the same road edge just beyond the parked vehicle's "
+        "front (its ds_m about half the parked vehicle's length + 1 m more), hidden from the ego by it; one speed action "
+        "(target_speed_kmh 8-15, a run, unless case_plan states its speed) makes it run across into the ego's lane.", False),
 }
 CUT_IN_FAMILY = {"cut_in", "cut_in_brake", "overtake_cut_in", "occluded_cut_in", "weaving"}
+# Behaviours where another road user hides the critical one or moves away to reveal it: the kinds that can.
+OCCLUDER_KINDS = {"occluded_cut_in": ("truck", "bus", "van"), "cut_out_reveal": ("car", "van", "truck", "bus"),
+                  "occluded_pedestrian": ("car", "van", "truck", "bus")}
+PEDESTRIAN_BEHAVIOURS = {"pedestrian_crossing", "occluded_pedestrian"}
+# A pedestrian in these behaviours dashes out (km/h), unless the description states its speed: Euro NCAP's running
+# adult crosses at 8 km/h; a walk is no surprise to the ego.
+PEDESTRIAN_RUN_KMH = (8.0, 15.0)
+# Background the description may ask for: at most this many of each.
+MAX_BACKGROUND = 10
 
 # What the form (or the request's locked fields) may say about the critical actor, in the Backend's vocabulary.
 ADVERSARY_KINDS: dict[str, set[str]] = {
     "motorcycle": {"motorcycle"}, "cyclist": {"bicycle"}, "bicycle": {"bicycle"}, "car": {"car", "van"},
-    "van": {"van", "car"}, "truck": {"truck", "bus"}, "bus": {"bus", "truck"},
+    "van": {"van", "car"}, "truck": {"truck", "bus"}, "bus": {"bus", "truck"}, "pedestrian": {"pedestrian"},
 }
 STANDARD_ENVIRONMENTS = {"clear", "rain", "heavy_rain", "fog", "night", "dusk"}
 
@@ -111,6 +133,16 @@ class CasePlan(BaseModel):
     speed_band: Literal["slow", "legal", "over", "stated"] | None = None
     ego_speed_range_kmh: tuple[float, float] | None = None
     difficulty: Literal["LOW", "MEDIUM", "HIGH", "CRITICAL"] | None = None
+    # What the description states about the hazard moment (app.scenario.check.hazard_s), held within
+    # check.HAZARD_GAP_TOLERANCE_M / HAZARD_SPEED_TOLERANCE_KMH; None when it does not say.
+    hazard_gap_m: float | None = Field(default=None, description="Gap from the ego's front to the critical actor's rear, "
+                                       "along the ego's lane, when the hazard starts (m).")
+    critical_speed_kmh: float | None = Field(default=None, description="The critical actor's speed when the hazard "
+                                             "starts (km/h).")
+    # Background the description asks for (0 when it says nothing): vehicles parked at the roadside and people
+    # standing on the pavement, static, placed by app.scenario.scene; never part of the incident.
+    parked_vehicles: int = Field(default=0, ge=0, le=MAX_BACKGROUND)
+    bystanders: int = Field(default=0, ge=0, le=MAX_BACKGROUND)
 
     def speed_bounds(self) -> tuple[float, float]:
         """The ego speeds the case allows: its band's range, else the planned speed ±10 km/h."""
@@ -119,10 +151,19 @@ class CasePlan(BaseModel):
         return self.ego_speed_kmh - 10.0, self.ego_speed_kmh + 10.0
 
     def needed_tags(self) -> set[str]:
-        tags = {self.road} if self.road else set()
-        if BEHAVIOURS[self.behaviour].adjacent_lane:
-            tags.add("multi_lane")
-        return tags
+        return ({self.road} if self.road else set()) | behaviour_tags(self.behaviour, self.side)
+
+
+def behaviour_tags(behaviour: str, side: str | None) -> set[str]:
+    """Location tags (app.scenario.explore) a behaviour needs where the ego starts."""
+    if BEHAVIOURS[behaviour].adjacent_lane:
+        return {"multi_lane"}
+    # A pedestrian steps out on the near side: the ego drives in the lane next to that road edge.
+    if behaviour == "occluded_pedestrian":
+        return {f"outer_lane_{side or 'right'}", f"roadside_parking_{side or 'right'}"}
+    if behaviour == "pedestrian_crossing":
+        return {f"outer_lane_{side or 'right'}"}
+    return set()
 
 
 def lanes_on_side(start: Start, side: str | None) -> bool:

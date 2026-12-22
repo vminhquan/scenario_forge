@@ -2,5 +2,6 @@
   {"prompt": "Xe máy tạt đầu khi người đi bộ băng qua đường", "expect": {"valid": false, "unsupported_contains": "người đi bộ"}},
   {"prompt": "Xe tải đi ngược chiều lấn sang làn của ego", "expect": {"valid": false, "unsupported_contains": "ngược chiều"}},
   {"prompt": "Xe tải phía trước làm rơi đồ xuống đường", "expect": {"valid": false, "unsupported_contains": "rơi đồ"}},
-  {"prompt": "Ô tô vượt đèn đỏ cắt ngang tại giao lộ", "expect": {"valid": false, "unsupported_any": true}}
+  {"prompt": "Ô tô vượt đèn đỏ cắt ngang tại giao lộ", "expect": {"valid": false, "unsupported_any": true}},
+  {"prompt": "Ego 40 km/h, con chó bất ngờ lao ra đường", "expect": {"valid": false, "unsupported_contains": "con chó"}}
 ]

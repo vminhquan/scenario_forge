@@ -7,5 +7,22 @@
   {"prompt": "Ô tô con đỗ hỏng giữa làn ban đêm",
    "expect": {"valid": true, "behaviours_any": ["stopped_vehicle"], "fixed": {"lighting": "night"}}},
   {"prompt": "Xe phía trước chuyển làn để lộ ra một xe tải đang dừng ở khúc cua",
-   "expect": {"valid": true, "behaviours_any": ["cut_out_reveal"], "fixed": {"road": "curve"}}}
+   "expect": {"valid": true, "behaviours_any": ["cut_out_reveal"], "fixed": {"road": "curve"}}},
+  {"prompt": "Ego 50 km/h, xe con phía trước cách 15 m phanh gấp",
+   "expect": {"valid": true, "actor": "xe con", "situation": "phanh gấp", "behaviours_any": ["sudden_brake"],
+              "fixed": {"ego_speed_kmh": 50, "hazard_gap_m": 15}}},
+  {"prompt": "Xe máy bị xe tải che khuất bất ngờ chuyển vào làn ego",
+   "expect": {"valid": true, "actor": "Xe máy", "behaviours_any": ["occluded_cut_in"]}},
+  {"prompt": "Ego 40 km/h, người đi bộ bất ngờ băng qua đường",
+   "expect": {"valid": true, "actor": "người đi bộ", "behaviours_any": ["pedestrian_crossing"], "fixed": {"ego_speed_kmh": 40},
+              "not_fixed": ["parked_vehicles", "bystanders"]}},
+  {"prompt": "Ego 30 km/h trong khu dân cư, trẻ em chạy ra từ sau ô tô đỗ ven đường",
+   "expect": {"valid": true, "actor": "trẻ em", "behaviours_any": ["occluded_pedestrian"],
+              "not_fixed": ["parked_vehicles", "bystanders"]}},
+  {"prompt": "Ngã tư khu dân cư đông người, nhiều xe đỗ hai bên đường, ego 30 km/h, người đi bộ băng qua đường",
+   "expect": {"valid": true, "actor": "người đi bộ", "behaviours_any": ["pedestrian_crossing"],
+              "fixed": {"ego_speed_kmh": 30, "parked_vehicles": 8, "bystanders": 8}}},
+  {"prompt": "Ego 40 km/h, 3 xe đỗ ven đường, xe máy phía trước phanh gấp",
+   "expect": {"valid": true, "actor": "xe máy", "behaviours_any": ["sudden_brake"],
+              "fixed": {"ego_speed_kmh": 40, "parked_vehicles": 3}, "not_fixed": ["bystanders"]}}
 ]

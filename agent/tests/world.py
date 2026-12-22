@@ -1,8 +1,10 @@
 """A small synthetic CARLA snapshot for tests.
 
-Road 1 (300 m) continues into road 2 (200 m) along +x. Each has two lanes running along +x (lane -1 nearest the
+Road 0 (150 m) continues into road 1 (300 m), and road 1 into road 2 (200 m), along +x. Each has two lanes running along +x (lane -1 nearest the
 centre line, lane -2 to its right, i.e. larger y in CARLA's left-handed frame) and one lane running the other way
-(lane 1). Waypoints every 2 m with neighbours, and the topology linking the roads.
+(lane 1). Beyond the driving lanes: a 2.5 m parking lane right of lane -2, a pavement right of lane 1 (beyond the
+centre line, seen from lanes -1/-2: the left edge). Waypoints every 2 m with neighbours, and the topology linking the
+roads.
 Apart from them, road 10 (150 m) runs into junction 50 (road 11, 20 m, a four-way) and on into road 12 (100 m).
 `single_lane=True` keeps only lanes -1 and 1: no same-direction neighbour anywhere.
 """
@@ -13,14 +15,21 @@ from app.catalog.models import SelectedSnapshot
 
 LANE_Y = {-1: 1.75, -2: 5.25, 1: -1.75}
 # road -> (x of s=0, length, y offset, junction id)
-ROADS = {1: (0.0, 300.0, 0.0, None), 2: (300.0, 200.0, 0.0, None),
+ROADS = {0: (-150.0, 150.0, 0.0, None), 1: (0.0, 300.0, 0.0, None), 2: (300.0, 200.0, 0.0, None),
          10: (0.0, 150.0, 1000.0, None), 11: (150.0, 20.0, 1000.0, 50), 12: (170.0, 100.0, 1000.0, None)}
+
+
+# The lane beyond the outermost driving lane on a side: (lane id, type, width).
+ROADSIDE = {(-2, "right"): (-3, "Parking", 2.5), (1, "right"): (2, "Sidewalk", 2.0)}
 
 
 def _neighbor(road: int, lane: int, s: float, side: str, lanes) -> dict | None:
     # Left/right relative to the lane's travel direction.
     order = {-2: {"left": -1}, -1: {"left": 1, "right": -2}, 1: {"left": -1}}
     other = order[lane].get(side)
+    if (lane, side) in ROADSIDE and (lane == 1 or -2 in lanes):
+        other, kind, width = ROADSIDE[(lane, side)]
+        return {"road_id": road, "section_id": 0, "lane_id": other, "s": s, "lane_type": kind, "lane_width": width}
     if other is None or other not in lanes:
         return None
     return {"road_id": road, "section_id": 0, "lane_id": other, "s": s, "lane_type": "Driving"}
@@ -56,10 +65,14 @@ def snapshot(map_name: str = "Town01", snapshot_id: int = 1, *, presets: list[st
                  "width_m": 2.6},
                 {"id": "vehicle.bh.crossbike", "base_type": "bicycle", "number_of_wheels": 2},
             ],
+            "walkers": [{"id": "walker.pedestrian.0001"}, {"id": "walker.pedestrian.0002"}],
             "spawn_points": [{"x": 0, "y": 0}],
             "waypoints": waypoints(lanes),
             "weather_presets": presets if presets is not None else ["Default", "ClearNoon", "HardRainNight", "WetSunset"],
             "topology": [
+                {"start": {"road_id": 0, "lane_id": -1, "s": 0}, "end": {"road_id": 1, "lane_id": -1, "s": 0}},
+                {"start": {"road_id": 0, "lane_id": -2, "s": 0}, "end": {"road_id": 1, "lane_id": -2, "s": 0}},
+                {"start": {"road_id": 1, "lane_id": 1, "s": 300}, "end": {"road_id": 0, "lane_id": 1, "s": 150}},
                 {"start": {"road_id": 1, "lane_id": -1, "s": 0}, "end": {"road_id": 2, "lane_id": -1, "s": 0}},
                 {"start": {"road_id": 1, "lane_id": -2, "s": 0}, "end": {"road_id": 2, "lane_id": -2, "s": 0}},
                 {"start": {"road_id": 2, "lane_id": 1, "s": 200}, "end": {"road_id": 1, "lane_id": 1, "s": 300}},

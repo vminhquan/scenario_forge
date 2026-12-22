@@ -15,6 +15,7 @@ import math
 import re
 import shutil
 import signal
+import socket
 import subprocess
 import threading
 import time
@@ -27,23 +28,39 @@ from scenario_forge_bridge import api, runtime
 from scenario_forge_bridge import config as config_store
 from scenario_forge_bridge.carla_probe import CarlaProbe, probe_carla
 from scenario_forge_bridge.config import BridgeConfig
+from scenario_forge_bridge.scenario_forge_route import Ruler
 
 Log = Callable[[str], None]
 Send = Callable[[dict], Awaitable[None]]
 
 # Who drives the ego in a test run: run.assign's `ads`, picked on the Test Suite screen (backend ADS_OPTIONS; None for
-# older runs). Validation runs for agent always use NO_BRAIN: ScenarioRunner's default NpcVehicleControl keeps the
-# lane and the scenario's speed and never reacts.
+# older runs). Validation runs for agent always use NO_BRAIN: the ego keeps its lane and exactly the scenario's speed
+# and never reacts (NO_BRAIN_CONTROLLER).
 # ScenarioRunner v0.9.15/16 refuses --agent with --openscenario ("Agents are currently only compatible with route
 # scenarios"), so an ADS is one of its OpenSCENARIO controllers, assigned to the ego in the Init (ControllerAction).
 NO_BRAIN = "no-brain"
+# scenario_forge_vehicle_control.py: CARLA physics along the lane (NpcVehicleControl), the horizontal velocity put back
+# when it drifts from the planned speed; it never reacts. Every other vehicle of a scenario drives with it too, slowing
+# down at the rate the XOSC gives (max_deceleration). ScenarioRunner imports a module given as a .py path.
+NO_BRAIN_CONTROLLER = {"module": str(Path(__file__).with_name("scenario_forge_vehicle_control.py"))}
 ADS_CONTROLLERS: dict[str, dict[str, str]] = {
     # srunner/scenariomanager/actorcontrols/simple_vehicle_control.py: follows the lane at the scenario's speed and
     # brakes for vehicles, bikes and pedestrians ahead (sensor.other.obstacle, forward channel only, no swerving).
     # Traffic lights are ignored: their phase is not part of the scenario and would make runs differ.
     "simple": {"module": "simple_vehicle_control", "consider_obstacles": "true", "max_deceleration": "8.0"},
+    # No-brain from standstill: gets going at 2 m/s² up to the scenario's speed and never reacts. A run with it shows
+    # that the standing start still meets the prompt at the gate (it hits the critical actor as planned).
+    "cruise": {**NO_BRAIN_CONTROLLER, "max_acceleration": "2.0"},
 }
 ADS_CHOICES = (NO_BRAIN, *ADS_CONTROLLERS)
+# An ADS that needs the XOSC's standing start (sf_ads): it cannot play the no-brain timeline.
+ADS_NEED_START = frozenset({"cruise"})
+# scenario_forge_ads_gate.py wraps the ADS of a run from standstill: it starts the scenario's timeline when the ego
+# passes the gate at the prompt's speed (global parameter ADS_ELAPSED, seconds since then).
+ADS_GATE_MODULE = str(Path(__file__).with_name("scenario_forge_ads_gate.py"))
+ADS_ELAPSED = "sf_t0_elapsed"
+# How long a run from standstill may take to reach the gate beyond twice the run-up at the prompt's speed.
+ADS_GATE_GRACE_S = 30.0
 
 # Without criteria_* conditions in the StopTrigger, ScenarioRunner prints "Nothing to analyze" and passes.
 CRITERIA = ("CollisionTest",)
@@ -64,9 +81,12 @@ LOG_TAIL_CHARS = 3000
 CLEANUP_TIMEOUT_S = 20
 # Trace recorder (TRACE_CODE): samples per simulated second, and how long it may take to notice the ego is gone
 # and write trace.json on its own after ScenarioRunner exits before it gets SIGTERM.
-TRACE_HZ = 10
+TRACE_HZ = 100
 TRACE_SELF_EXIT_S = 3
 TRACE_FILE = "trace.json"
+# Contacts with road/ground meshes or sub-threshold physics solver jitter are not vehicle/obstacle collisions.
+IGNORED_COLLISION_TYPES = frozenset({"static.road", "static.ground", "static.roadline"})
+MIN_COLLISION_IMPULSE = 5.0
 
 # Runs in the runner Python while a scenario plays: keeps the CARLA window camera on the ego ("hero" / "Ego"),
 # and pulls back to frame both vehicles when another actor comes within 30 m. Exits when the ego is gone.
@@ -155,7 +175,10 @@ signal.signal(signal.SIGTERM, lambda *_: stop.set())
 client = carla.Client(host, port); client.set_timeout(10)
 lock = threading.Lock()
 known, frames, events, last_hit = {}, [], [], {}
-s = {"t0": None, "t": 0.0, "every": None, "prev": None, "n": 0, "vmax": 0.0, "dmin": None, "ttc": None}
+s = {"t0": None, "t": 0.0, "last_ts": None, "vmax": 0.0, "dmin": None, "ttc": None}
+interval = 1.0 / max(hz, 1.0)
+COLLISION_GRACE_S = 0.5
+IGNORED = ("static.road", "static.ground", "static.roadline")
 
 def info(a):
     e = a.bounding_box.extent
@@ -183,9 +206,6 @@ if ego is None:
     sys.exit(0)
 ego_id = ego.id
 known[ego_id] = info(ego)
-fixed = world.get_settings().fixed_delta_seconds
-if fixed:
-    s["every"] = max(1, round(1.0 / (hz * fixed)))
 
 def measure(states):
     ex, ey, eyaw, evx, evy, elen = states[ego_id]
@@ -206,22 +226,16 @@ def measure(states):
 
 def sample(snap):
     ts = snap.timestamp.elapsed_seconds
-    if s["every"] is None:
-        # No fixed step (asynchronous world): derive the tick length from two snapshots.
-        if s["prev"] is None or ts <= s["prev"]:
-            s["prev"] = ts
-            return
-        s["every"] = max(1, round(1.0 / (hz * (ts - s["prev"]))))
-    s["n"] += 1
-    if (s["n"] - 1) % s["every"]:
+    if s["last_ts"] is not None and ts - s["last_ts"] < interval * 0.9:
         return
     if snap.find(ego_id) is None:
         stop.set()
         return
     with lock:
+        s["last_ts"] = ts
         if s["t0"] is None:
             s["t0"] = ts
-        t = round(ts - s["t0"], 3)
+        t = round(ts - s["t0"], 4)
         s["t"] = t
         rows, states = [], {}
         for aid, meta in known.items():
@@ -233,7 +247,8 @@ def sample(snap):
             rows.append([aid, round(tr.location.x, 2), round(tr.location.y, 2), round(tr.rotation.yaw, 1),
                          round(math.sqrt(v.x * v.x + v.y * v.y + v.z * v.z), 2)])
         frames.append({"t": t, "a": rows})
-        measure(states)
+        if ego_id in states:
+            measure(states)
 
 def on_tick(snap):
     try:
@@ -242,18 +257,32 @@ def on_tick(snap):
         print(f"sample: {exc}", flush=True)
 
 def on_hit(event):
-    other = event.other_actor.id if event.other_actor is not None else 0
+    oa = event.other_actor
+    kind = (oa.type_id if oa is not None else "") or ""
+    if kind.lower() in IGNORED:
+        return
+    imp = getattr(event, "normal_impulse", None)
+    impulse = round(math.sqrt(imp.x * imp.x + imp.y * imp.y + imp.z * imp.z), 1) if imp is not None else None
+    if impulse is not None and impulse < 5.0:
+        return
+    other = oa.id if oa is not None else 0
+    role = (oa.attributes.get("role_name", "") if oa is not None and getattr(oa, "attributes", None) else "") or ""
     with lock:
-        t = round(event.timestamp - s["t0"], 3) if s["t0"] is not None else 0.0
+        if oa is not None and other not in known and kind.startswith(("vehicle.", "walker.")):
+            try:
+                known[other] = info(oa)
+            except Exception:
+                known[other] = {"role": role, "type_id": kind, "kind": "walker" if kind.startswith("walker.") else "vehicle",
+                                "length": 0.0, "width": 0.0}
+        t = round(event.timestamp - s["t0"], 4) if s["t0"] is not None else 0.0
         # The sensor reports every physics frame in contact: one event per other actor until 1 s without contact.
         previous = last_hit.get(other)
         last_hit[other] = t
-        if previous is not None and t - previous < 1.0:
+        if previous is not None and 0 <= t - previous < 1.0:
             return
         loc = event.transform.location
-        kind = event.other_actor.type_id if event.other_actor is not None else ""
         events.append({"t": t, "type": "collision", "actor": ego_id, "other": other, "other_type": kind,
-                       "x": round(loc.x, 2), "y": round(loc.y, 2)})
+                       "other_role": role, "impulse": impulse, "x": round(loc.x, 2), "y": round(loc.y, 2)})
 
 def write():
     with lock:
@@ -284,6 +313,8 @@ try:
             pass
         stop.wait(0.5)
 finally:
+    # A synchronous ScenarioRunner ends on the very tick of the collision: its event is still on the way, give it time.
+    time.sleep(COLLISION_GRACE_S)
     try:
         world.remove_on_tick(handle)
     except Exception:
@@ -430,7 +461,17 @@ def prepare_xosc(xosc: str, names: tuple[str, ...] = CRITERIA, ads: str = NO_BRA
       writes no report: the vehicle playing the hero (role_name hero, or named Ego) is marked as the ego.
     """
     root = ET.fromstring(xosc)
+    header = root.find("FileHeader")
+    if header is not None and header.get("description"):
+        # ScenarioRunner names its JSON report after FileHeader.description: long UTF-8 titles hit Errno 36 on Linux.
+        header.set("description", "ScenarioForge")
+    _, incident_start_s = incident_facts(xosc)
     _ensure_ego(root)
+    ads_start = parse_ads_start(xosc) if ads != NO_BRAIN else None
+    if ads in ADS_NEED_START and ads_start is None:
+        raise CaseFailed("ADS_START_UNAVAILABLE", (
+            "Test case này chưa có điểm xuất phát đứng yên cho ADS: nó được sinh trước khi hệ thống hỗ trợ, hoặc làn phía "
+            "sau ego quá ngắn để tăng tốc tới tốc độ của prompt. Sinh lại test case (chọn vị trí có đoạn đường dài hơn)."))
     storyboard = root.find("Storyboard")
     if storyboard is None:
         raise CaseFailed("INVALID_XOSC", "XOSC không có Storyboard")
@@ -440,7 +481,10 @@ def prepare_xosc(xosc: str, names: tuple[str, ...] = CRITERIA, ads: str = NO_BRA
     end_after = next((item.get("value") for item in trigger.iter("SimulationTimeCondition") if item.get("value")), None) or str(END_AFTER_S)
 
     _fix_lane_changes(storyboard)
-    _assign_ads(root, storyboard, ads)
+    _assign_ads(root, storyboard, ads, ads_start)
+    _drive_actors_exactly(root, storyboard, ads_start)
+    if ads_start is not None:
+        _start_standing(root, storyboard, ads_start)
 
     first_act = next(storyboard.iter("Act"), None)
     init_actions = storyboard.find("Init/Actions")
@@ -457,9 +501,12 @@ def prepare_xosc(xosc: str, names: tuple[str, ...] = CRITERIA, ads: str = NO_BRA
                                  {"name": "ActEndAfterTime", "delay": "0", "conditionEdge": "rising"})
             ET.SubElement(ET.SubElement(cond, "ByValueCondition"), "SimulationTimeCondition", {"value": end_after, "rule": "greaterThan"})
         _stop_on_ego_collision(root, act)
+        _guard_stand_still(act, ads, incident_start_s)
         _hold_until_stop(root, act)
         if ads != NO_BRAIN:
             _hold_after_stop(act)
+        if ads_start is not None:
+            _play_from_gate(act, ads_start)
 
     existing = {cond.get("name") for cond in trigger.iter("Condition")}
     missing = [name for name in names if f"criteria_{name}" not in existing]
@@ -492,6 +539,26 @@ def _stop_on_ego_collision(root: ET.Element, act: ET.Element) -> None:
     ET.SubElement(ET.SubElement(by_entity, "TriggeringEntities", {"triggeringEntitiesRule": "any"}),
                   "EntityRef", {"entityRef": ego})
     ET.SubElement(ET.SubElement(by_entity, "EntityCondition"), "CollisionCondition")
+
+
+def _guard_stand_still(act: ET.Element, ads: str, incident_start_s: float | None) -> None:
+    """StandStillCondition is for an ADS that braked to a stop after the hazard started. Never end a no-brain baseline
+    run on standstill, and gate ADS standstill on SimulationTime > incident_start_s."""
+    stop = act.find("StopTrigger")
+    if stop is None:
+        return
+    for group in list(stop.findall("ConditionGroup")):
+        if group.find(".//StandStillCondition") is None:
+            continue
+        if ads == NO_BRAIN:
+            stop.remove(group)
+            continue
+        if incident_start_s and incident_start_s > 0 and group.find(".//SimulationTimeCondition") is None:
+            after = ET.Element("Condition", {"name": "StandStillAfterIncident", "delay": "0", "conditionEdge": "rising"})
+            ET.SubElement(ET.SubElement(after, "ByValueCondition"), "SimulationTimeCondition", {
+                "value": format(incident_start_s, ".6f").rstrip("0").rstrip(".") or "0", "rule": "greaterThan",
+            })
+            group.insert(0, after)
 
 
 def _hold_until_stop(root: ET.Element, act: ET.Element) -> None:
@@ -566,28 +633,43 @@ def _ensure_ego(root: ET.Element) -> None:
         kind.set("value", "ego_vehicle")
 
 
-def _assign_ads(root: ET.Element, storyboard: ET.Element, ads: str) -> None:
-    """Hand the ego to the ADS controller: a ControllerAction in its Init (ScenarioRunner reads it there), replacing
-    any controller the XOSC assigned. NO_BRAIN leaves the XOSC as it is."""
-    if ads == NO_BRAIN:
-        return
-    if ads not in ADS_CONTROLLERS:
+def _assign_ads(root: ET.Element, storyboard: ET.Element, ads: str, ads_start: dict | None = None) -> None:
+    """Hand the ego to the ADS controller (NO_BRAIN: NO_BRAIN_CONTROLLER): a ControllerAction in its Init
+    (ScenarioRunner reads it there), replacing any controller the XOSC assigned. In a run from standstill the ADS
+    runs inside ADS_GATE_MODULE, which starts the timeline at the gate; it gets going at 2 m/s² at most unless its
+    own arguments say otherwise."""
+    if ads != NO_BRAIN and ads not in ADS_CONTROLLERS:
         raise CaseFailed("UNKNOWN_ADS", f"Không có ADS '{ads}'. Chọn một trong: {', '.join(ADS_CHOICES)}")
     ego = next((item.get("name") for item in root.findall("Entities/ScenarioObject")
                 if any(prop.get("name") == "type" and prop.get("value") == "ego_vehicle" for prop in item.iter("Property"))), None)
     actions = storyboard.find("Init/Actions")
     if ego is None or actions is None:
+        if ads == NO_BRAIN:
+            return  # nothing to drive: ScenarioRunner plays the file as it is
         raise CaseFailed("INVALID_XOSC", "XOSC không có xe ego hoặc Init để gắn ADS")
     private = next((item for item in actions.findall("Private") if item.get("entityRef") == ego), None)
     if private is None:
         private = ET.SubElement(actions, "Private", {"entityRef": ego})
     for action in [item for item in private.findall("PrivateAction") if item.find("ControllerAction") is not None]:
         private.remove(action)
+    controller = NO_BRAIN_CONTROLLER if ads == NO_BRAIN else ADS_CONTROLLERS[ads]
+    if ads_start is not None:
+        gate = ads_start["gate"]
+        inner = {"max_acceleration": "2.0", **controller}
+        controller = {"module": ADS_GATE_MODULE, "gate_x": _text(gate["x"]), "gate_y": _text(gate["y"]),
+                      "gate_yaw": _text(gate["yaw"]), "gate_speed": _text(ads_start["speed_mps"]),
+                      "gate_tolerance": _text(ads_start["tolerance_mps"]),
+                      **{f"inner_{key}": value for key, value in inner.items()}}
+    private.insert(0, _controller_action(f"ScenarioForgeADS_{ads}", controller))
+
+
+def _controller_action(name: str, properties: dict[str, str]) -> ET.Element:
+    """A PrivateAction assigning a ScenarioRunner controller (module and its arguments)."""
     control = ET.Element("ControllerAction")
-    controller = ET.SubElement(ET.SubElement(control, "AssignControllerAction"), "Controller", {"name": f"ScenarioForgeADS_{ads}"})
-    properties = ET.SubElement(controller, "Properties")
-    for name, value in ADS_CONTROLLERS[ads].items():
-        ET.SubElement(properties, "Property", {"name": name, "value": value})
+    controller = ET.SubElement(ET.SubElement(control, "AssignControllerAction"), "Controller", {"name": name})
+    listed = ET.SubElement(controller, "Properties")
+    for key, value in properties.items():
+        ET.SubElement(listed, "Property", {"name": key, "value": value})
     # ScenarioRunner iterates this element unconditionally (openscenario_parser.get_controller): it must be present.
     override = ET.SubElement(control, "OverrideControllerValueAction")
     for tag in ("Throttle", "Brake", "Clutch", "ParkingBrake", "SteeringWheel"):
@@ -595,7 +677,163 @@ def _assign_ads(root: ET.Element, storyboard: ET.Element, ads: str) -> None:
     ET.SubElement(override, "Gear", {"number": "0", "active": "false"})
     action = ET.Element("PrivateAction")
     action.append(control)
-    private.insert(0, action)
+    return action
+
+
+def _drive_actors_exactly(root: ET.Element, storyboard: ET.Element, ads_start: dict | None = None) -> None:
+    """Every vehicle but the ego, unless the XOSC gives it a controller, drives with NO_BRAIN_CONTROLLER: at exactly
+    its speeds, slowing down at the strongest rate its SpeedActions give (linear over a time: the drop / that time).
+    ScenarioRunner itself sets a new target speed at once and leaves the rate to the controller. In a run from
+    standstill each vehicle of ads_start keeps pace with the ego until the gate (sync_* arguments)."""
+    pace = (ads_start or {}).get("actors") or {}
+    actions = storyboard.find("Init/Actions")
+    if actions is None:
+        return
+    egos = {item.get("name") for item in root.findall("Entities/ScenarioObject")
+            if any(prop.get("name") == "type" and prop.get("value") == "ego_vehicle" for prop in item.iter("Property"))}
+    for item in root.findall("Entities/ScenarioObject"):
+        name = item.get("name")
+        if item.find("Vehicle") is None or name in egos:
+            continue
+        private = next((entry for entry in actions.findall("Private") if entry.get("entityRef") == name), None)
+        if private is None or private.find("PrivateAction/ControllerAction") is not None:
+            continue
+        speed = _number(next((node.get("value") for node in private.iter("AbsoluteTargetSpeed")), "0"))
+        changes = []
+        for group in storyboard.iter("ManeuverGroup"):
+            if [ref.get("entityRef") for ref in group.findall("Actors/EntityRef")] != [name]:
+                continue
+            for event in group.iter("Event"):
+                action = event.find(".//SpeedAction")
+                start = event.find("StartTrigger//SimulationTimeCondition")
+                target = action.find(".//AbsoluteTargetSpeed") if action is not None else None
+                if target is not None and start is not None:
+                    changes.append((_number(start.get("value")), action.find("SpeedActionDynamics"), _number(target.get("value"))))
+        rates = []
+        for _, dynamics, target in sorted(changes, key=lambda change: change[0]):
+            seconds = _number(dynamics.get("value")) if dynamics is not None and dynamics.get("dynamicsDimension") == "time" else 0
+            if target < speed and seconds > 0:
+                rates.append((speed - target) / seconds)
+            speed = target
+        controller = dict(NO_BRAIN_CONTROLLER)
+        if rates:
+            controller["max_deceleration"] = format(round(max(rates), 2), "g")
+        if name in pace:
+            gate = pace[name]["gate"]
+            controller.update({"sync_ratio": _text(pace[name]["ratio"]), "sync_x": _text(gate["x"]),
+                               "sync_y": _text(gate["y"])})
+        private.insert(0, _controller_action(f"ScenarioForgeActor_{name}", controller))
+
+
+def _text(value: float) -> str:
+    text = format(float(value), ".6f").rstrip("0").rstrip(".")
+    return "0" if text in ("", "-0") else text
+
+
+def parse_ads_start(xosc: str) -> dict | None:
+    """The XOSC's sf_ads (agent app.scenario.ads: standing start, gate, pace of every vehicle); None in older files
+    and when the lanes behind were too short for it."""
+    try:
+        root = ET.fromstring(xosc)
+    except ET.ParseError:
+        return None
+    value = next((item.get("value") for item in root.iterfind("ParameterDeclarations/ParameterDeclaration")
+                  if item.get("name") == "sf_ads"), None)
+    try:
+        found = json.loads(value) if value else None
+    except ValueError:
+        return None
+    return found if isinstance(found, dict) and {"gate", "ego", "route", "speed_mps"} <= found.keys() else None
+
+
+def _world_position(parent: ET.Element, pose: dict | list) -> None:
+    """CARLA world coordinates as an OpenSCENARIO WorldPosition (right-handed: y and the heading negated)."""
+    x, y, z, yaw = (pose["x"], pose["y"], pose.get("z", 0.0), pose.get("yaw", 0.0)) if isinstance(pose, dict) else (*pose[:3], 0.0)
+    ET.SubElement(parent, "WorldPosition", {"x": _text(x), "y": _text(-y), "z": _text(z),
+                                            "h": _text(-math.radians(yaw)), "p": "0", "r": "0"})
+
+
+def _route(points: list) -> ET.Element:
+    """A PrivateAction driving along `points` (the Init's routes move into the first Act, see prepare_xosc)."""
+    action = ET.Element("PrivateAction")
+    route = ET.SubElement(ET.SubElement(ET.SubElement(action, "RoutingAction"), "AssignRouteAction"), "Route",
+                          {"name": "ScenarioForgeRoute", "closed": "false"})
+    for point in points:
+        _world_position(ET.SubElement(ET.SubElement(route, "Waypoint", {"routeStrategy": "shortest"}), "Position"), point)
+    return action
+
+
+def _start_standing(root: ET.Element, storyboard: ET.Element, ads_start: dict) -> None:
+    """A run from standstill: the ego stands at its start, a run-up back from the gate, with its route and the prompt's
+    speed as the speed to drive (set once the scenario runs: in the Init ScenarioRunner would give it that speed at
+    once); every vehicle keeping pace with it starts as far back in proportion, with its route."""
+    actions = storyboard.find("Init/Actions")
+    ego = next((item.get("name") for item in root.findall("Entities/ScenarioObject")
+                if any(prop.get("name") == "type" and prop.get("value") == "ego_vehicle" for prop in item.iter("Property"))), None)
+    if actions is None or ego is None:
+        return
+    starts = {ego: (ads_start["ego"], ads_start["route"])}
+    starts.update({name: (item["start"], item["route"]) for name, item in (ads_start.get("actors") or {}).items()})
+    for private in actions.findall("Private"):
+        found = starts.get(private.get("entityRef"))
+        if found is None:
+            continue
+        position = private.find("PrivateAction/TeleportAction/Position")
+        if position is not None:
+            for child in list(position):
+                position.remove(child)
+            _world_position(position, found[0])
+        if private.get("entityRef") == ego:
+            for action in [item for item in private.findall("PrivateAction") if item.find("LongitudinalAction") is not None]:
+                private.remove(action)
+        private.append(_route(found[1]))
+    act = next(storyboard.iter("Act"), None)
+    if act is None:
+        return
+    group = ET.Element("ManeuverGroup", {"name": "AdsSetSpeed", "maximumExecutionCount": "1"})
+    ET.SubElement(ET.SubElement(group, "Actors", {"selectTriggeringEntities": "false"}), "EntityRef", {"entityRef": ego})
+    event = ET.SubElement(ET.SubElement(group, "Maneuver", {"name": "AdsSetSpeedManeuver"}), "Event",
+                          {"name": "AdsSetSpeedEvent", "priority": "parallel"})
+    speed = ET.SubElement(ET.SubElement(ET.SubElement(ET.SubElement(event, "Action", {"name": "AdsSetSpeed"}),
+                                                      "PrivateAction"), "LongitudinalAction"), "SpeedAction")
+    ET.SubElement(speed, "SpeedActionDynamics", {"dynamicsShape": "step", "value": "0", "dynamicsDimension": "time"})
+    ET.SubElement(ET.SubElement(speed, "SpeedActionTarget"), "AbsoluteTargetSpeed", {"value": _text(ads_start["speed_mps"])})
+    condition = ET.SubElement(ET.SubElement(ET.SubElement(event, "StartTrigger"), "ConditionGroup"), "Condition",
+                              {"name": "AdsSetSpeedStart", "delay": "0", "conditionEdge": "rising"})
+    ET.SubElement(ET.SubElement(condition, "ByValueCondition"), "SimulationTimeCondition", {"value": "0", "rule": "greaterThan"})
+    act.insert(0, group)
+
+
+def _play_from_gate(act: ET.Element, ads_start: dict) -> None:
+    """A run from standstill plays the scenario's timeline from when the ego passes the gate: every time condition
+    t > 0 of the Act (its events, its end, the event holding it open) becomes ADS_ELAPSED > t - gate_time. The Act
+    also ends ADS_GATE_GRACE_S past twice the run-up time when the ego never gets there (an invalid run). It never
+    ends on the ego standing still: it stands at the start, and ScenarioRunner AND-s conditions as "each was true
+    once", so no condition can keep that standstill out."""
+    gate_time = float(ads_start.get("gate_time_s") or 0.0)
+    for condition in act.iter("Condition"):
+        by_value = condition.find("ByValueCondition")
+        timer = by_value.find("SimulationTimeCondition") if by_value is not None else None
+        if timer is None or _number(timer.get("value")) <= 0:
+            continue
+        by_value.remove(timer)
+        ET.SubElement(by_value, "ParameterCondition", {"parameterRef": ADS_ELAPSED, "rule": "greaterThan",
+                                                       "value": _text(_number(timer.get("value")) - gate_time)})
+    stop = act.find("StopTrigger")
+    if stop is None:
+        return
+    for group in list(stop.findall("ConditionGroup")):
+        if group.find(".//StandStillCondition") is not None:
+            stop.remove(group)
+    ego, gate = ads_start["ego"], ads_start["gate"]
+    run_up = math.hypot(gate["x"] - ego["x"], gate["y"] - ego["y"])
+    after_gate = max((_number(item.get("value")) for item in stop.iter("ParameterCondition")
+                      if item.get("parameterRef") == ADS_ELAPSED), default=0.0)
+    limit = 2 * run_up / max(float(ads_start["speed_mps"]), 0.1) + ADS_GATE_GRACE_S + after_gate
+    condition = ET.SubElement(ET.SubElement(stop, "ConditionGroup"), "Condition",
+                              {"name": "AdsNeverAtGate", "delay": "0", "conditionEdge": "rising"})
+    ET.SubElement(ET.SubElement(condition, "ByValueCondition"), "SimulationTimeCondition",
+                  {"value": _text(limit), "rule": "greaterThan"})
 
 
 def _start_poses(storyboard: ET.Element) -> dict[str, tuple[float, float, float]]:
@@ -699,23 +937,66 @@ def incident_facts(xosc: str) -> tuple[str | None, float | None]:
     return values.get("critical_actor") or None, start
 
 
-def judge(outcome: Outcome, trace: dict, critical: str, incident_start_s: float | None) -> None:
-    """Phase-1 verdict, in place: did the ego avoid colliding with the vehicle that causes the incident?
-    PASS: no collision. FAIL: the first collision is with `critical`. INVALID: the first collision is with anything
-    else (another vehicle, a guard rail), or the scenario ended before the incident started; the case did not test
-    the corner case. A collision ScenarioRunner counted but the trace did not record keeps the CollisionTest FAIL."""
+def _is_valid_collision(event: dict) -> bool:
+    if event.get("type") != "collision":
+        return False
+    kind = str(event.get("other_type") or "").lower()
+    if kind in IGNORED_COLLISION_TYPES:
+        return False
+    impulse = event.get("impulse")
+    if isinstance(impulse, (int, float)) and impulse < MIN_COLLISION_IMPULSE:
+        return False
+    return True
+
+
+def judge(outcome: Outcome, trace: dict, critical: str, incident_start_s: float | None, ads: str = NO_BRAIN) -> None:
+    """Unified collision & non-collision verdict:
+    - Road/ground mesh contacts (static.road/ground/roadline) and sub-threshold micro-impulses are ignored.
+    - Any first valid collision before `incident_start_s` (T0, the hazard) is INVALID: the corner case had not
+      started, whatever was hit.
+    - Baseline (no-brain): FAIL (valid collision) only when the first valid collision is with `critical`; hitting
+      anything else first is INVALID.
+    - ADS test run: FAIL when the ego collides with `critical`, OR collides with any obstacle/vehicle at or after
+      `incident_start_s` (e.g. swerving into a guardrail).
+    - PASS: zero valid collisions and the scenario ran up to or past `incident_start_s` (shorter runs are INVALID)."""
     actors = trace.get("actors") or {}
-    hits = [event for event in trace.get("events") or [] if event.get("type") == "collision"]
+    raw_collisions = [event for event in (trace.get("events") or []) if event.get("type") == "collision"]
+    non_road = [event for event in raw_collisions
+                if str(event.get("other_type") or "").lower() not in IGNORED_COLLISION_TYPES]
+    hits = [event for event in non_road if _is_valid_collision(event)]
     scenario_s = outcome.metrics.get("scenario_duration_s")
     outcome.metrics["critical_actor"] = critical
     if hits:
-        other = actors.get(str(hits[0].get("other"))) or {}
-        role = other.get("role") or ""
-        outcome.metrics["collision_with"] = role or other.get("type_id") or hits[0].get("other_type") or "unknown"
-        outcome.verdict = "FAIL" if role == critical else "INVALID"
-        if outcome.verdict == "INVALID":
-            outcome.metrics["invalid_reason"] = f"Ego va chạm {outcome.metrics['collision_with']} trước, không phải {critical}."
+        first = hits[0]
+        other = actors.get(str(first.get("other"))) or {}
+        role = first.get("other_role") or other.get("role") or ""
+        hit_name = role or other.get("type_id") or first.get("other_type") or "unknown"
+        hit_t = first.get("t")
+        outcome.metrics["collision"] = True
+        outcome.metrics["collision_count"] = max(int(outcome.metrics.get("collision_count") or 0), len(hits))
+        outcome.metrics["collision_with"] = hit_name
+        before_hazard = incident_start_s is not None and isinstance(hit_t, (int, float)) and hit_t < incident_start_s
+        if before_hazard:
+            outcome.verdict = "INVALID"
+            outcome.metrics["invalid_reason"] = (f"Ego va chạm {hit_name} lúc {hit_t:g} s, trước khi {critical} "
+                                                 f"bắt đầu sự cố ({incident_start_s:g} s).")
+        elif role == critical or ads != NO_BRAIN:
+            outcome.verdict = "FAIL"
+        else:
+            outcome.verdict = "INVALID"
+            outcome.metrics["invalid_reason"] = f"Ego va chạm {hit_name} trước, không phải {critical}."
+    elif non_road and not hits:
+        # Only sub-threshold micro-impulses occurred: treat as non-collision.
+        outcome.metrics["collision"] = False
+        outcome.metrics["collision_count"] = 0
+        if incident_start_s is not None and scenario_s is not None and scenario_s < incident_start_s:
+            outcome.verdict = "INVALID"
+            outcome.metrics["invalid_reason"] = (f"Kịch bản kết thúc lúc {scenario_s:g} s, trước khi {critical} bắt đầu "
+                                                 f"sự cố ({incident_start_s:g} s).")
+        else:
+            outcome.verdict = "PASS"
     elif outcome.metrics["collision"]:
+        # ScenarioRunner's CollisionTest counted a real (non-road) collision that the trace missed: keep FAIL.
         return
     elif incident_start_s is not None and scenario_s is not None and scenario_s < incident_start_s:
         outcome.verdict = "INVALID"
@@ -723,6 +1004,67 @@ def judge(outcome: Outcome, trace: dict, critical: str, incident_start_s: float 
                                              f"sự cố ({incident_start_s:g} s).")
     else:
         outcome.verdict = "PASS"
+
+
+def gate_crossing(trace: dict, ads_start: dict) -> dict | None:
+    """When the ego passed the gate (along its route, as the gate controller measures) in the trace: {"t_s", "speed_mps",
+    "max_before_mps"} interpolated between the two frames around it; None when it never got there."""
+    actors = trace.get("actors") or {}
+    ego = next((key for key, item in actors.items() if str(item.get("role", "")).lower() in ("hero", "ego", "ego_vehicle")), None)
+    gate = ads_start["gate"]
+    yaw = math.radians(float(gate.get("yaw", 0.0)))
+    route = [point[:2] for point in ads_start.get("route") or []]
+    ruler = Ruler(route, (gate["x"], gate["y"])) if len(route) >= 2 else None
+    before, top = None, 0.0
+    for frame in trace.get("frames") or []:
+        row = next((row for row in frame.get("a") or [] if str(row[0]) == ego), None)
+        if row is None:
+            continue
+        if ruler is not None:
+            ahead = ruler.to_mark(row[1], row[2])
+        else:
+            ahead = (gate["x"] - row[1]) * math.cos(yaw) + (gate["y"] - row[2]) * math.sin(yaw)
+        t, speed = float(frame["t"]), float(row[4])
+        if ahead <= 0:
+            if before is None:
+                return None  # already past it at the first frame: not a run from the standing start
+            t0, ahead0, speed0 = before
+            share = ahead0 / (ahead0 - ahead) if ahead0 > ahead else 1.0
+            return {"t_s": round(t0 + share * (t - t0), 3), "speed_mps": round(speed0 + share * (speed - speed0), 2),
+                    "max_before_mps": round(top, 2)}
+        before, top = (t, ahead, speed), max(top, speed)
+    return None
+
+
+def _kmh(mps: float) -> str:
+    return f"{mps * 3.6:.1f} km/h"
+
+
+def judge_gate(outcome: Outcome, trace: dict | None, ads_start: dict) -> float | None:
+    """A run from standstill counts only when the ego passed the gate at the prompt's speed (± the tolerance): that
+    moment is T0 of the scenario, and its time is returned. Otherwise the run is INVALID (invalid_code): the ADS never
+    got there (or there is no trace to tell), got there too slow or too fast, or slowed down before it."""
+    target, tolerance = float(ads_start["speed_mps"]), float(ads_start.get("tolerance_mps") or 0.0)
+    crossing = gate_crossing(trace, ads_start) if trace is not None else None
+    if crossing is not None:
+        outcome.metrics.update({"t0_s": crossing["t_s"], "ego_speed_at_t0_mps": crossing["speed_mps"]})
+        if abs(crossing["speed_mps"] - target) <= tolerance:
+            return crossing["t_s"]
+        if crossing["max_before_mps"] >= target - tolerance and crossing["speed_mps"] < target - tolerance:
+            code, reason = "INVALID_ADS_EARLY_SLOWDOWN", (
+                f"ADS đã đạt {_kmh(crossing['max_before_mps'])} rồi giảm tốc trước T0: qua điểm bắt đầu với "
+                f"{_kmh(crossing['speed_mps'])}, prompt yêu cầu {_kmh(target)} (± {_kmh(tolerance)}).")
+        else:
+            code, reason = "INVALID_ADS_SPEED", (
+                f"Ego qua điểm bắt đầu (T0) với {_kmh(crossing['speed_mps'])}, prompt yêu cầu {_kmh(target)} "
+                f"(± {_kmh(tolerance)}).")
+    elif trace is None:
+        code, reason = "INVALID_NO_TRACE", "Không có trace để xác định thời điểm ego qua điểm bắt đầu (T0)."
+    else:
+        code, reason = "INVALID_TIMEOUT", "Ego không tới được điểm bắt đầu (T0) của kịch bản."
+    outcome.verdict = "INVALID"
+    outcome.metrics.update({"invalid_code": code, "invalid_reason": reason})
+    return None
 
 
 def _number(value) -> float:
@@ -780,6 +1122,15 @@ def crash_message(exit_code: int | None) -> str | None:
 
 
 # ---------------------------------------------------------------- one test case
+
+
+def _free_port(default: int = 8050) -> int:
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+            sock.bind(("127.0.0.1", 0))
+            return int(sock.getsockname()[1])
+    except OSError:
+        return default
 
 
 def _stop(process: subprocess.Popen) -> None:
@@ -870,9 +1221,14 @@ def run_case(cfg: BridgeConfig, case: dict, workdir: Path, log: Log | None = Non
             recorder = None  # the trace is optional: the test case runs without it
 
     command = [cfg.runner_python, "scenario_runner.py", "--openscenario", str(scenario),
-               "--host", cfg.carla_host, "--port", str(cfg.carla_port), "--timeout", str(CARLA_CLIENT_TIMEOUT_S),
+               "--host", cfg.carla_host, "--port", str(cfg.carla_port),
+               "--trafficManagerPort", str(_free_port()), "--timeout", str(CARLA_CLIENT_TIMEOUT_S),
+               # Synchronous at a fixed step: every controller, the gate and the trace see each 1/sim_hz s, whatever
+               # the machine's load (asynchronous CARLA stepped 11-95 ms apart).
+               "--sync", "--frameRate", str(cfg.sim_hz),
                "--json", "--outputDir", str(workdir)]
     started = time.monotonic()
+    exit_code = None
     try:
         # Output goes to a file, never a pipe: a full or closed pipe hangs or breaks ScenarioRunner.
         with open(workdir / "runner.log", "wb") as runner_log:
@@ -905,6 +1261,9 @@ def run_case(cfg: BridgeConfig, case: dict, workdir: Path, log: Log | None = Non
     except OSError as exc:
         raise CaseFailed("SCENARIO_RUNNER_ERROR", f"Không chạy được {cfg.runner_python}: {exc}") from exc
     finally:
+        if exit_code is None:
+            # Stopped by the Bridge (timeout, cancel): ScenarioRunner left CARLA synchronous, frozen until the next case.
+            cleanup_world(cfg, log)
         if camera is not None:
             _stop(camera)
         if recorder is not None:
@@ -917,8 +1276,15 @@ def run_case(cfg: BridgeConfig, case: dict, workdir: Path, log: Log | None = Non
     outcome.metrics["ego_driver"] = ads
     critical, incident_start_s = incident_facts(case["xosc"])
     recorded = read_trace(workdir) if trace else None
+    ads_start = parse_ads_start(case["xosc"]) if ads != NO_BRAIN else None
+    if ads_start is not None and trace:
+        t0_s = judge_gate(outcome, recorded, ads_start)
+        if t0_s is None:
+            return outcome
+        if incident_start_s is not None:
+            incident_start_s = round(t0_s + incident_start_s - float(ads_start.get("gate_time_s") or 0.0), 3)
     if critical and recorded is not None:
-        judge(outcome, recorded, critical, incident_start_s)
+        judge(outcome, recorded, critical, incident_start_s, ads=ads)
     min_ttc = ((recorded or {}).get("summary") or {}).get("min_ttc_s")
     if isinstance(min_ttc, (int, float)):
         outcome.metrics["min_ttc_seconds"] = min_ttc
@@ -1161,7 +1527,7 @@ class RunExecutor:
                  f"({outcome.duration_ms / 1000:.1f} s)")
         answer = {"status": "ok", "collision": collided, "collision_count": outcome.metrics["collision_count"],
                   "collision_with": hit, "scenario_duration_s": outcome.metrics["scenario_duration_s"],
-                  "wall_time_ms": outcome.metrics["wall_time_ms"]}
+                  "wall_time_ms": outcome.metrics["wall_time_ms"], "invalid_reason": outcome.metrics.get("invalid_reason")}
         packed = validation_trace(workdir)
         if packed is not None:
             answer["trace_gz_b64"] = packed

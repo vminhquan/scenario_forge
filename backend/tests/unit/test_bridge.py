@@ -143,7 +143,7 @@ def test_a_simulator_run_must_name_a_known_ads() -> None:
     with pytest.raises(ValidationError):
         SimulatorRunCreate(connection_uid="CONN-1", test_case_ids=[1], ads="autoware")
     options = asyncio.run(list_ads(actor=None))
-    assert [option.id for option in options] == ["simple"]
+    assert [option.id for option in options] == ["simple", "cruise"]
     # The Test Suite menu of the shared machine lists the ADS flagged shared; the default one must be among them.
     from app.modules.bridge.schemas import ADS_OPTIONS, SHARED_DEFAULT_ADS
     assert [option.id for option in options if option.shared] == ["simple"] and ADS_OPTIONS[SHARED_DEFAULT_ADS]["shared"]

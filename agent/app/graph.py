@@ -30,6 +30,7 @@ from app.llm.tools import SUBMIT_TOOL, CatalogApi, CatalogTools, ToolError, tool
 from app.scenario.check import check, tune
 from app.scenario.compose import compose
 from app.scenario.lanes import lane_graph
+from app.scenario import run_check
 from app.scenario.render import render_xosc
 from app.scenario.spec import ScenarioPlan, ScenarioSpec, ValidationResult
 from langgraph.graph import END, START, StateGraph
@@ -259,15 +260,29 @@ def _carla_validate(session: str, runtime: Runtime[GraphContext],
             return None, None, "Project chưa ghép Bridge nên không kiểm tra được kịch bản trên CARLA."
         log(session, "   CARLA: bỏ qua (project chưa ghép Bridge)")
         return scenario, None, None
-    verdict = None
+    verdict, off_plan = None, None
     for attempt in range(1, CARLA_RUN_TRIES + 1):
         log(session, "── [CARLA] chạy XOSC trên Bridge %s với ego không phản ứng (lần %d)…", bridge_uid, attempt)
         started = time.perf_counter()
         verdict = check.validator.validate(bridge_uid, scenario.xosc, scenario.xosc_sha256, check.timeout_s)
         log(session, "   CARLA %.1f s: %s", time.perf_counter() - started, verdict.as_metrics())
-        # A ScenarioRunner failure (crash, actors not spawned) is often CARLA's state of the moment: run it again.
-        if verdict.ran or verdict.code in BRIDGE_AWAY_CODES:
+        off_plan = None
+        if verdict.ran:
+            # The run counts only when it played the plan up to the hazard (app.scenario.run_check).
+            trace = run_check.unpack(verdict.trace_gz_b64)
+            off_plan = run_check.deviations(scenario.plan, trace) if trace is not None else None
+            if off_plan is None:
+                log(session, "   CARLA: không có trace để đối chiếu tốc độ và khoảng cách tại T0", level=logging.WARNING)
+            elif off_plan:
+                log(session, "   CARLA chạy lệch kế hoạch: %s", "; ".join(off_plan), level=logging.WARNING)
+                continue
             break
+        # A ScenarioRunner failure (crash, actors not spawned) is often CARLA's state of the moment: run it again.
+        if verdict.code in BRIDGE_AWAY_CODES:
+            break
+    if off_plan:
+        return None, None, ("CARLA_RUN_OFF_PLAN: lần chạy trên CARLA không đúng kịch bản đã kiểm tra nên không dùng làm "
+                            "kết quả (" + "; ".join(off_plan) + "). Cần Bridge mới (ego và xe khác giữ đúng tốc độ).")
     checked = scenario.model_copy(update={"carla_validation": verdict.as_metrics(), "carla_trace": verdict.trace_gz_b64})
     if not verdict.ran:
         reason = f"{verdict.code}: {verdict.message or 'không có kết quả'}"
@@ -286,7 +301,8 @@ def _carla_validate(session: str, runtime: Runtime[GraphContext],
     if verdict.collision:
         return checked, None, None
     critical = scenario.plan.critical_actor
-    hit = f"ego va chạm {verdict.collision_with} chứ không phải {critical}" if verdict.collision_with else "ego không va chạm"
+    hit = (verdict.invalid_reason or f"ego va chạm {verdict.collision_with} chứ không phải {critical}") if verdict.collision_with \
+        else "ego không va chạm"
     return None, {"code": "NO_COLLISION_IN_CARLA", "message": (
         f"Đã chạy kịch bản trên CARLA với ego KHÔNG phản ứng (giữ làn, giữ tốc độ) trong "
         f"{verdict.scenario_duration_s or scenario.plan.duration_s:g} s: {hit}. Test case chỉ hợp lệ khi ego "

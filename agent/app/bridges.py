@@ -6,7 +6,7 @@ it the URL and a signed token in bridge.welcome. XOSC and result then go agent �
   agent → Bridge  {"type": "validate.request", "request_id", "xosc", "xosc_sha256", "timeout_s"}
   Bridge → agent  {"type": "validate.result", "request_id", "status": "ok" | "error", "collision",
                     "collision_count", "collision_with", "scenario_duration_s", "wall_time_ms", "error_code", "error_message",
-                    "trace_gz_b64"}  (trace.v1 of the run, gzip + base64; Bridge >= 0.9.0)
+                    "trace_gz_b64", "invalid_reason"}  (trace.v1 of the run, gzip + base64; Bridge >= 0.9.0)
 
 The graph runs in a worker thread (sync endpoint); sockets live on the event loop, so `validate` hands the
 request to the loop and blocks the worker thread until the answer.
@@ -60,13 +60,15 @@ class CarlaVerdict:
     wall_time_ms: int | None = None
     code: str | None = None
     message: str | None = None
+    # Why a collision did not count (e.g. before the hazard started); Bridge's judge.
+    invalid_reason: str | None = None
     # The run's trace.v1 (gzip + base64) for the test case preview. Never in as_metrics: those go to the LLM.
     trace_gz_b64: str | None = None
 
     def as_metrics(self) -> dict[str, Any]:
         return {"ran": self.ran, "collision": self.collision, "collision_count": self.collision_count,
                 "collision_with": self.collision_with, "scenario_duration_s": self.scenario_duration_s, "wall_time_ms": self.wall_time_ms,
-                "code": self.code, "message": self.message}
+                "code": self.code, "message": self.message, "invalid_reason": self.invalid_reason}
 
 
 class Validator(Protocol):
@@ -166,4 +168,5 @@ class BridgeRegistry:
             collision_with=answer.get("collision_with") if isinstance(answer.get("collision_with"), str) else None,
             scenario_duration_s=answer.get("scenario_duration_s"), wall_time_ms=answer.get("wall_time_ms"),
             trace_gz_b64=answer.get("trace_gz_b64") if isinstance(answer.get("trace_gz_b64"), str) else None,
+            invalid_reason=answer.get("invalid_reason") if isinstance(answer.get("invalid_reason"), str) else None,
         )

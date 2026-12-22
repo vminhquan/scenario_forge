@@ -8,7 +8,7 @@ Liên quan: kiến trúc tổng thể [02](02-kien-truc.md), agent sinh kịch b
 
 ## 1. Bridge là gì
 
-Bridge là CLI Python cài trên máy có CARLA (Ubuntu hoặc Windows). Tên lệnh là `scenario-forge-bridge`, tên ngắn là `sfbridge` ([pyproject.toml](../bridge/pyproject.toml)). Phiên bản hiện tại là `0.9.3`.
+Bridge là CLI Python cài trên máy có CARLA (Ubuntu hoặc Windows). Tên lệnh là `scenario-forge-bridge`, tên ngắn là `sfbridge` ([pyproject.toml](../bridge/pyproject.toml)). Phiên bản hiện tại là `0.9.5`.
 
 Máy có CARLA thường nằm sau NAT. Backend không gọi được vào máy đó. Vì vậy Bridge tự mở WebSocket ra ngoài tới Backend và tới agent.
 
@@ -51,7 +51,7 @@ Một máy CÓ THỂ cài cả hai bản. Trước mỗi test case và mỗi l�
 
 | Cách cài | Lệnh | Ghi chú |
 |---|---|---|
-| Script trên trang Start up | `curl -LsSf https://<web>/bridge/install.sh \| sh` (Ubuntu), `irm https://<web>/bridge/install.ps1 \| iex` (Windows) | Script ở [frontend/public/bridge/](../frontend/public/bridge/). Cài `uv`, cài wheel `scenario_forge_bridge-0.9.3-py3-none-any.whl` bằng `uv tool install`, rồi chạy `setup-runner`. Biến `SF_CARLA` (`0.9.15`, `0.9.16`, `auto`) và `SF_CARLA_ROOT` bỏ qua menu. |
+| Script trên trang Start up | `curl -LsSf https://<web>/bridge/install.sh \| SF_SITE=https://<web> sh` (Ubuntu), `$env:SF_SITE = "https://<web>"; irm https://<web>/bridge/install.ps1 \| iex` (Windows). Thiếu `SF_SITE` thì script tải wheel từ `https://c4-app-065.io.vn`. | Script ở [frontend/public/bridge/](../frontend/public/bridge/). Cài `uv`, cài wheel `scenario_forge_bridge-0.9.5-py3-none-any.whl` bằng `uv tool install --force --reinstall` (cài lại cả khi wheel build lại mà giữ số phiên bản), rồi chạy `setup-runner`. Biến `SF_CARLA` (`0.9.15`, `0.9.16`, `auto`) và `SF_CARLA_ROOT` bỏ qua menu. |
 | File chạy PyInstaller | `bridge/scripts/build.sh` hoặc `bridge/scripts/build.ps1` | Build trên đúng hệ điều hành đích. Vẫn cần `uv` để tạo runner. |
 | Từ mã nguồn | `uv tool install ./bridge` rồi `scenario-forge-bridge setup-runner` | |
 
@@ -154,7 +154,7 @@ Trường của catalog v2:
 | `opendrive_hash`, `opendrive_xml` | SHA-256 và nội dung OpenDRIVE. Backend lưu OpenDRIVE riêng, không gửi cho agent. |
 | `vehicles`, `walkers` | Blueprint, kích thước, `max_brake_mps2` |
 | `spawn_points` | Vị trí spawn |
-| `waypoints` | Waypoint làn đường cách nhau 2 m (`WAYPOINT_SPACING_M`), kèm luật làn |
+| `waypoints` | Waypoint làn đường cách nhau 2 m (`WAYPOINT_SPACING_M`), kèm luật làn. `left_lane`/`right_lane`: làn kề (loại làn, độ rộng `lane_width`); agent dùng để biết mép đường có lề, làn đỗ xe hay vỉa hè |
 | `weather_presets`, `weather_parameters` | Thời tiết |
 | `cut_in_sites` | Đoạn đường cho xe tạt đầu, dài ít nhất 60 m (`MIN_CORRIDOR_M`), kèm `speed_limit_kmh` |
 | `road_speeds`, `junctions`, `landmarks`, `traffic_lights`, `crosswalks`, `topology` | Dữ kiện map |
@@ -420,7 +420,8 @@ ScenarioRunner v0.9.15/0.9.16 không cho dùng `--agent` cùng `--openscenario`.
 | ID | Backend (`ADS_OPTIONS`, [schemas.py](../backend/app/modules/bridge/schemas.py)) | Bridge (`ADS_CONTROLLERS`, [runner.py](../bridge/scenario_forge_bridge/runner.py)) |
 |---|---|---|
 | `simple` | Tên "ADS Simple", `shared: true` | `module = simple_vehicle_control`, `consider_obstacles = true`, `max_deceleration = 8.0`. Giữ làn, chạy theo tốc độ kịch bản, phanh khi có xe hoặc người phía trước. Không đánh lái né. Bỏ qua đèn giao thông. |
-| `no-brain` (`NO_BRAIN`) | Không chọn được trên giao diện. Phiên cũ có `ads = NULL` dùng giá trị này. | Không sửa XOSC. Ego dùng `NpcVehicleControl` mặc định của ScenarioRunner: giữ làn, giữ tốc độ, không phản ứng. |
+| `cruise` | Tên "ADS Cruise (kiểm tra)", `shared: false` | `NO_BRAIN_CONTROLLER` + `max_acceleration = 2.0`. Xuất phát đứng yên, tăng tốc 2 m/s² tới tốc độ của prompt, không phản ứng. Dùng để kiểm tra xuất phát đứng yên (mục 8.1). Cần `sf_ads` trong XOSC (`ADS_NEED_START`). |
+| `no-brain` (`NO_BRAIN`) | Không chọn được trên giao diện. Phiên cũ có `ads = NULL` dùng giá trị này. | `NO_BRAIN_CONTROLLER`: `module` = đường dẫn tới [scenario_forge_vehicle_control.py](../bridge/scenario_forge_bridge/scenario_forge_vehicle_control.py). Xe chạy theo vật lý CARLA (lái, ga, phanh bằng `NpcVehicleControl`). Khi tốc độ ngang lệch tốc độ kế hoạch quá `HOLD_MPS = 0,2` m/s thì đặt lại vận tốc ngang, giữ nguyên vận tốc đứng. Không phản ứng. Không dùng `NpcVehicleControl` thuần: nó chỉ đặt lại khi lệch quá 3 m/s, nên ego chạy chậm 5–10 km/h. Không dùng `simple_vehicle_control`: nó đặt vận tốc đứng bằng 0 và tốc độ quay mỗi tick, nên xe lơ lửng và trượt qua khúc cua. |
 
 Kiểm tra cho agent luôn dùng `no-brain`.
 
@@ -429,6 +430,22 @@ Thêm một ADS:
 1. Thêm ID vào `AdsId` và một mục vào `ADS_OPTIONS` ([schemas.py](../backend/app/modules/bridge/schemas.py)).
 2. Thêm controller vào `ADS_CONTROLLERS` ([runner.py](../bridge/scenario_forge_bridge/runner.py)).
 3. Phát hành Bridge mới. Bridge cũ từ chối phiên bằng `run.rejected UNKNOWN_ADS`.
+
+### 8.1. Lần chạy có ADS: xuất phát đứng yên và T0
+
+XOSC có `sf_ads` (agent, [06 mục 12.1](06-agent-sinh-kich-ban.md)) và ADS khác `no-brain`: Bridge chạy kịch bản từ đứng yên. XOSC cũ không có `sf_ads`: ADS khác `cruise` chạy như trước (ego có tốc độ ban đầu).
+
+| Phần | Cách làm |
+|---|---|
+| Ego | Đặt tại `sf_ads.ego`, bỏ `SpeedAction` trong Init, nhận `route` (`AssignRouteAction`, `routeStrategy="shortest"`). Event `AdsSetSpeed` đặt tốc độ của prompt ngay khi chạy. ADS chạy bên trong [scenario_forge_ads_gate.py](../bridge/scenario_forge_bridge/scenario_forge_ads_gate.py) (`ADS_GATE_MODULE`): controller ADS thật là `inner_module`, tham số `inner_*`. Chưa nêu `max_acceleration`: 2 m/s². |
+| Gate | Controller gate xem ego mỗi tick. Ego qua đường ngang làn tại `gate` với tốc độ trong `speed_mps ± tolerance_mps`: tham số toàn cục `sf_t0_elapsed` = số giây kể từ lúc qua. Qua với tốc độ khác: `sf_t0_elapsed` giữ `-1000000`, timeline không chạy. Controller còn ghi `sf_ego_to_gate_m`, `sf_ego_speed_mps`. |
+| Xe khác | Xe trong `sf_ads.actors`: đặt tại `start`, nhận `route`, controller có `sync_ratio`, `sync_x`, `sync_y`. Trước gate: tốc độ = `ratio × v_ego + 0,5 × (khoảng cách tới gate của xe − ratio × khoảng cách tới gate của ego)`. Sau gate: theo `SpeedAction` như kế hoạch. |
+| Timeline | Mọi `SimulationTimeCondition` > 0 trong Act (event, `StopTrigger`, `HoldUntilEnd`) đổi thành `ParameterCondition sf_t0_elapsed > t − gate_time_s` (`_play_from_gate`). |
+| Dừng | Bỏ `StandStillCondition` (ego đứng yên lúc xuất phát; ScenarioRunner chỉ AND theo kiểu "mỗi điều kiện đúng một lần"). Thêm `AdsNeverAtGate`: `SimulationTime > 2 × run_up / speed + ADS_GATE_GRACE_S (30 s) + thời lượng sau gate`. |
+
+Mọi khoảng cách tới gate (của ego, của xe giữ nhịp, và trong `gate_crossing`) đo dọc route của xe ([scenario_forge_route.py](../bridge/scenario_forge_bridge/scenario_forge_route.py), `Ruler`). Đo theo đường thẳng dọc hướng gate thì sai trên khúc cua và qua giao lộ: trên CARLA, quãng chạy đà 120 m qua giao lộ chỉ đo được 67 m. Xe giữ nhịp chưa nhận route (tick đầu): chỉ chạy `ratio × v_ego`.
+
+Không dùng điều kiện OpenSCENARIO "tới gate AND đúng tốc độ": trong ScenarioRunner 0.9.16, mỗi điều kiện của `ConditionGroup` là oneshot, nên AND nghĩa là "mỗi điều kiện đã đúng một lần", không phải "đúng cùng lúc".
 
 ## 9. Bridge chạy một test case
 
@@ -443,7 +460,7 @@ Thêm một ADS:
 7. Dọn world CARLA (`CLEANUP_CODE`, tối đa 20 s): tắt synchronous mode, xóa vehicle, walker, sensor còn sót. Dọn lỗi chỉ ghi log.
 8. Mở tiến trình camera (`CAMERA_CODE`) khi `camera = follow` và máy không phải máy CARLA mặc định.
 9. Mở tiến trình ghi trace (`TRACE_CODE`).
-10. Chạy `<runner_python> scenario_runner.py --openscenario <file> --host --port --timeout 60 --json --outputDir <thư mục>`. Output ghi vào `runner.log`.
+10. Chạy `<runner_python> scenario_runner.py --openscenario <file> --host --port --timeout 60 --sync --frameRate <sim_hz> --json --outputDir <thư mục>`. Output ghi vào `runner.log`. CARLA chạy đồng bộ, bước cố định `1/sim_hz` s (cấu hình `sim_hz`, mặc định 100, đổi bằng `scenario-forge-bridge config --sim-hz`, 10–200). Trước đây CARLA chạy bất đồng bộ, các bước cách nhau 11–95 ms tùy tải máy. Bridge dừng ScenarioRunner (quá thời gian, hủy) thì dọn world ngay (`cleanup_world`): ScenarioRunner bị dừng để lại CARLA ở chế độ đồng bộ, đứng hình tới case sau.
 11. Chờ ScenarioRunner thoát (mục 9.2).
 12. Dừng camera. Chờ trace tự ghi tối đa `TRACE_SELF_EXIT_S = 3` s, rồi gửi SIGTERM.
 13. Đọc báo cáo (`parse_result`), phán quyết (`judge`), thêm `ego_driver` và `min_ttc_seconds` vào `metrics`.
@@ -459,11 +476,13 @@ Thêm một ADS:
 | Đánh dấu xe `hero`/`Ego` là `type = ego_vehicle` (`_ensure_ego`) | ScenarioRunner chỉ tạo criteria cho ego. Không có ego thì không có báo cáo. |
 | Đổi `RelativeTargetLane value="0"` thành `±1` về phía xe được tham chiếu (`_fix_lane_changes`) | ScenarioRunner chia cho 0 |
 | Gắn controller ADS cho ego trong Init (`_assign_ads`) | Mục 8 |
+| Xe khác chưa có controller: gắn `NO_BRAIN_CONTROLLER`, `max_deceleration` = mức giảm tốc lớn nhất trong các `SpeedAction` của xe đó (`_drive_actors_exactly`). Xe đỗ (tốc độ 0) cũng nhận controller này và đứng yên. `Pedestrian` không nhận controller: ScenarioRunner tự gắn `PedestrianControl` cho walker, đi thẳng theo hướng mặt với tốc độ `SpeedAction` đặt | ScenarioRunner đặt tốc độ mới ngay lập tức. Controller giảm tốc kế hoạch theo `max_deceleration`; tăng tốc thì ngay lập tức. |
 | Chuyển `RoutingAction` trong Init thành event của Act đầu | Route trong Init giữ kịch bản `RUNNING` tới waypoint cuối |
 | Thêm `StopTrigger` theo `SimulationTimeCondition` cho Act thiếu nó. Giá trị lấy từ StopTrigger của Storyboard, mặc định `END_AFTER_S = 60` s. | ScenarioRunner bỏ qua StopTrigger cấp Storyboard, trừ điều kiện `criteria_*` |
 | Thêm `EndActOnCollision` (`_stop_on_ego_collision`) | Act dừng khi ego va chạm |
 | Thêm event `HoldUntilEnd` (`_hold_until_stop`) | Act không kết thúc sớm khi maneuver xong |
 | Có ADS: dời `HoldUntilEnd` ra sau giới hạn của Act thêm `HOLD_AFTER_STOP_S = 1.0` s (`_hold_after_stop`) | `SpeedAction` của event giữ không tác động lên ego do ADS lái |
+| Có ADS và `sf_ads`: xuất phát đứng yên, gate, xe giữ nhịp, timeline từ gate (`_start_standing`, `_play_from_gate`) | Mục 8.1 |
 | Thêm `criteria_CollisionTest` vào StopTrigger của Storyboard | Không có criteria thì mọi lần chạy đều "đạt" |
 
 ### 9.2. Thời gian chờ và hằng số
@@ -497,7 +516,7 @@ Exit code của ScenarioRunner không quyết định phán quyết. Code ghi ch
 agent ghi hai tham số toàn cục vào XOSC ([agent/app/scenario/render.py](../agent/app/scenario/render.py)):
 
 - `critical_actor`: tên `ScenarioObject` của tác nhân gây sự cố. Tên này cũng là `role_name` trong CARLA.
-- `incident_start_s`: thời điểm hành động đầu tiên của tác nhân gây sự cố bắt đầu, đã cộng `lead_in_s`.
+- `incident_start_s`: T0, thời điểm sự cố bắt đầu, đã cộng `lead_in_s`. T0 tùy hành vi: `cut_in` là lúc tác nhân đã đi ngang 0,375 m về phía làn ego (ngưỡng lateral wander của UN R157). `sudden_brake` là lúc bắt đầu phanh. `cut_out_reveal` là lúc xe che bắt đầu chuyển làn. Hành vi khác là lúc tác nhân bắt đầu hiện ra.
 
 `incident_facts` đọc hai tham số này. Bridge gọi `judge` khi có `critical_actor` và có trace.
 
@@ -506,7 +525,9 @@ flowchart TD
     A[parse_result: PASS/FAIL theo CollisionTest] --> B{XOSC có critical_actor<br/>và có trace?}
     B -- không --> Z[Giữ phán quyết CollisionTest]
     B -- có --> C{Trace có sự kiện va chạm?}
-    C -- có --> D{Vật va đầu tiên có role = critical_actor?}
+    C -- có --> T{Va chạm trước incident_start_s?}
+    T -- có --> INV0[INVALID: va chạm trước khi sự cố bắt đầu]
+    T -- không --> D{Vật va đầu tiên có role = critical_actor,<br/>hoặc lần chạy có ADS?}
     D -- có --> FAIL[FAIL]
     D -- không --> INV1[INVALID: va vật khác trước]
     C -- không --> E{CollisionTest đếm va chạm?}
@@ -519,11 +540,45 @@ flowchart TD
 | Phán quyết | Nhãn trên giao diện | Điều kiện |
 |---|---|---|
 | `PASS` | Xử lý được | Ego không va chạm, và kịch bản chạy tới hoặc qua `incident_start_s` |
-| `FAIL` | Không xử lý được | Va chạm đầu tiên của ego là với tác nhân gây sự cố. Hoặc ScenarioRunner đếm va chạm mà trace không ghi được. |
-| `INVALID` | Không hợp lệ | Va chạm đầu tiên là với vật khác (xe khác, lan can). Hoặc kịch bản kết thúc trước `incident_start_s`. |
+| `FAIL` | Không xử lý được | Va chạm đầu tiên của ego, từ `incident_start_s` trở đi, là với tác nhân gây sự cố. Lần chạy có ADS: va chạm với bất kỳ vật nào từ `incident_start_s` trở đi. Hoặc ScenarioRunner đếm va chạm mà trace không ghi được. |
+| `INVALID` | Không hợp lệ | Va chạm đầu tiên xảy ra trước `incident_start_s`. Hoặc (no-brain) va chạm đầu tiên là với vật khác (xe khác, lan can). Hoặc kịch bản kết thúc trước `incident_start_s`. |
 | `ERROR` | Lỗi | Bridge hiện không gửi giá trị này. INFERENCE: giá trị đến từ đường chạy cũ. |
 
 XOSC cũ không có `critical_actor`, hoặc lần chạy không có trace: phán quyết theo `CollisionTest`.
+
+Lần chạy từ đứng yên (mục 8.1): trước `judge`, `judge_gate` tìm trong trace lúc ego qua gate (`gate_crossing`, nội suy giữa hai frame). T0 = lúc qua; `incident_start_s` dời thành `T0 + (incident_start_s − gate_time_s)`. `metrics` thêm `t0_s`, `ego_speed_at_t0_mps`. Lần chạy `INVALID` (`metrics.invalid_code`) khi:
+
+| `invalid_code` | Khi |
+|---|---|
+| `INVALID_ADS_SPEED` | Qua gate với tốc độ ngoài `speed_mps ± tolerance_mps` |
+| `INVALID_ADS_EARLY_SLOWDOWN` | Đã đạt tốc độ, rồi giảm tốc và qua gate chậm hơn dung sai |
+| `INVALID_TIMEOUT` | Không tới gate |
+| `INVALID_NO_TRACE` | Không có trace để xác định T0 |
+
+Va chạm hợp lệ: sự kiện `sensor.other.collision` trên ego, vật va không phải mặt đường (`IGNORED_COLLISION_TYPES`), xung lực ≥ `MIN_COLLISION_IMPULSE = 5`. Kịch bản dừng ở va chạm hợp lệ đầu tiên (`EndActOnCollision`). Không ghi thêm sau va chạm: `delay` của điều kiện OpenSCENARIO trong ScenarioRunner chỉ hoãn lúc bắt đầu xét điều kiện, không hoãn lúc dừng.
+
+Không va chạm: Act dừng theo giới hạn thời gian. Lần chạy có ADS còn dừng khi ego đứng yên sau `incident_start_s`, trừ lần chạy từ đứng yên (mục 8.1).
+
+### 10.1a. agent: kịch bản hợp lệ và lần chạy đúng kế hoạch
+
+Một kịch bản corner case chỉ được lưu khi qua hai bước:
+
+1. Mô phỏng ([check.py](../agent/app/scenario/check.py), `passive_collision_problems`): ego không phản ứng va chạm critical actor trong khoảng [T0 − 0,2 s, thời lượng − 1,5 s]. Phần chồng ngang ≥ 30% chiều rộng của xe hẹp hơn (`SOLID_OVERLAP_SHARE`). Va chạm vẫn còn khi tốc độ ego ±2 km/h và mọi hành động sớm/muộn 0,2 s.
+2. CARLA no-brain: phán quyết `FAIL` (mục 10.1). Trước đó agent so trace với kế hoạch tại T0 ([run_check.py](../agent/app/scenario/run_check.py)), theo cách Euro NCAP giữ dung sai trước T0:
+
+| Đại lượng | Đo ở đâu | Dung sai |
+|---|---|---|
+| Tốc độ ego | Trung bình trong [T0 − 1 s, T0] | ±2 km/h |
+| Khoảng cách đầu ego tới đuôi critical actor theo hướng ego | Tại T0 | ±1 m |
+| Tốc độ critical actor | Tại T0, theo hướng đường của ego. Người đi bộ: tốc độ của chính người đó, lớn nhất trong [T0, T0 + 1 s] (walker cần vài khung hình để đạt tốc độ) | ±2 km/h |
+
+Lúc bắt đầu kịch bản là mẫu trace đầu tiên ego đạt 90% tốc độ kế hoạch (`START_SHARE`). Nếu ngay mẫu đầu tiên ego đã đạt tốc độ và đã ở trước vị trí spawn kế hoạch d mét theo hướng xe (recorder bắt đầu ghi muộn), lúc bắt đầu lùi lại d / v_ego (`_late_recorder_s`). Lỗi gặp thực tế trên CARLA 100 Hz: d = 1,0–4,3 m, T0 tính muộn 0,06–0,26 s, ego (60 km/h) trông như gần xe máy (≈40 km/h) hơn kế hoạch tới 1,4 m.
+
+Lệch dung sai: agent chạy lại. Hết lượt: case lỗi `CARLA_VALIDATION_UNAVAILABLE`, thông báo bắt đầu bằng `CARLA_RUN_OFF_PLAN`. Khi khoảng cách lệch, thông báo ghi thêm ego xuất hiện lệch bao nhiêu mét dọc và ngang so với `plan.start_poses`, quãng ego chạy từ lúc bắt đầu tới T0 so với kế hoạch, và với tác nhân đặt theo tọa độ (người đi bộ, xe đỗ) vị trí nó xuất hiện lệch bao nhiêu mét dọc và ngang hướng ego (`_gap_parts`). Người đi bộ phải bị đầu ego đâm: lúc va chạm (sự kiện collision trong trace), tâm người đó cách đầu ego quá `FRONT_HIT_M = 1` m (chạm hông hoặc đuôi xe) thì lần chạy lệch kế hoạch; thông báo ghi quãng người đó chạy được trong 1 s sau T0 so với kế hoạch (`_front_hit`). Quãng kế hoạch tính cả lúc tăng tốc từ đứng yên với `WALKER_ACCEL_MPS2`.
+
+Số liệu prompt nêu (tốc độ ego, "cách 10 m", tốc độ tác nhân) được đo tại T0 và giữ cố định: tốc độ ego đúng bằng số nêu, khoảng cách ±1 m, tốc độ tác nhân ±2 km/h.
+
+Xe đỗ và người đứng làm nền (agent mục 6.3) có `role_name` `parked<n>`, `bystander<n>`. Ego đâm một trong số đó trước critical actor: `INVALID`.
 
 ### 10.2. Backend giữ phán quyết
 
@@ -633,6 +688,7 @@ Watchdog CARLA thăm dò mỗi `WATCHDOG_SECONDS = 30` giây. CARLA không phả
 | `CARLA_VERSION_MISMATCH` | Bridge | `CaseFailed` hoặc `run.rejected` | CARLA đang chạy bản chưa có runner |
 | `RUNNER_NOT_READY` | Bridge | `run.rejected` | Thiếu `runner_python`, `scenario_runner.py` hoặc `PythonAPI/carla/agents` |
 | `UNKNOWN_ADS` | Bridge | `run.rejected` hoặc `CaseFailed` | Bridge không có ADS được yêu cầu |
+| `ADS_START_UNAVAILABLE` | Bridge | `CaseFailed`, `prepare_xosc` | ADS `cruise` mà XOSC không có `sf_ads` (sinh trước khi có, hoặc làn phía sau quá ngắn) |
 | `INVALID_XOSC` | Bridge | `CaseFailed`, `prepare_xosc` | XOSC thiếu `Storyboard`, hoặc thiếu ego/Init khi gắn ADS |
 | `TIMEOUT` | Bridge | `CaseFailed`, `run_case` | ScenarioRunner chạy quá `timeout_s` |
 | `SCENARIO_RUNNER_ERROR` | Bridge | `CaseFailed`, `parse_result`, `run_case` | Có traceback, không có báo cáo, thiếu `CollisionTest`, hoặc không chạy được `runner_python` |

@@ -19,13 +19,15 @@ STANDARD = "ISO 34505:2025"
 PASS_CRITERIA = {
     "pass": "Xử lý được: ego không va chạm",
     "fail": "Không xử lý được: ego va chạm tác nhân gây sự cố",
-    "invalid": "Không hợp lệ: ego va chạm vật khác trước, hoặc kịch bản kết thúc trước khi sự cố bắt đầu",
+    "invalid": ("Không hợp lệ: ego va chạm vật khác trước, va chạm trước khi sự cố bắt đầu, kịch bản kết thúc trước "
+                "khi sự cố bắt đầu, hoặc lúc sự cố bắt đầu tốc độ/khoảng cách lệch khỏi kế hoạch"),
     "metric": "Va chạm đầu tiên của ego (cảm biến va chạm CARLA)",
 }
 
 # CasePlan fields that describe the test scenario (the objective and the bookkeeping fields are kept apart).
 SCENARIO_FIELDS = ("map_name", "title", "behaviour", "critical_actor_kind", "supporting_actor_kinds", "side", "road",
-                   "ego_speed_kmh", "weather_preset", "lighting", "details", "speed_band")
+                   "ego_speed_kmh", "hazard_gap_m", "critical_speed_kmh", "parked_vehicles", "bystanders",
+                   "weather_preset", "lighting", "details", "speed_band")
 
 # Where the CARLA version comes from: the shared machine (DEFAULT data) or the CARLA the data was synced from.
 CARLA_SOURCES = {CatalogSource.DEFAULT: "SHARED", CatalogSource.WORKER: "BRIDGE", CatalogSource.IMPORT: "IMPORT"}

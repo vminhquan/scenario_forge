@@ -16,8 +16,8 @@ from collections.abc import Iterator
 from app.catalog.models import SelectedSnapshot
 from app.contracts import GenerationRequest
 from app.scenario.lanes import LaneGraph
-from app.scenario.physics import LANE_WIDTH_M, LIMITS, kind_of
-from app.scenario.plan import BEHAVIOURS, CasePlan
+from app.scenario.physics import LANE_WIDTH_M, LIMITS, blueprints, kind_of
+from app.scenario.plan import BEHAVIOURS, PEDESTRIAN_BEHAVIOURS, CasePlan
 from app.scenario.solve import describe_changes, search, sites, Context
 from app.scenario.spec import ActionSpec, ActorSpec, EgoSpec, ScenarioSpec, StartLane
 
@@ -37,9 +37,10 @@ def _lane_change_s(kind: str) -> float:
 
 def structure(plan: CasePlan, request: GenerationRequest, snapshot: SelectedSnapshot, start: StartLane, side: int,
               rng: random.Random) -> ScenarioSpec | None:
-    """The plan's behaviour as actors and actions at `start`; `side` is the next lane used (+1 left, -1 right)."""
+    """The plan's behaviour as actors and actions at `start`; `side` is the next lane used (+1 left, -1 right), or the
+    road edge a pedestrian stands at."""
     by_kind: dict[str, list[str]] = {}
-    for blueprint in sorted(snapshot.catalog.vehicles, key=lambda item: item.id):
+    for blueprint in sorted(blueprints(snapshot.catalog).values(), key=lambda item: item.id):
         if (kind := kind_of(blueprint)) is not None:
             by_kind.setdefault(kind, []).append(blueprint.id)
     if not by_kind.get(plan.critical_actor_kind) or not by_kind.get("car"):
@@ -53,9 +54,10 @@ def structure(plan: CasePlan, request: GenerationRequest, snapshot: SelectedSnap
     actions: list[ActionSpec] = []
     supports = list(plan.supporting_actor_kinds)
 
-    def add(name: str, actor_kind: str, lane_offset: int, ds: float, kmh: float) -> None:
+    def add(name: str, actor_kind: str, lane_offset: int, ds: float, kmh: float, road_edge: str | None = None) -> None:
         actors.append(ActorSpec(id=name, blueprint_id=rng.choice(by_kind[actor_kind]), lane_offset=lane_offset,
-                                ds_m=ds, speed_kmh=round(min(max(kmh, 0.0), LIMITS[actor_kind].max_speed_kmh))))
+                                ds_m=ds, speed_kmh=round(min(max(kmh, 0.0), LIMITS[actor_kind].max_speed_kmh)),
+                                road_edge=road_edge))
 
     def take(*kinds: str) -> str | None:
         found = next((item for item in supports if item in kinds), None)
@@ -103,6 +105,16 @@ def structure(plan: CasePlan, request: GenerationRequest, snapshot: SelectedSnap
         actions.append(_action(f"{lead}2", 2.0, "lane_change", direction="left" if side > 0 else "right",
                                duration_s=_lane_change_s(lead)))
         duration = 14.0
+    elif behaviour in PEDESTRIAN_BEHAVIOURS:
+        edge, ds = "left" if side > 0 else "right", 30.0
+        if behaviour == "occluded_pedestrian":
+            parked = take("car", "van", "truck", "bus") or "car"
+            if not by_kind.get(parked):
+                return None
+            add(f"{parked}2", parked, 0, ds, 0.0, road_edge=edge)
+            ds += LIMITS[parked].length_m / 2 + 1.0  # just beyond the parked vehicle's front
+        add(critical, kind, 0, ds, 0.0, road_edge=edge)
+        actions.append(_action(critical, 2.0, "speed", target_speed_kmh=plan.critical_speed_kmh or 10.0))
     else:
         return None
     # Supporting vehicles the plan still lists: in the other next lane when there is one, falling back behind.
@@ -122,6 +134,8 @@ def _sides(plan: CasePlan, graph: LaneGraph, start: StartLane) -> list[int]:
     found = graph.locate(start.road_id, start.lane_id, start.s)
     if found is None:
         return []
+    if plan.behaviour in PEDESTRIAN_BEHAVIOURS:
+        return [1 if plan.side == "left" else -1]
     have = [offset for offset, name in ((-1, "right"), (1, "left")) if graph.neighbor(found.point, name) is not None]
     if plan.side:
         wanted = 1 if plan.side == "left" else -1

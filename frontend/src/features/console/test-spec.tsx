@@ -16,6 +16,7 @@ type TestScenario = {
   map_name: string; title: string; behaviour: string; critical_actor_kind: string; supporting_actor_kinds: string[];
   side: string | null; road: string | null; ego_speed_kmh: number; weather_preset: string; lighting: string;
   expected?: string; details: string; speed_band?: string | null;
+  parked_vehicles?: number; bystanders?: number;
 };
 type TestPlatform = {
   type: string; simulator: string; carla_version: string; carla_source: "SHARED" | "BRIDGE" | "IMPORT";
@@ -62,6 +63,8 @@ export const BEHAVIOUR_LABEL: Record<string, string> = {
   slow_vehicle: "Xe phía trước chạy rất chậm",
   stopped_vehicle: "Xe dừng giữa làn",
   cut_out_reveal: "Xe phía trước tránh, lộ ra xe dừng",
+  pedestrian_crossing: "Người đi bộ băng qua đường",
+  occluded_pedestrian: "Người đi bộ lao ra từ sau xe đỗ",
 };
 const ROAD_LABEL: Record<string, string> = {
   straight: "Đường thẳng", curve: "Khúc cua", junction_approach: "Gần giao lộ", intersection_4way_approach: "Gần ngã tư",
@@ -142,6 +145,7 @@ export function TestSpecSection({ testCase }: { testCase: TestCase }) {
             {scenario.speed_band && <><dt>Dải tốc độ</dt><dd>{SPEED_BAND_LABEL[scenario.speed_band] ?? scenario.speed_band}</dd></>}
             <dt>Thời tiết · ánh sáng</dt><dd>{scenario.weather_preset} · {LIGHTING_LABEL[scenario.lighting] ?? scenario.lighting}</dd>
             <dt>Tốc độ ego</dt><dd>{scenario.ego_speed_kmh} km/h</dd>
+            {(scenario.parked_vehicles || scenario.bystanders) ? <><dt>Nền theo mô tả</dt><dd>{scenario.parked_vehicles ?? 0} xe đỗ ven đường · {scenario.bystanders ?? 0} người đứng</dd></> : null}
             {scenario.expected && <><dt>Diễn biến dự kiến</dt><dd>{EXPECTED_LABEL[scenario.expected] ?? scenario.expected} (khi ego không phản ứng)</dd></>}
             {scenario.details && <><dt>Chi tiết giữ từ mô tả</dt><dd>{scenario.details}</dd></>}
           </dl>
